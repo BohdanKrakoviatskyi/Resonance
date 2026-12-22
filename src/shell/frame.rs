@@ -330,6 +330,7 @@ impl Render for AppFrame {
         let root = div()
             .id("app-frame")
             .track_focus(&self.focus)
+            .capture_key_down(|event, _, _| crate::features::shortcuts::note_key_down(event))
             .capture_any_mouse_down(|event, _, _| crate::ui::dismiss_tooltip(event.position))
             .on_drag_move::<ExternalPaths>(wake_hover)
             .relative()

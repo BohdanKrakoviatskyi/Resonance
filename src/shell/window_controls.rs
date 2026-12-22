@@ -2,7 +2,7 @@
 
 use gpui::{
     AnyElement, App, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, PathBuilder,
-    Pixels, Point, StatefulInteractiveElement as _, Styled as _, Window, div,
+    Pixels, Point, StatefulInteractiveElement as _, Styled as _, Window, WindowControlArea, div,
     prelude::FluentBuilder as _, px, rgb,
 };
 
@@ -67,6 +67,13 @@ pub fn uses_native_controls(window: &Window) -> bool {
     cfg!(target_os = "macos") && window.is_fullscreen()
 }
 
+/// On Windows the system itself moves, sizes and closes the window from the areas marked for it:
+/// GPUI's `zoom_window` cannot restore a window there, and only a marked button gets the snap
+/// layouts. Nothing is marked in fullscreen.
+pub(super) fn system_handles_controls(window: &Window) -> bool {
+    cfg!(target_os = "windows") && !window.is_fullscreen()
+}
+
 /// Leaves fullscreen, else maximizes or restores.
 pub(super) fn toggle_maximize(window: &mut Window) {
     if window.is_fullscreen() {
@@ -76,7 +83,12 @@ pub(super) fn toggle_maximize(window: &mut Window) {
     }
 }
 
-fn button(id: &'static str) -> gpui::Stateful<gpui::Div> {
+fn button(
+    id: &'static str,
+    area: WindowControlArea,
+    window: &Window,
+) -> gpui::Stateful<gpui::Div> {
+    let system = system_handles_controls(window);
     div()
         .id(id)
         .group(id)
@@ -88,10 +100,16 @@ fn button(id: &'static str) -> gpui::Stateful<gpui::Div> {
         .size(px(26.))
         .rounded(radius::CONTROL)
         .occlude()
-        // a press on a button never starts a window drag
-        .on_mouse_down(gpui::MouseButton::Left, |_, window, cx| {
-            window.prevent_default();
-            cx.stop_propagation();
+        .map(|button| {
+            if system {
+                // the system must see the press
+                return button.window_control_area(area);
+            }
+            // a press on a button never starts a window drag
+            button.on_mouse_down(gpui::MouseButton::Left, |_, window, cx| {
+                window.prevent_default();
+                cx.stop_propagation();
+            })
         })
 }
 
@@ -108,7 +126,7 @@ pub fn window_control_buttons(glass: bool, window: &Window, cx: &App) -> Vec<Any
     // macOS fullscreen spaces and Hyprland do not minimize
     let can_minimize = !fullscreen && std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_none();
 
-    let minimize = button("window-minimize")
+    let minimize = button("window-minimize", WindowControlArea::Min, window)
         .child(glyph(Glyph::Minimize, ink))
         .map(|b| {
             if can_minimize {
@@ -117,17 +135,23 @@ pub fn window_control_buttons(glass: bool, window: &Window, cx: &App) -> Vec<Any
                     .hover(move |s| s.opacity(1.).bg(hover_bg))
                     .on_click(|_, window, cx| {
                         overlay::main_window_minimized(cx);
-                        window.minimize_window();
+                        if !system_handles_controls(window) {
+                            window.minimize_window();
+                        }
                     })
             } else {
                 b.opacity(0.25)
             }
         });
-    let maximize = button("window-maximize")
+    let maximize = button("window-maximize", WindowControlArea::Max, window)
         .opacity(0.7)
         .cursor_pointer()
         .hover(move |s| s.opacity(1.).bg(hover_bg))
-        .on_click(|_, window, _| toggle_maximize(window))
+        .on_click(|_, window, _| {
+            if !system_handles_controls(window) {
+                toggle_maximize(window);
+            }
+        })
         .child(glyph(
             if maximized {
                 Glyph::Restore
@@ -137,11 +161,15 @@ pub fn window_control_buttons(glass: bool, window: &Window, cx: &App) -> Vec<Any
             ink,
         ));
     let red: Hsla = rgb(0xe81123).into();
-    let close = button("window-close")
+    let close = button("window-close", WindowControlArea::Close, window)
         .opacity(0.7)
         .cursor_pointer()
         .hover(move |s| s.opacity(1.).bg(red))
-        .on_click(|_, window, _| window.remove_window())
+        .on_click(|_, window, _| {
+            if !system_handles_controls(window) {
+                window.remove_window();
+            }
+        })
         .child(
             div()
                 .flex()

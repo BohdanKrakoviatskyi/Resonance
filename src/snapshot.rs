@@ -197,7 +197,15 @@ impl Snapshot {
     /// Draws and writes `$LINER_SNAPSHOTS/<name>.png` (`target/snapshots` by default).
     pub fn save(&mut self, name: &str) -> PathBuf {
         self.draw();
-        let image = self.cx.capture_screenshot(self.window).expect("the window is drawn");
+        let image = match self.cx.capture_screenshot(self.window) {
+            Ok(image) => image,
+            // GPUI has an offscreen renderer on macOS only; elsewhere the checks still run
+            Err(error) if !cfg!(target_os = "macos") => {
+                println!("no picture of {name}: {error}");
+                return PathBuf::new();
+            }
+            Err(error) => panic!("the window is drawn: {error}"),
+        };
         let dir = std::env::var_os("LINER_SNAPSHOTS")
             .map_or_else(|| PathBuf::from("target/snapshots"), PathBuf::from);
         std::fs::create_dir_all(&dir).expect("the directory is writable");
