@@ -15,16 +15,16 @@ use self::{
 use super::youtube::session::YoutubeSession;
 use crate::{
     features::{
-        library::modals::{LikesSource, open_import_likes},
+        library::modals::{MusicService, open_import_likes},
         settings::controls::{SettingSection, search_query},
     },
     i18n::{t, t_with},
     state::{
-        Modals, Profile, SoundCloudAuth, YoutubeAuth, YoutubeStatus,
+        Modals, Profile, Services, SoundCloudAuth, YoutubeAuth, YoutubeStatus,
         youtube_sign_in_store::SignInReason,
     },
     theme::{self, ActiveTheme as _},
-    ui::ToggleSwitch,
+    ui::{SegmentedControl, ToggleSwitch},
 };
 
 /// An account that can be connected here.
@@ -61,7 +61,7 @@ fn cancel_link(
 }
 
 /// Copies the likes of a connected account into this library.
-fn likes_row(id: &'static str, provider: Provider, source: LikesSource) -> TileRow {
+fn likes_row(id: &'static str, provider: Provider, source: MusicService) -> TileRow {
     TileRow::new("icons/mingcute/heart-fill.svg", t("common.import_likes"))
         .description(t_with(
             "sign_in_window.from_account",
@@ -73,13 +73,37 @@ fn likes_row(id: &'static str, provider: Provider, source: LikesSource) -> TileR
         }))
 }
 
+/// Which service the app shows; nothing to choose with fewer than two accounts.
+fn service_row(cx: &App) -> Option<TileRow> {
+    let services = Services::global(cx).read(cx);
+    let offered = services.offered(cx);
+    if offered.len() < 2 {
+        return None;
+    }
+    let control = offered.into_iter().fold(
+        SegmentedControl::new("account-service", services.current(cx)),
+        |control, service| control.option(service, service.name()),
+    );
+    Some(
+        TileRow::new(
+            "icons/mingcute/music2-fill.svg",
+            t("sign_in_window.service_title"),
+        )
+        .description(t("sign_in_window.service_description"))
+        .control(control.on_change(|service, _, cx| {
+            let service = *service;
+            Services::global(cx).update(cx, |services, cx| services.choose(service, cx));
+        })),
+    )
+}
+
 /// The account settings.
 pub struct AccountTab {
     session: Entity<YoutubeSession>,
     /// The account the dialog asks about, kept while it closes.
     disconnecting: Provider,
     confirm_disconnect: bool,
-    _subscriptions: [Subscription; 4],
+    _subscriptions: [Subscription; 5],
 }
 
 impl AccountTab {
@@ -90,6 +114,7 @@ impl AccountTab {
             cx.observe(&YoutubeAuth::global(cx), |_, _, cx| cx.notify()),
             cx.observe(&SoundCloudAuth::global(cx), |_, _, cx| cx.notify()),
             cx.observe(&Profile::global(cx), |_, _, cx| cx.notify()),
+            cx.observe(&Services::global(cx), |_, _, cx| cx.notify()),
         ];
         Self {
             session,
@@ -233,7 +258,7 @@ impl Render for AccountTab {
             rows.push(likes_row(
                 "account-youtube-likes",
                 Provider::Youtube,
-                LikesSource::Youtube,
+                MusicService::Youtube,
             ));
         }
         rows.push(self.soundcloud_row(window, cx));
@@ -241,8 +266,11 @@ impl Render for AccountTab {
             rows.push(likes_row(
                 "account-soundcloud-likes",
                 Provider::SoundCloud,
-                LikesSource::SoundCloud,
+                MusicService::SoundCloud,
             ));
+        }
+        if let Some(row) = service_row(cx) {
+            rows.insert(0, row);
         }
         let provider = [("provider", self.disconnecting.name())];
         let profile = Profile::global(cx).read(cx);

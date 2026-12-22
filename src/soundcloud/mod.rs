@@ -19,7 +19,7 @@ pub use media::{Stream, resolve_stream};
 
 use crate::{
     innertube::{Result, json},
-    models::{Cover, Track, TrackArtist},
+    models::{Cover, SearchResult, Shelf, Track, TrackArtist},
 };
 
 /// Marks a SoundCloud id among track ids.
@@ -104,6 +104,72 @@ pub async fn search(query: &str) -> Result<Vec<Track>> {
     }
     let answer = client::get("/search/tracks", &[("q", query), ("limit", SEARCH_LIMIT)]).await?;
     Ok(playable(&answer))
+}
+
+/// Playlists matching `query`, or albums.
+pub async fn search_playlists(query: &str, albums: bool) -> Result<Vec<SearchResult>> {
+    let path = if albums {
+        "/search/albums"
+    } else {
+        "/search/playlists_without_albums"
+    };
+    let answer = client::get(path, &[("q", query.trim()), ("limit", SEARCH_LIMIT)]).await?;
+    Ok(playlist_cards(&answer))
+}
+
+/// What people search for that starts with `query`.
+pub async fn suggestions(query: &str) -> Result<Vec<String>> {
+    let answer = client::get("/search/queries", &[("q", query), ("limit", "6")]).await?;
+    Ok(json::items(&answer, "collection")
+        .iter()
+        .filter_map(|item| Some(json::trimmed(item, "query")?.to_owned()))
+        .collect())
+}
+
+/// Playlists as cards; albums are playlists here too, so they open the same way.
+fn playlist_cards(list: &Value) -> Vec<SearchResult> {
+    json::items(list, "collection")
+        .iter()
+        .filter_map(account::release)
+        .map(|release| SearchResult::Playlist {
+            id: release.id,
+            title: release.title,
+            author: release.artists.into_iter().next().map(|artist| artist.name),
+            cover: release.cover,
+        })
+        .collect()
+}
+
+/// SoundCloud's own picks of its start page.
+pub async fn selections() -> Result<Vec<Shelf>> {
+    let answer = client::get("/mixed-selections", &[("limit", "10")]).await?;
+    Ok(json::items(&answer, "collection")
+        .iter()
+        .map(|selection| Shelf {
+            title: json::trimmed(selection, "title").unwrap_or_default().to_owned(),
+            items: playlist_cards(&selection["items"]),
+        })
+        .filter(|shelf| !shelf.items.is_empty())
+        .collect())
+}
+
+/// The tracks that are played the most now.
+pub async fn charts() -> Result<Vec<Shelf>> {
+    let query = [
+        ("kind", "trending"),
+        ("genre", "soundcloud:genres:all-music"),
+        ("limit", "20"),
+    ];
+    let answer = client::get("/charts", &query).await?;
+    let items = json::items(&answer, "collection")
+        .iter()
+        .filter_map(|item| parse_track(json::object(item, "track")?))
+        .map(SearchResult::Track)
+        .collect();
+    Ok(vec![Shelf {
+        title: String::new(),
+        items,
+    }])
 }
 
 /// Tracks similar to a SoundCloud track.

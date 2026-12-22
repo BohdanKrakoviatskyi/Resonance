@@ -96,16 +96,15 @@ fn snapshot_playlist_empty() {
     }
 }
 
-/// The liked songs offer the accounts that are signed in, and show the chosen one's.
+/// The liked songs follow the service chosen for the whole app.
 #[test]
 #[ignore = "draws pictures"]
 fn walk_likes_of_accounts() {
     use crate::{
         innertube::account::AccountInfo,
-        state::{SoundCloudStatus, YoutubeStatus},
+        state::{MusicService, SoundCloudStatus, YoutubeStatus},
     };
     let (mut shot, page) = open(ThemeMode::Dark, |cx| {
-        crate::i18n::set_locale("ru");
         Library::global(cx).update(cx, |library, cx| {
             for track in library.liked().to_vec() {
                 library.set_liked(track, false, cx);
@@ -113,36 +112,37 @@ fn walk_likes_of_accounts() {
         });
         LIKES.to_owned()
     });
+    // the stored sign-ins are read first, or they would undo the ones made here
+    shot.settle(Duration::from_millis(1500));
     let track = |id: &str, title: &str| Track {
         id: id.into(),
         title: title.into(),
         duration_ms: 200_000,
         ..Default::default()
     };
-    let shown = |shot: &mut Snapshot| {
-        shot.update(|_, cx| {
-            page.update(cx, |page, cx| {
-                let titles: Vec<_> = page.sorted.iter().map(|t| t.title.to_string()).collect();
-                (titles, page.likes_tabs(cx).is_some())
-            })
-        })
+    let shown = |shot: &mut Snapshot| -> Vec<String> {
+        shot.update(|_, cx| page.read(cx).sorted.iter().map(|t| t.title.to_string()).collect())
     };
-    assert_eq!(shown(&mut shot), (vec![], false));
+    shot.update(|_, cx| {
+        Library::global(cx).update(cx, |library, cx| {
+            library.set_liked(track("BBBBBBBBBBB", "Own tube"), true, cx);
+            library.set_liked(track("sc:3", "Own cloud"), true, cx);
+        });
+    });
+    assert_eq!(shown(&mut shot), ["Own cloud", "Own tube"], "nobody is signed in");
 
-    let songs = vec![track("sc:1", "Cloud one"), track("sc:2", "Cloud two")];
     shot.update(|_, cx| {
         SoundCloudAuth::global(cx).update(cx, |auth, cx| {
             auth.status = SoundCloudStatus::SignedIn(Default::default());
             cx.notify();
         });
+    });
+    shot.update(|_, cx| {
         AccountLikes::global(cx).update(cx, |likes, cx| {
-            likes.show(LikesSource::SoundCloud, songs, cx);
+            likes.show(MusicService::SoundCloud, vec![track("sc:1", "Cloud"), track("sc:3", "Own cloud")], cx);
         });
     });
-    shot.settle(Duration::from_millis(300));
-    let cloud = vec!["Cloud one".to_owned(), "Cloud two".to_owned()];
-    assert_eq!(shown(&mut shot), (cloud.clone(), false), "one account: no choice");
-    shot.save("likes-one-account");
+    assert_eq!(shown(&mut shot), ["Own cloud", "Own tube", "Cloud"], "nothing is out of reach");
 
     shot.update(|_, cx| {
         YoutubeAuth::global(cx).update(cx, |auth, cx| {
@@ -155,30 +155,26 @@ fn walk_likes_of_accounts() {
     });
     shot.update(|_, cx| {
         AccountLikes::global(cx).update(cx, |likes, cx| {
-            likes.show(LikesSource::Youtube, vec![track("AAAAAAAAAAA", "Tube one")], cx);
-        });
-        Library::global(cx).update(cx, |library, cx| {
-            library.set_liked(track("BBBBBBBBBBB", "Own one"), true, cx);
+            likes.show(MusicService::Youtube, vec![track("AAAAAAAAAAA", "Tube")], cx);
         });
     });
-    shot.settle(Duration::from_millis(500));
-    assert_eq!(shown(&mut shot), (cloud, true));
-    shot.save("likes-accounts");
-
-    shot.update(|_, cx| {
-        page.update(cx, |page, cx| page.choose_likes(LikesTab::Youtube, cx));
-    });
-    assert_eq!(shown(&mut shot).0, ["Tube one"]);
+    assert_eq!(shown(&mut shot), ["Own tube", "Tube"]);
+    let choose = |shot: &mut Snapshot, service| {
+        shot.update(|_, cx| {
+            Services::global(cx).update(cx, |services, cx| services.choose(service, cx));
+        });
+    };
+    choose(&mut shot, MusicService::SoundCloud);
+    assert_eq!(shown(&mut shot), ["Own cloud", "Cloud"]);
     shot.settle(Duration::from_millis(300));
-    shot.save("likes-youtube");
+    shot.save("likes-soundcloud");
 
     shot.update(|_, cx| {
-        YoutubeAuth::global(cx).update(cx, |auth, cx| {
-            auth.status = YoutubeStatus::SignedOut;
+        SoundCloudAuth::global(cx).update(cx, |auth, cx| {
+            auth.status = SoundCloudStatus::SignedOut;
             cx.notify();
         });
     });
-    shot.settle(Duration::from_millis(300));
-    assert_eq!(shown(&mut shot).0, ["Cloud one", "Cloud two"], "signed out: gone");
-    crate::i18n::set_locale("en");
+    assert_eq!(shown(&mut shot), ["Own cloud", "Own tube", "Tube"], "signed out: not shown");
+    choose(&mut shot, MusicService::Youtube);
 }

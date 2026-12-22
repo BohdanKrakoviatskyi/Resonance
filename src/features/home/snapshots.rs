@@ -99,7 +99,7 @@ fn snapshot_home_empty() {
 
     let mut failed = Snapshot::open(900., 600., ThemeMode::Dark, |window, cx| {
         empty(cx);
-        super::feed::keep(Default::default(), true);
+        super::feed::keep(crate::state::MusicService::Youtube, Default::default(), true);
         cx.new(|cx| HomePage::new(window, cx))
     });
     failed.settle(Duration::from_secs(1));

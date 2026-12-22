@@ -158,8 +158,9 @@ impl SearchPanel {
 
     fn filters(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let colors = cx.colors().clone();
-        let chips: Vec<_> = Filter::ALL
-            .into_iter()
+        let chips: Vec<_> = Filter::of(self.service)
+            .iter()
+            .copied()
             .enumerate()
             .map(|(index, filter)| {
                 let active = filter == self.filter;

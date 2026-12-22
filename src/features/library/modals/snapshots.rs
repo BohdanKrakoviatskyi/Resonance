@@ -2,7 +2,7 @@ use std::{sync::Arc, time::Duration};
 
 use gpui::{App, AppContext as _};
 
-use super::{LibraryModals, LikesSource, open_import_likes};
+use super::{LibraryModals, MusicService, open_import_likes};
 use crate::{
     innertube::account::AccountInfo,
     models::{Cover, Track, TrackArtist},
@@ -165,7 +165,7 @@ fn snapshot_confirm_dialogs() {
             }));
             cx.notify();
         });
-        open_import_likes(LikesSource::Youtube, cx);
+        open_import_likes(MusicService::Youtube, cx);
     });
     shot.settle(Duration::from_millis(600));
     shot.save("modal-likes");

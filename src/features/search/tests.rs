@@ -162,7 +162,7 @@ fn snapshot_search_light() {
     stage.save("search-results-light");
 
     crate::i18n::set_locale("ru");
-    stage.change(|panel, cx| panel.set_filter(Filter::SoundCloud, cx));
+    stage.change(|panel, cx| panel.set_filter(Filter::Playlists, cx));
     stage.save("search-filters-ru");
     crate::i18n::set_locale("en");
 }

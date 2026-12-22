@@ -13,7 +13,7 @@ use crate::{
     i18n::t,
     router::{Route, Router, navigate},
     state::{
-        CachedTracks, Connectivity, Library, Modals, Profile, SidebarPrefs, YoutubeAuth,
+        CachedTracks, Connectivity, Library, Modals, Profile, SidebarPrefs, Services, YoutubeAuth,
         YoutubeStatus,
     },
     theme::{self, ActiveTheme as _, radius},
@@ -42,6 +42,7 @@ impl Sidebar {
             watch(Connectivity::global(cx), cx),
             watch(Profile::global(cx), cx),
             watch(YoutubeAuth::global(cx), cx),
+            watch(Services::global(cx), cx),
         ];
         Self {
             scroll: ScrollHandle::new(),

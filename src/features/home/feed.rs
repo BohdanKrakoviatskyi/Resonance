@@ -1,8 +1,8 @@
 //! The public rows of the home page from `catalog::home` and `catalog::charts`, kept in memory.
 
 use std::{
-    collections::HashSet,
-    sync::Arc,
+    collections::{HashMap, HashSet},
+    sync::{Arc, LazyLock},
     time::{Duration, Instant},
 };
 
@@ -11,6 +11,8 @@ use parking_lot::Mutex;
 use crate::{
     innertube::{self, catalog},
     models::{SearchResult, Shelf, Track, TrackArtist},
+    soundcloud,
+    state::MusicService,
 };
 
 const FRESH: Duration = Duration::from_secs(10 * 60);
@@ -98,30 +100,37 @@ impl Feed {
     }
 }
 
-static CACHE: Mutex<Option<(Instant, Arc<Feed>)>> = Mutex::new(None);
+type Kept = HashMap<MusicService, (Instant, Arc<Feed>)>;
 
-/// The last answer and whether it is still fresh.
-pub fn cached() -> Option<(Arc<Feed>, bool)> {
+static CACHE: LazyLock<Mutex<Kept>> = LazyLock::new(Default::default);
+
+/// The last answer of a service and whether it is still fresh.
+pub fn cached(service: MusicService) -> Option<(Arc<Feed>, bool)> {
     CACHE
         .lock()
-        .as_ref()
+        .get(&service)
         .map(|(at, feed)| (feed.clone(), at.elapsed() < FRESH))
 }
 
 /// Keeps `feed` for the next visit; a partial one is shown but asked for again.
-pub fn keep(feed: Arc<Feed>, complete: bool) {
+pub fn keep(service: MusicService, feed: Arc<Feed>, complete: bool) {
     let now = Instant::now();
     let at = if complete {
         now
     } else {
         now.checked_sub(FRESH).unwrap_or(now)
     };
-    *CACHE.lock() = Some((at, feed));
+    CACHE.lock().insert(service, (at, feed));
 }
 
 /// Both pages at once. One failing keeps the other; the error is for when nothing came.
-pub async fn load() -> Result<(Feed, bool), innertube::Error> {
-    let (home, charts) = futures::join!(catalog::home(), catalog::charts());
+pub async fn load(service: MusicService) -> Result<(Feed, bool), innertube::Error> {
+    let (home, charts) = match service {
+        MusicService::Youtube => futures::join!(catalog::home(), catalog::charts()),
+        MusicService::SoundCloud => {
+            futures::join!(soundcloud::selections(), soundcloud::charts())
+        }
+    };
     combine(home, charts)
 }
 

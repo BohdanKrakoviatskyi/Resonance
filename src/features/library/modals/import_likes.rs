@@ -15,7 +15,7 @@ use crate::{
     models::Track,
     runtime,
     state::{
-        Library, LikesSource, SoundCloudAuth, YoutubeAuth, YoutubeStatus, youtube_sign_in_store::SignInReason,
+        Library, MusicService, SoundCloudAuth, YoutubeAuth, YoutubeStatus, youtube_sign_in_store::SignInReason,
     },
     theme::{ActiveTheme as _, text},
     ui::{Dialog, DialogActions, DialogButton, DialogHeader, ToastVariant},
@@ -33,13 +33,13 @@ enum Step {
 }
 
 /// Signs in to the service, also when its session has ended.
-pub fn sign_in_to(source: LikesSource, cx: &mut App) {
+pub fn sign_in_to(source: MusicService, cx: &mut App) {
     match source {
-        LikesSource::Youtube => YoutubeAuth::global(cx).update(cx, |auth, cx| {
+        MusicService::Youtube => YoutubeAuth::global(cx).update(cx, |auth, cx| {
             auth.status = YoutubeStatus::SignedOut;
             auth.show(SignInReason::Manual, cx);
         }),
-        LikesSource::SoundCloud => {
+        MusicService::SoundCloud => {
             SoundCloudAuth::global(cx).update(cx, |auth, cx| auth.sign_in(cx));
         }
     }
@@ -47,7 +47,7 @@ pub fn sign_in_to(source: LikesSource, cx: &mut App) {
 
 /// The dialog's state; it outlives the dialog so a running import finishes.
 pub(super) struct ImportLikes {
-    source: LikesSource,
+    source: MusicService,
     open: bool,
     step: Step,
     error: Option<&'static str>,
@@ -64,7 +64,7 @@ pub(super) fn state(cx: &mut App) -> Entity<ImportLikes> {
         return handle.0.clone();
     }
     let entity = cx.new(|_| ImportLikes {
-        source: LikesSource::default(),
+        source: MusicService::default(),
         open: false,
         step: Step::Ready,
         error: None,
@@ -75,7 +75,7 @@ pub(super) fn state(cx: &mut App) -> Entity<ImportLikes> {
 }
 
 /// Opens the dialog; signed out, the sign-in opens instead.
-pub fn open_import_likes(source: LikesSource, cx: &mut App) {
+pub fn open_import_likes(source: MusicService, cx: &mut App) {
     if source.account(cx).is_none() {
         sign_in_to(source, cx);
         return;
@@ -91,11 +91,11 @@ pub fn open_import_likes(source: LikesSource, cx: &mut App) {
     });
 }
 
-async fn all_likes(source: LikesSource) -> innertube::Result<Vec<Track>> {
+async fn all_likes(source: MusicService) -> innertube::Result<Vec<Track>> {
     let mut tracks = Vec::new();
     let mut next = None;
     for _ in 0..MAX_PAGES {
-        let (page, token) = source.page(next).await?;
+        let (page, token) = source.liked(next).await?;
         tracks.extend(page);
         next = token;
         if next.is_none() {

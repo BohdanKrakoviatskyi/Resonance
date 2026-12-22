@@ -3,9 +3,11 @@
 use serde::{Deserialize, Serialize};
 
 use super::taste::ArtistTaste;
-use crate::{models::Track, sources, storage};
+use crate::{models::Track, sources, state::MusicService, storage};
 
 const STORAGE_KEY: &str = "liner_daily_mixes_v1";
+const SOUNDCLOUD_STORAGE_KEY: &str = "liner_daily_mixes_soundcloud_v1";
+const SOUNDCLOUD_ID: &str = "daily-mix-sc-";
 const MIX_LIMIT: usize = 6;
 const ARTIST_LINE: usize = 4;
 /// With fewer distinct tracks than this the page shows public playlists instead.
@@ -14,7 +16,7 @@ pub const MIN_SEEDS: usize = 5;
 /// One mix of the day.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct DailyMix {
-    /// `daily-mix-1` and on.
+    /// `daily-mix-1` and on, `daily-mix-sc-1` for SoundCloud.
     pub id: String,
     pub title: String,
     pub artists: Vec<String>,
@@ -42,16 +44,28 @@ pub fn today() -> String {
     chrono::Local::now().date_naive().to_string()
 }
 
+fn storage_key(service: MusicService) -> &'static str {
+    match service {
+        MusicService::Youtube => STORAGE_KEY,
+        MusicService::SoundCloud => SOUNDCLOUD_STORAGE_KEY,
+    }
+}
+
 /// The mixes already built today.
-pub fn stored() -> Option<Vec<DailyMix>> {
-    storage::load::<Stored>(STORAGE_KEY)
+pub fn stored(service: MusicService) -> Option<Vec<DailyMix>> {
+    storage::load::<Stored>(storage_key(service))
         .filter(|stored| stored.day == today() && !stored.mixes.is_empty())
         .map(|stored| stored.mixes)
 }
 
 /// A stored mix by its id, for the collection page.
 pub fn daily_mix(id: &str) -> Option<DailyMix> {
-    storage::load::<Stored>(STORAGE_KEY)?
+    let service = if id.starts_with(SOUNDCLOUD_ID) {
+        MusicService::SoundCloud
+    } else {
+        MusicService::Youtube
+    };
+    storage::load::<Stored>(storage_key(service))?
         .mixes
         .into_iter()
         .find(|mix| mix.id == id)
@@ -98,7 +112,7 @@ fn title(number: usize) -> String {
 }
 
 /// Asks for a radio per top artist and stores what answered.
-pub async fn build(artists: Vec<ArtistTaste>) -> Vec<DailyMix> {
+pub async fn build(service: MusicService, artists: Vec<ArtistTaste>) -> Vec<DailyMix> {
     let day = today();
     let seeds: Vec<(String, String)> = artists
         .into_iter()
@@ -125,7 +139,10 @@ pub async fn build(artists: Vec<ArtistTaste>) -> Vec<DailyMix> {
         }
         let number = mixes.len() + 1;
         mixes.push(DailyMix {
-            id: format!("daily-mix-{number}"),
+            id: match service {
+                MusicService::Youtube => format!("daily-mix-{number}"),
+                MusicService::SoundCloud => format!("{SOUNDCLOUD_ID}{number}"),
+            },
             title: title(number),
             artists: artist_line(artist, &tracks),
             tracks,
@@ -133,7 +150,7 @@ pub async fn build(artists: Vec<ArtistTaste>) -> Vec<DailyMix> {
     }
     if !mixes.is_empty() {
         storage::save(
-            STORAGE_KEY,
+            storage_key(service),
             &Stored {
                 day,
                 mixes: mixes.clone(),

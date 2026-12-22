@@ -101,6 +101,13 @@ impl TabId {
 /// The settings of each tab the search can find: title and description keys.
 const SETTING_ITEMS: &[(TabId, &[&str])] = &[
     (TabId::Account, &["settings.account.email.title"]),
+    (
+        TabId::Account,
+        &[
+            "sign_in_window.service_title",
+            "sign_in_window.service_description",
+        ],
+    ),
     (TabId::Account, &["settings.account.password.title"]),
     (TabId::Account, &["settings.account.devices.title"]),
     (TabId::Appearance, &["settings.sidebar.title"]),

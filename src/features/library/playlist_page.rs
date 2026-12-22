@@ -14,13 +14,13 @@ use gpui::{
     Window, div, px, relative,
 };
 
-use self::{edit::Editing, likes::LikesTab, list::Drag, tracks::TrackSort};
+use self::{edit::Editing, list::Drag, tracks::TrackSort};
 use crate::{
     features::library::page::file_url,
     i18n::t,
     models::Track,
     player::Player,
-    state::{AccountLikes, Library, LikesSource, Modals, Profile, SavedTracks, SoundCloudAuth, YoutubeAuth},
+    state::{AccountLikes, Library, MusicService, Modals, Profile, SavedTracks, Services, SoundCloudAuth, YoutubeAuth, liked_songs},
     theme::{ActiveTheme as _, font},
     ui::{OverlayScrollbar, TextInput, TextInputEvent},
 };
@@ -42,9 +42,6 @@ struct View {
 /// One playlist of the library, or the liked songs.
 pub struct PlaylistPage {
     id: SharedString,
-    /// Whose likes the liked songs show, and what the listener picked.
-    likes: LikesTab,
-    chosen_likes: Option<LikesTab>,
     /// `None` for a playlist that is gone.
     view: Option<View>,
     sort: TrackSort,
@@ -79,6 +76,7 @@ impl PlaylistPage {
         let subscriptions = vec![
             cx.observe(&library, |this: &mut Self, _, cx| this.refresh(cx)),
             cx.observe(&AccountLikes::global(cx), Self::on_accounts),
+            cx.observe(&Services::global(cx), Self::on_accounts),
             cx.observe(&YoutubeAuth::global(cx), Self::on_accounts),
             cx.observe(&SoundCloudAuth::global(cx), Self::on_accounts),
             cx.observe(&SavedTracks::global(cx), |_, _, cx| cx.notify()),
@@ -134,8 +132,6 @@ impl PlaylistPage {
             .map(|track| track.id.clone());
         let mut this = Self {
             id,
-            likes: LikesTab::Player,
-            chosen_likes: LikesTab::stored(),
             view: None,
             sort: TrackSort::Default,
             sorted: Rc::default(),
@@ -155,7 +151,7 @@ impl PlaylistPage {
         };
         if this.is_likes() {
             AccountLikes::global(cx).update(cx, |likes, cx| {
-                for source in LikesSource::ALL {
+                for source in MusicService::ALL {
                     likes.forgive(source, cx);
                 }
             });
@@ -176,10 +172,7 @@ impl PlaylistPage {
 
     /// The name of the queue started from this page.
     fn queue_context(&self) -> SharedString {
-        match self.likes.source().filter(|_| self.is_likes()) {
-            Some(source) => format!("playlist:{LIKES}:{source:?}").into(),
-            None => format!("playlist:{}", self.id).into(),
-        }
+        format!("playlist:{}", self.id).into()
     }
 
     fn cover_url(&self) -> Option<SharedString> {
@@ -195,10 +188,7 @@ impl PlaylistPage {
         let library = library.read(cx);
         let total = |tracks: &[Track]| tracks.iter().map(|track| track.duration_ms).sum();
         if self.is_likes() {
-            let tracks = match self.likes.source() {
-                Some(source) => AccountLikes::global(cx).read(cx).of(source).tracks.clone(),
-                None => library.liked().to_vec(),
-            };
+            let tracks = liked_songs(cx);
             return Some(View {
                 title: t("playlist.liked_songs"),
                 description: String::new(),
@@ -240,7 +230,7 @@ impl PlaylistPage {
 
     /// Reads the library again, and hands the new order to a queue playing from here.
     fn refresh(&mut self, cx: &mut Context<Self>) {
-        self.settle_likes(cx);
+        self.ensure_likes(cx);
         self.view = self.load_view(cx);
         self.drag = None;
         self.arrange(cx);

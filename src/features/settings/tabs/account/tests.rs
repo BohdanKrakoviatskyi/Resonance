@@ -44,6 +44,14 @@ fn snapshot_settings_account() {
         });
         shot.settle(Duration::from_secs(1));
         shot.save(&format!("{name}-soundcloud"));
+        shot.update(|_, cx| {
+            crate::state::YoutubeAuth::global(cx).update(cx, |auth, cx| {
+                auth.status = crate::state::YoutubeStatus::SignedIn(Arc::default());
+                cx.notify();
+            })
+        });
+        shot.settle(Duration::from_secs(1));
+        shot.save(&format!("{name}-services"));
         if mode == ThemeMode::Dark {
             shot.update(|_, cx| {
                 tab.update(cx, |tab, cx| {

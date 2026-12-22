@@ -17,8 +17,9 @@ use super::{
     section_heading::section_heading,
 };
 use crate::{
+    features::collection::fetch_collection,
     i18n::t,
-    innertube::{self, catalog},
+    innertube,
     models::Track,
     player::Player,
     router::{self, CollectionKind, Preview, Route},
@@ -109,14 +110,15 @@ impl HomePage {
             Mix::Playlist(card) => {
                 let id = card.id.clone();
                 self.playlist_task = Some(cx.spawn(async move |_, cx| {
-                    let answer = runtime::io(async move { catalog::playlist(&id).await }).await;
+                    let answer = runtime::io(fetch_collection(CollectionKind::Playlist, id)).await;
                     cx.update(
                         |cx| match answer.map_err(innertube::Error::from).and_then(|r| r) {
                             Ok(details) => {
                                 let tracks = details
                                     .tracks
-                                    .into_iter()
+                                    .iter()
                                     .filter(|t| !t.unavailable)
+                                    .cloned()
                                     .collect();
                                 apply(tracks, &mix, cx);
                             }

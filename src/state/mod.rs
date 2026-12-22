@@ -132,6 +132,7 @@ pub mod profile;
 pub mod saved;
 pub mod saved_tracks_store;
 pub mod search_history_store;
+pub mod services;
 pub mod share_store;
 pub mod shortcut_matching;
 pub mod shortcuts_store;
@@ -144,7 +145,7 @@ pub mod youtube_sign_in_store;
 #[allow(unused_imports)]
 pub use self::{
     accent_store::{Accent, accented},
-    account_likes::{AccountLikes, LikesSource},
+    account_likes::AccountLikes,
     cached_tracks_store::{CachedTrack, CachedTracks},
     connectivity_store::{ConnectionIssue, Connectivity},
     discord_link_store::DiscordLink,
@@ -164,6 +165,7 @@ pub use self::{
     profile::Profile,
     saved_tracks_store::SavedTracks,
     search_history_store::{SearchHistory, SearchHistoryItem},
+    services::{MusicService, Services, liked_songs},
     share_store::Share,
     shortcuts_store::Shortcuts,
     sidebar_prefs_store::SidebarPrefs,
@@ -215,6 +217,7 @@ pub fn init(cx: &mut App) {
     youtube_sign_in_store::init(cx);
     soundcloud_store::init(cx);
     account_likes::init(cx);
+    services::init(cx);
     local_library_store::init(cx);
     cached_tracks_store::init(cx);
     saved_tracks_store::init(cx);

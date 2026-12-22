@@ -19,8 +19,8 @@ use crate::{
     i18n::t,
     router::{CollectionKind, Preview, Route, navigate},
     state::{
-        AccountLikes, CachedTracks, Import, Library, LocalTracks, Modals, SavedKind, SidebarPrefs,
-        import_store::ImportStatus,
+        CachedTracks, Import, LocalTracks, Modals, SavedKind, SidebarPrefs,
+        import_store::ImportStatus, liked_songs,
         modal_store::{Modal, RemoveLibraryDetail},
     },
     theme::{ActiveTheme as _, radius, text, white},
@@ -536,9 +536,7 @@ impl LibraryPage {
             let prefs = prefs.read(cx);
             (prefs.show_cached(), prefs.show_local())
         };
-        let liked = AccountLikes::global(cx)
-            .read(cx)
-            .count(Library::global(cx).read(cx));
+        let liked = liked_songs(cx).len();
         let mut nodes = vec![
             builtin(
                 view,

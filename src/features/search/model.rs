@@ -7,7 +7,10 @@ use crate::{
     innertube::{self, catalog},
     models::{Cover, SearchResult, SearchType, Track, TrackArtist},
     soundcloud,
-    state::search_history_store::{SearchHistoryItem, SearchHistoryKind},
+    state::{
+        MusicService,
+        search_history_store::{SearchHistoryItem, SearchHistoryKind},
+    },
     util::format,
 };
 
@@ -19,21 +22,35 @@ pub(super) enum Filter {
     Artists,
     Albums,
     Playlists,
-    SoundCloud,
     /// Liner accounts; without the Liner server nobody is found.
     Users,
 }
 
 impl Filter {
-    pub const ALL: [Self; 7] = [
-        Self::All,
-        Self::Tracks,
-        Self::Artists,
-        Self::Albums,
-        Self::Playlists,
-        Self::SoundCloud,
-        Self::Users,
-    ];
+    /// The filters a service can answer.
+    pub fn of(service: MusicService) -> &'static [Self] {
+        match service {
+            MusicService::Youtube => &[
+                Self::All,
+                Self::Tracks,
+                Self::Artists,
+                Self::Albums,
+                Self::Playlists,
+                Self::Users,
+            ],
+            MusicService::SoundCloud => {
+                &[Self::Tracks, Self::Albums, Self::Playlists, Self::Users]
+            }
+        }
+    }
+
+    /// The first one.
+    pub fn default_of(service: MusicService) -> Self {
+        match service {
+            MusicService::Youtube => Self::All,
+            MusicService::SoundCloud => Self::Tracks,
+        }
+    }
 
     pub fn label(self) -> SharedString {
         t(match self {
@@ -42,7 +59,6 @@ impl Filter {
             Self::Artists => "common.artists",
             Self::Albums => "common.albums",
             Self::Playlists => "common.playlists",
-            Self::SoundCloud => return "SoundCloud".into(),
             Self::Users => "common.users",
         })
     }
@@ -54,39 +70,54 @@ impl Filter {
             Self::Artists => "icons/mingcute/user2-fill.svg",
             Self::Albums => "icons/mingcute/album-fill.svg",
             Self::Playlists => "icons/mingcute/playlist-fill.svg",
-            Self::SoundCloud => "icons/player/soundcloud.svg",
             Self::Users => "icons/mingcute/group2-fill.svg",
         }
     }
 
-    pub fn source(self) -> Option<Source> {
-        Some(Source::Youtube(match self {
+    /// `None` for what no service knows.
+    fn kind(self) -> Option<SearchType> {
+        Some(match self {
             Self::All => SearchType::All,
             Self::Tracks => SearchType::Track,
             Self::Artists => SearchType::Artist,
             Self::Albums => SearchType::Album,
             Self::Playlists => SearchType::Playlist,
-            Self::SoundCloud => return Some(Source::SoundCloud),
             Self::Users => return None,
-        }))
+        })
+    }
+
+    pub fn source(self, service: MusicService) -> Option<Source> {
+        self.kind().map(|kind| Source { service, kind })
     }
 }
 
-/// Who is asked for the results of a filter.
+/// Who is asked for the results of a filter, and for what.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Source {
-    Youtube(SearchType),
-    SoundCloud,
+pub(super) struct Source {
+    service: MusicService,
+    kind: SearchType,
 }
 
 impl Source {
     pub async fn search(self, query: &str) -> innertube::Result<Vec<SearchResult>> {
-        match self {
-            Self::Youtube(kind) => catalog::search(query, kind).await,
-            Self::SoundCloud => {
+        if self.service == MusicService::Youtube {
+            return catalog::search(query, self.kind).await;
+        }
+        match self.kind {
+            SearchType::Album | SearchType::Playlist => {
+                soundcloud::search_playlists(query, self.kind == SearchType::Album).await
+            }
+            _ => {
                 let tracks = soundcloud::search(query).await?;
                 Ok(tracks.into_iter().map(SearchResult::Track).collect())
             }
+        }
+    }
+
+    pub async fn suggestions(self, query: &str) -> innertube::Result<Vec<String>> {
+        match self.service {
+            MusicService::Youtube => catalog::suggestions(query).await,
+            MusicService::SoundCloud => soundcloud::suggestions(query).await,
         }
     }
 }

@@ -253,3 +253,46 @@ fn walk_artist_without_id() {
     println!("known: {:?}", route(&mut shot));
     assert!(matches!(route(&mut shot), Route::Artist { .. }));
 }
+
+/// Everything follows the service chosen in the settings.
+#[test]
+#[ignore = "network"]
+fn walk_services() {
+    use crate::{
+        innertube::account::AccountInfo,
+        state::{MusicService, Services, SoundCloudAuth, SoundCloudStatus, YoutubeAuth, YoutubeStatus},
+    };
+    let mut shot = open(ThemeMode::Dark);
+    shot.update(|_, cx| {
+        crate::i18n::set_locale("ru");
+        SoundCloudAuth::global(cx).update(cx, |auth, cx| {
+            auth.status = SoundCloudStatus::SignedIn(Default::default());
+            cx.notify();
+        });
+        YoutubeAuth::global(cx).update(cx, |auth, cx| {
+            auth.status = YoutubeStatus::SignedIn(std::sync::Arc::new(AccountInfo::default()));
+            cx.notify();
+        });
+    });
+    for (service, name) in [
+        (MusicService::SoundCloud, "soundcloud"),
+        (MusicService::Youtube, "youtube"),
+    ] {
+        shot.update(|_, cx| {
+            Services::global(cx).update(cx, |services, cx| services.choose(service, cx));
+        });
+        shot.settle(seconds(5.));
+        shot.save(&format!("walk-service-home-{name}"));
+        shot.scroll(600., 500., -500.);
+        shot.settle(seconds(1.));
+        shot.save(&format!("walk-service-rows-{name}"));
+        shot.scroll(600., 500., 500.);
+        shot.key("/");
+        shot.type_text("drake");
+        shot.settle(seconds(3.));
+        shot.save(&format!("walk-service-search-{name}"));
+        shot.key("escape");
+        shot.settle(seconds(0.5));
+    }
+    crate::i18n::set_locale("en");
+}

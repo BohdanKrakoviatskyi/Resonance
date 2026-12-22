@@ -705,7 +705,6 @@
     "sec": "sec",
     "empty_title": "This playlist is empty",
     "empty_subtitle": "Search for songs to add",
-    "likes_player": "In the player",
     "likes_empty": "No liked songs yet",
     "likes_load_failed": "Couldn't load your liked songs",
     "load_failed": "Couldn't load this playlist",
@@ -2054,6 +2053,8 @@
     "kind_profile": "Profile"
   },
   "sign_in_window": {
+    "service_title": "Music service",
+    "service_description": "Liked songs, library, search and home show this service",
     "title": "Sign in to {service}",
     "hint": "Sign in to your account in the window that opens",
     "use_code": "Use a code instead",

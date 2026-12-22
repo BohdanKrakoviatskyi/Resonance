@@ -22,8 +22,8 @@ use crate::{
     models::Release,
     runtime, soundcloud,
     state::{
-        AccountLikes, CachedTracks, Import, Library, LikesSource, LocalTracks, Modals, SidebarPrefs, SoundCloudAuth,
-        YoutubeAuth, YoutubeStatus,
+        AccountLikes, CachedTracks, Import, Library, LocalTracks, Modals, MusicService, Services,
+        SidebarPrefs, SoundCloudAuth, YoutubeAuth, YoutubeStatus,
     },
     storage,
     theme::{ActiveTheme as _, font},
@@ -94,6 +94,7 @@ impl LibraryPage {
         let subscriptions = vec![
             cx.observe(&Library::global(cx), |_, _, cx| cx.notify()),
             cx.observe(&AccountLikes::global(cx), |_, _, cx| cx.notify()),
+            cx.observe(&Services::global(cx), |_, _, cx| cx.notify()),
             cx.observe(&SidebarPrefs::global(cx), |_, _, cx| cx.notify()),
             cx.observe(&CachedTracks::global(cx), |_, _, cx| cx.notify()),
             cx.observe(&LocalTracks::global(cx), |_, _, cx| cx.notify()),
@@ -145,7 +146,7 @@ impl LibraryPage {
         if session == self.youtube_session {
             return;
         }
-        AccountLikes::global(cx).update(cx, |likes, cx| likes.ensure(LikesSource::Youtube, cx));
+        AccountLikes::global(cx).update(cx, |likes, cx| likes.ensure(MusicService::Youtube, cx));
         self.youtube_session = session.clone();
         self.youtube.clear();
         self.youtube_task = session.map(|_| {
@@ -172,7 +173,7 @@ impl LibraryPage {
         if user == self.soundcloud_user {
             return;
         }
-        AccountLikes::global(cx).update(cx, |likes, cx| likes.ensure(LikesSource::SoundCloud, cx));
+        AccountLikes::global(cx).update(cx, |likes, cx| likes.ensure(MusicService::SoundCloud, cx));
         self.soundcloud_user = user;
         self.soundcloud.clear();
         self.soundcloud_task = user.map(|_| {
@@ -361,14 +362,19 @@ impl LibraryPage {
 
 impl Render for LibraryPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let account = [self.youtube.as_slice(), &self.soundcloud].concat();
-        let items = items::collect(
+        let services = Services::global(cx).read(cx);
+        let account = match services.current(cx) {
+            MusicService::Youtube => &self.youtube,
+            MusicService::SoundCloud => &self.soundcloud,
+        };
+        let mut items = items::collect(
             Library::global(cx).read(cx),
-            &account,
+            account,
             self.tab,
             &self.query,
             SidebarPrefs::global(cx).read(cx).pinned_playlist_ids(),
         );
+        items.retain(|item| item.origin == items::Origin::Own || services.shows(&item.id, cx));
         self.load_more(items.len(), window);
         let visible = &items[..items.len().min(self.visible[self.tab.index()])];
         let content = self.render_items(visible, cx);
