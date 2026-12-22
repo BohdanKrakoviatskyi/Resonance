@@ -106,6 +106,7 @@ fn failure_kind(error: &innertube::Error) -> FailureKind {
         | innertube::Error::Http {
             status: 403 | 429, ..
         } => FailureKind::Refused,
+        innertube::Error::Protected => FailureKind::Protected,
         _ => FailureKind::Unavailable,
     }
 }
@@ -725,6 +726,10 @@ mod tests {
             FailureKind::Refused
         );
         assert_eq!(failure_kind(&http(403)), FailureKind::Refused);
+        assert_eq!(
+            failure_kind(&innertube::Error::Protected),
+            FailureKind::Protected
+        );
         assert_eq!(failure_kind(&http(404)), FailureKind::Unavailable);
         assert_eq!(
             failure_kind(&innertube::Error::Unplayable(String::new())),

@@ -17,6 +17,9 @@ pub enum Error {
     /// YouTube turned the connection away, in a new session too; the track may be fine.
     #[error("YouTube refused every audio stream from this network ({0})")]
     Refused(String),
+    /// SoundCloud offers the track only as a DRM protected stream.
+    #[error("SoundCloud offers this track only as a protected stream")]
+    Protected,
     #[error("this needs a YouTube account")]
     SignInRequired,
     #[error("this needs a SoundCloud account")]
@@ -40,6 +43,7 @@ impl Error {
             Self::Network(_) => "offline.issue_offline_title",
             Self::NotFound => "collection.not_found",
             Self::Refused(_) => "player.youtube_refused_title",
+            Self::Protected => "player.soundcloud_protected_title",
             Self::SignInRequired => "settings.youtube.sign_in",
             Self::SoundCloudSignInRequired => "sign_in_window.expired",
             Self::Http { .. } | Self::Parse(_) | Self::Unplayable(_) => "playlist.load_failed_desc",

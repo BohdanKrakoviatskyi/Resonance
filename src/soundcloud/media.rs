@@ -128,6 +128,14 @@ pub(super) fn choices(track: &Value) -> Vec<Choice> {
     choices
 }
 
+/// Whether the track has streams that need a DRM licence.
+pub(super) fn is_protected(track: &Value) -> bool {
+    json::list(track, "/media/transcodings")
+        .iter()
+        .filter_map(|raw| json::text(raw, "/format/protocol"))
+        .any(|protocol| protocol.contains("encrypted"))
+}
+
 async fn send(piece: &Piece) -> Result<reqwest::Response> {
     let url = Url::parse(&piece.url).map_err(|error| Error::Parse(error.to_string()))?;
     if !is_media_url(&url) {
@@ -286,6 +294,9 @@ pub async fn resolve_stream(id: u64) -> Result<Stream> {
                 failure = Some(error);
             }
         }
+    }
+    if failure.is_none() && is_protected(&track) {
+        return Err(Error::Protected);
     }
     Err(failure.unwrap_or_else(|| {
         Error::Unplayable("SoundCloud offers no stream of this track that can be played".into())

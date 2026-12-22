@@ -177,15 +177,26 @@ impl LibraryPage {
         self.soundcloud.clear();
         self.soundcloud_task = user.map(|_| {
             cx.spawn(async move |this, cx| {
-                let result = runtime::io(soundcloud::account::playlists()).await;
-                let _ = this.update(cx, |this, cx| match result {
-                    Ok(Ok(playlists)) => {
+                let mut playlists = match runtime::io(soundcloud::account::playlists()).await {
+                    Ok(Ok(playlists)) => playlists,
+                    Ok(Err(error)) => return log::warn!("soundcloud playlists: {error}"),
+                    Err(error) => return log::warn!("soundcloud playlists: {error}"),
+                };
+                let shown = playlists.clone();
+                let _ = this.update(cx, |this, cx| {
+                    this.soundcloud = shown;
+                    cx.notify();
+                });
+                let with_covers = runtime::io(async move {
+                    soundcloud::account::find_covers(&mut playlists).await;
+                    playlists
+                });
+                if let Ok(playlists) = with_covers.await {
+                    let _ = this.update(cx, |this, cx| {
                         this.soundcloud = playlists;
                         cx.notify();
-                    }
-                    Ok(Err(error)) => log::warn!("soundcloud playlists: {error}"),
-                    Err(error) => log::warn!("soundcloud playlists: {error}"),
-                });
+                    });
+                }
             })
         });
     }

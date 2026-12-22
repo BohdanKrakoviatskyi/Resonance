@@ -36,6 +36,8 @@ pub enum Advance {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FailureKind {
     Unavailable,
+    /// SoundCloud has only a DRM protected stream of it.
+    Protected,
     /// YouTube refuses every stream: the connection, not the track.
     Refused,
     /// No network: skipping would not help.
@@ -692,6 +694,9 @@ impl Core {
             };
         } else {
             self.consecutive_skips += 1;
+            if kind == FailureKind::Protected {
+                failure.title_key = "player.soundcloud_protected_title";
+            }
             if kind == FailureKind::Refused {
                 failure = Failure {
                     title_key: "player.youtube_refused_title",

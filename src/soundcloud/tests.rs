@@ -258,3 +258,39 @@ async fn live_soundcloud() {
     }
     assert!(played > 0);
 }
+
+#[test]
+fn a_track_with_only_encrypted_streams_is_protected() {
+    let track = |protocol: &str| {
+        json!({ "media": { "transcodings": [{
+            "url": "https://api-v2.soundcloud.com/media/1",
+            "preset": "aac_160k",
+            "format": { "protocol": protocol, "mime_type": "audio/mp4" },
+        }] } })
+    };
+    let encrypted = track("cbc-encrypted-hls");
+    assert!(media::choices(&encrypted).is_empty() && media::is_protected(&encrypted));
+    assert!(!media::is_protected(&track("hls")));
+    assert!(!media::is_protected(&json!({})));
+}
+
+/// Needs the network: `cargo test live_covers -- --ignored --nocapture`.
+#[tokio::test]
+#[ignore = "talks to SoundCloud"]
+async fn live_covers() {
+    let query = [("q", "my favorites"), ("limit", "10")];
+    let found = client::get("/search/playlists", &query).await.unwrap();
+    // as in a list of likes: neither artwork nor tracks
+    let mut playlists: Vec<_> = crate::innertube::json::items(&found, "collection")
+        .iter()
+        .filter_map(account::release)
+        .map(|playlist| crate::models::Release {
+            cover: None,
+            ..playlist
+        })
+        .collect();
+    account::find_covers(&mut playlists).await;
+    let covers = playlists.iter().filter(|p| p.cover.is_some()).count();
+    println!("{covers} covers of {} playlists", playlists.len());
+    assert!(covers * 2 > playlists.len());
+}

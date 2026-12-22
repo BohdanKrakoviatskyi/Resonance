@@ -581,6 +581,7 @@
     "not_out_yet": "Ещё не вышел",
     "premium_only": "Только для Premium",
     "playback_stopped_too_many_errors": "Воспроизведение остановлено — слишком много треков не удалось загрузить.",
+    "soundcloud_protected_title": "SoundCloud защитил этот трек, пропускаем",
     "youtube_refused_title": "YouTube отклоняет это подключение",
     "youtube_refused_description": "Аудио YouTube заблокировано в этой сети. Отключите VPN или прокси либо попробуйте другое подключение.",
     "speed_pitch": "Скорость и тональность",

@@ -1,8 +1,13 @@
 //! The signed-in account's likes and playlists: `tracks_mine` and `playlists_mine` of
 //! `backend/soundcloud.rs`.
 
-use std::collections::HashSet;
+use std::{
+    collections::{HashMap, HashSet},
+    sync::LazyLock,
+};
 
+use futures::{StreamExt as _, stream};
+use parking_lot::Mutex;
 use serde_json::Value;
 
 use super::{ID_PREFIX, artwork, client, library, number, parse_track, session};
@@ -82,6 +87,35 @@ pub async fn playlists() -> Result<Vec<Release>> {
         .filter_map(release)
         .filter(|release| seen.insert(release.id.clone()))
         .collect())
+}
+
+/// Covers found by [`find_covers`]; `None` for a playlist that has none.
+static COVERS: LazyLock<Mutex<HashMap<String, Option<Cover>>>> = LazyLock::new(Default::default);
+const COVERS_AT_ONCE: usize = 4;
+
+/// Gives playlists without artwork the cover of one of their first tracks. A list of playlists
+/// names no tracks, so each of these is asked for once a run.
+pub async fn find_covers(playlists: &mut [Release]) {
+    let missing: Vec<_> = playlists
+        .iter()
+        .filter(|playlist| playlist.cover.is_none() && playlist.track_count != Some(0))
+        .filter(|playlist| !COVERS.lock().contains_key(&playlist.id))
+        .filter_map(|playlist| Some((playlist.id.clone(), native_playlist_id(&playlist.id)?)))
+        .collect();
+    stream::iter(missing)
+        .for_each_concurrent(COVERS_AT_ONCE, |(id, native)| async move {
+            match client::get(&format!("/playlists/{native}"), &[]).await {
+                Ok(found) => {
+                    COVERS.lock().insert(id, cover(&found));
+                }
+                Err(error) => log::warn!("soundcloud cover of {id}: {error}"),
+            }
+        })
+        .await;
+    let covers = COVERS.lock();
+    for playlist in playlists.iter_mut().filter(|p| p.cover.is_none()) {
+        playlist.cover = covers.get(&playlist.id).cloned().flatten();
+    }
 }
 
 /// A playlist with all its tracks.
