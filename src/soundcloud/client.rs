@@ -81,7 +81,10 @@ pub(super) fn script_urls(html: &str) -> Vec<&str> {
     let Some(pattern) = SCRIPT_URL.as_ref() else {
         return Vec::new();
     };
-    pattern.find_iter(html).map(|found| found.as_str()).collect()
+    pattern
+        .find_iter(html)
+        .map(|found| found.as_str())
+        .collect()
 }
 
 async fn text(url: &str, limit: usize) -> Result<String> {

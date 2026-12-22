@@ -13,8 +13,8 @@ mod tests;
 
 use serde_json::Value;
 
-pub use library::{is_link, resolve};
 pub(crate) use client::read_limited;
+pub use library::{is_link, resolve};
 pub use media::{Stream, resolve_stream};
 
 use crate::{

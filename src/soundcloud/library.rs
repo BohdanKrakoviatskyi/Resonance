@@ -55,7 +55,10 @@ async fn expand(url: &Url) -> Result<Url> {
 
 /// The page api-v2 can resolve: without the query, and the profile for a page of likes.
 pub(super) fn canonical(url: &Url) -> Option<String> {
-    let parts: Vec<_> = url.path_segments()?.filter(|part| !part.is_empty()).collect();
+    let parts: Vec<_> = url
+        .path_segments()?
+        .filter(|part| !part.is_empty())
+        .collect();
     let path = match parts.as_slice() {
         [] => return None,
         [person, "likes"] => (*person).to_owned(),

@@ -24,9 +24,9 @@ mod storage;
 mod theme;
 mod ui;
 mod util;
-mod window_state;
 #[cfg(test)]
 mod walkthrough;
+mod window_state;
 
 fn main() -> anyhow::Result<()> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn,liner=info"))

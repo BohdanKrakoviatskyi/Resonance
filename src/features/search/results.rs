@@ -176,7 +176,7 @@ impl SearchPanel {
                     .flex_none()
                     .items_center()
                     .gap(px(7.))
-                    .px(px(13.))
+                    .px(px(11.))
                     .py(px(7.))
                     .rounded(radius::ITEM)
                     .text_size(px(13.5))
@@ -207,12 +207,12 @@ impl SearchPanel {
             .collect();
         div()
             .flex()
+            .flex_wrap()
             .flex_none()
-            .gap(px(6.))
+            .gap(px(2.))
             .px(px(14.))
             .pt(px(12.))
             .pb(px(6.))
-            .overflow_hidden()
             .children(chips)
     }
 

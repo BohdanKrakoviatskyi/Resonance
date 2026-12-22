@@ -111,7 +111,9 @@ pub async fn post_as(
     options: RequestOptions<'_>,
 ) -> Result<Value> {
     let Value::Object(body) = body else {
-        return Err(Error::Parse(format!("{endpoint}: the body must be an object")));
+        return Err(Error::Parse(format!(
+            "{endpoint}: the body must be an object"
+        )));
     };
     let bearer = if profile.accepts_oauth {
         Some(auth::access_token().await?)
@@ -119,17 +121,22 @@ pub async fn post_as(
         None
     };
     let mut response = send(profile, endpoint, &body, options, bearer.as_deref()).await?;
-    if matches!(response.status(), StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN) {
+    if matches!(
+        response.status(),
+        StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN
+    ) {
         visitor_data::reset();
         response = send(profile, endpoint, &body, options, bearer.as_deref()).await?;
     }
     let status = response.status();
     if !status.is_success() {
-        return Err(if profile.accepts_oauth && status == StatusCode::UNAUTHORIZED {
-            Error::SignInRequired
-        } else {
-            Error::http(endpoint, status.as_u16())
-        });
+        return Err(
+            if profile.accepts_oauth && status == StatusCode::UNAUTHORIZED {
+                Error::SignInRequired
+            } else {
+                Error::http(endpoint, status.as_u16())
+            },
+        );
     }
     Ok(response.json().await?)
 }

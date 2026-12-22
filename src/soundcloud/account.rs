@@ -70,7 +70,8 @@ pub(super) fn release(item: &Value) -> Option<Release> {
 /// The account's own and liked playlists.
 pub async fn playlists() -> Result<Vec<Release>> {
     let user = user()?;
-    let mut answer = library::pages(&format!("/users/{user}/playlists/liked_and_owned"), true).await;
+    let mut answer =
+        library::pages(&format!("/users/{user}/playlists/liked_and_owned"), true).await;
     if matches!(answer, Err(Error::NotFound | Error::Unplayable(_))) {
         answer = library::pages(&format!("/users/{user}/playlists"), true).await;
     }

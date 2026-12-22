@@ -260,7 +260,10 @@ fn apple_track(item: &Value) -> Option<SourceTrack> {
     Some(SourceTrack {
         title: json::trimmed(item, "title")?.to_owned(),
         artists,
-        duration_ms: milliseconds(item.get("duration").or_else(|| item.get("durationInMillis"))),
+        duration_ms: milliseconds(
+            item.get("duration")
+                .or_else(|| item.get("durationInMillis")),
+        ),
     })
 }
 
@@ -318,7 +321,10 @@ async fn deezer_answer(url: &str) -> Result<Value> {
 
 async fn fetch_deezer(id: &str) -> Result<SourcePlaylist> {
     let playlist = deezer_answer(&format!("https://api.deezer.com/playlist/{id}")).await?;
-    let mut tracks = playlist.get("tracks").map(deezer_tracks).unwrap_or_default();
+    let mut tracks = playlist
+        .get("tracks")
+        .map(deezer_tracks)
+        .unwrap_or_default();
     let total = milliseconds(playlist.get("nb_tracks")) as usize;
     for _ in 0..DEEZER_PAGES {
         if tracks.is_empty() || tracks.len() >= total {
@@ -353,7 +359,9 @@ pub async fn fetch(service: Service, url: Url) -> Result<SourcePlaylist> {
     let id = playlist_id(&url)
         .filter(|_| service_of(&url) == Some(service))
         .ok_or(Error::NotFound)?;
-    let plain = id.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b));
+    let plain = id
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b));
     if !plain {
         return Err(Error::NotFound);
     }
@@ -374,15 +382,24 @@ mod tests {
     #[test]
     fn links_are_read_strictly() {
         let service = |raw: &str| parse_link(raw).map(|(service, _)| service);
-        assert_eq!(service("open.spotify.com/playlist/abc?si=1"), Some(Service::Spotify));
+        assert_eq!(
+            service("open.spotify.com/playlist/abc?si=1"),
+            Some(Service::Spotify)
+        );
         assert_eq!(service("spotify:playlist:abc"), Some(Service::Spotify));
-        assert_eq!(service("https://open.spotify.com/intl-de/playlist/abc"), Some(Service::Spotify));
+        assert_eq!(
+            service("https://open.spotify.com/intl-de/playlist/abc"),
+            Some(Service::Spotify)
+        );
         assert_eq!(service("https://spotify.link/abc"), Some(Service::Spotify));
         assert_eq!(
             service("https://music.apple.com/us/playlist/todays-hits/pl.f4d1"),
             Some(Service::AppleMusic)
         );
-        assert_eq!(service("https://www.deezer.com/en/playlist/42"), Some(Service::Deezer));
+        assert_eq!(
+            service("https://www.deezer.com/en/playlist/42"),
+            Some(Service::Deezer)
+        );
         for wrong in [
             "https://open.spotify.com/album/abc",
             "http://open.spotify.com/playlist/abc",
@@ -406,7 +423,10 @@ mod tests {
                 {"title":" ","subtitle":"C"}]}}}}}}</script>"#;
         let html = html.replace("A, B", "A,\u{a0}B");
         let playlist = read_spotify(&html).unwrap();
-        assert_eq!((playlist.title.as_str(), playlist.cover_url.as_str()), ("Hits", "big"));
+        assert_eq!(
+            (playlist.title.as_str(), playlist.cover_url.as_str()),
+            ("Hits", "big")
+        );
         assert_eq!(
             playlist.tracks,
             [SourceTrack {
@@ -439,5 +459,28 @@ mod tests {
             .collect();
         assert_eq!(tracks, [("One", "A, B"), ("Two", "C")]);
         assert_eq!(meta(html, "og:title").as_deref(), Some("Rock & Roll"));
+    }
+
+    /// Needs the network: `cargo test live_import -- --ignored --nocapture`.
+    #[tokio::test]
+    #[ignore = "talks to Spotify, Apple Music and the catalogs"]
+    async fn live_import() {
+        for link in [
+            "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M",
+            "https://music.apple.com/us/playlist/todays-hits/pl.f4d106fed2bd41149aaacabb233eb5eb",
+        ] {
+            let (service, url) = parse_link(link).unwrap();
+            let playlist = fetch(service, url).await.unwrap();
+            println!("{}: {} tracks", playlist.title, playlist.tracks.len());
+            assert!(!playlist.tracks.is_empty() && !playlist.cover_url.is_empty());
+            for source in playlist.tracks.into_iter().take(5) {
+                let wanted = format!("{} / {}", source.artists, source.title);
+                let found = crate::state::import_match::find(source).await.unwrap();
+                let track = found.track.map(|track| {
+                    format!("{} {} / {}", track.id, track.artists_line(), track.title)
+                });
+                println!("  {wanted} -> {track:?} certain={}", found.certain);
+            }
+        }
     }
 }

@@ -246,7 +246,10 @@ mod tests {
     fn signs_as_the_web_page_does() {
         // sha1("1700000000 invented https://music.youtube.com")
         let header = sapisid_hash("invented", ORIGIN, 1_700_000_000);
-        assert_eq!(header, "SAPISIDHASH 1700000000_9f42ecc863bb6a0baa3a52c30dd1a0ef3b2bbe4b");
+        assert_eq!(
+            header,
+            "SAPISIDHASH 1700000000_9f42ecc863bb6a0baa3a52c30dd1a0ef3b2bbe4b"
+        );
         assert_eq!(authorization("SID=1"), None);
         assert!(authorization("SID=1; __Secure-3PAPISID=invented").is_some());
     }
@@ -261,7 +264,8 @@ mod tests {
         assert_eq!(stored.cookies(), Some("A=1; __Secure-3PAPISID=invented"));
         let info = stored.info();
         assert_eq!((info.name.as_str(), info.handle), ("Listener", None));
-        let unsigned: Stored = serde_json::from_str(r#"{ "headers": { "Cookie": "A=1" } }"#).unwrap();
+        let unsigned: Stored =
+            serde_json::from_str(r#"{ "headers": { "Cookie": "A=1" } }"#).unwrap();
         assert_eq!(unsigned.cookies(), None);
     }
 

@@ -30,7 +30,10 @@ fn reads_a_track() {
     assert_eq!((track.id.as_str(), track.title.as_str()), ("sc:42", "Song"));
     assert_eq!(track.artists[0].name, "Performer");
     assert_eq!(track.duration_ms, 180_000);
-    assert_eq!(track.cover_url(), "https://i1.sndcdn.com/artworks-invented-t500x500.jpg");
+    assert_eq!(
+        track.cover_url(),
+        "https://i1.sndcdn.com/artworks-invented-t500x500.jpg"
+    );
     assert!(track.explicit && !track.unavailable);
     assert_eq!(native_id(&track.id), Some(42));
     assert_eq!(native_id("dQw4w9WgXcQ"), None);
@@ -44,28 +47,41 @@ fn search_leaves_out_blocked_tracks() {
         { "id": 1, "title": "Blocked", "policy": "BLOCK" },
         { "id": 2, "title": "Free", "policy": "ALLOW" }
     ] });
-    let ids: Vec<_> = playable(&answer).into_iter().map(|track| track.id).collect();
+    let ids: Vec<_> = playable(&answer)
+        .into_iter()
+        .map(|track| track.id)
+        .collect();
     assert_eq!(ids, ["sc:2"]);
 }
 
 #[test]
 fn finds_the_client_id() {
     let id = "abcdefghijklmnopqrstuvwxyz012345";
-    let page = format!(r#"[{{"hydratable":"apiClient","data":{{"id":"{id}","isExpiring":false}}}}]"#);
+    let page =
+        format!(r#"[{{"hydratable":"apiClient","data":{{"id":"{id}","isExpiring":false}}}}]"#);
     assert_eq!(client::id_in_page(&page).as_deref(), Some(id));
     assert_eq!(client::id_in_page("<html></html>"), None);
     let script = format!(r#"x={{client_id:"{id}",y:1}}"#);
     assert_eq!(client::id_in_script(&script).as_deref(), Some(id));
     let html = r#"<script src="https://a-v2.sndcdn.com/assets/0-1a.js"></script><script src="https://example.com/b.js">"#;
-    assert_eq!(client::script_urls(html), ["https://a-v2.sndcdn.com/assets/0-1a.js"]);
+    assert_eq!(
+        client::script_urls(html),
+        ["https://a-v2.sndcdn.com/assets/0-1a.js"]
+    );
 }
 
 #[test]
 fn only_the_api_is_sent_the_client_id() {
     assert!(client::is_api(&url("https://api-v2.soundcloud.com/me")));
     assert!(!client::is_api(&url("http://api-v2.soundcloud.com/me")));
-    assert!(!client::is_api(&url("https://api-v2.soundcloud.com.example.org/me")));
-    let replaced = client::with_query(&url("https://api-v2.soundcloud.com/me?client_id=a&x=1"), "client_id", "b");
+    assert!(!client::is_api(&url(
+        "https://api-v2.soundcloud.com.example.org/me"
+    )));
+    let replaced = client::with_query(
+        &url("https://api-v2.soundcloud.com/me?client_id=a&x=1"),
+        "client_id",
+        "b",
+    );
     assert_eq!(replaced.query(), Some("x=1&client_id=b"));
 }
 
@@ -112,12 +128,21 @@ fn reads_the_playlists_of_an_account() {
         }]
     } }))
     .unwrap();
-    assert_eq!((release.id.as_str(), release.track_count), ("sc:playlist:5", Some(3)));
+    assert_eq!(
+        (release.id.as_str(), release.track_count),
+        ("sc:playlist:5", Some(3))
+    );
     assert_eq!(release.artists[0].name, "Owner");
-    assert_eq!(release.cover.unwrap().url, "https://i1.sndcdn.com/a-t500x500.jpg");
+    assert_eq!(
+        release.cover.unwrap().url,
+        "https://i1.sndcdn.com/a-t500x500.jpg"
+    );
     assert_eq!(account::native_playlist_id(&release.id), Some(5));
     assert_eq!(native_id(&release.id), None);
-    assert_eq!(account::release(&json!({ "title": "A system playlist" })), None);
+    assert_eq!(
+        account::release(&json!({ "title": "A system playlist" })),
+        None
+    );
 }
 
 #[test]
@@ -171,22 +196,41 @@ fn reads_an_hls_playlist() {
     let ranges = "#EXTM3U\n#EXT-X-TARGETDURATION:10\n\
         #EXTINF:10,\n#EXT-X-BYTERANGE:100@50\na.mp3\n#EXTINF:10,\n#EXT-X-BYTERANGE:20\na.mp3\n#EXT-X-ENDLIST\n";
     let segments = media::parse_segments(&base, ranges.as_bytes()).unwrap();
-    let ranges: Vec<_> = segments.list.iter().map(|segment| segment.piece.range).collect();
+    let ranges: Vec<_> = segments
+        .list
+        .iter()
+        .map(|segment| segment.piece.range)
+        .collect();
     assert_eq!(ranges, [Some((50, 149)), Some((150, 169))]);
 
     let encrypted = "#EXTM3U\n#EXT-X-TARGETDURATION:10\n\
         #EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"skd://x\"\n#EXTINF:10,\na.m4s\n#EXT-X-ENDLIST\n";
-    for body in [encrypted, "#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXT-X-ENDLIST\n", "<html>"] {
-        assert!(matches!(media::parse_segments(&base, body.as_bytes()), Err(Error::Parse(_))));
+    for body in [
+        encrypted,
+        "#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXT-X-ENDLIST\n",
+        "<html>",
+    ] {
+        assert!(matches!(
+            media::parse_segments(&base, body.as_bytes()),
+            Err(Error::Parse(_))
+        ));
     }
 }
 
 #[test]
 fn audio_comes_from_soundcloud_only() {
-    assert!(media::is_media_url(&url("https://cf-hls-media.sndcdn.com/a")));
-    assert!(media::is_media_url(&url("https://playback.media-streaming.soundcloud.cloud/a")));
-    assert!(!media::is_media_url(&url("http://cf-hls-media.sndcdn.com/a")));
-    assert!(!media::is_media_url(&url("https://sndcdn.com.example.org/a")));
+    assert!(media::is_media_url(&url(
+        "https://cf-hls-media.sndcdn.com/a"
+    )));
+    assert!(media::is_media_url(&url(
+        "https://playback.media-streaming.soundcloud.cloud/a"
+    )));
+    assert!(!media::is_media_url(&url(
+        "http://cf-hls-media.sndcdn.com/a"
+    )));
+    assert!(!media::is_media_url(&url(
+        "https://sndcdn.com.example.org/a"
+    )));
 }
 
 /// Needs the network: `cargo test live_soundcloud -- --ignored --nocapture`.
@@ -202,7 +246,11 @@ async fn live_soundcloud() {
             Ok(stream) => {
                 let (mime, preview) = (stream.mime_type.clone(), stream.preview);
                 let audio = media::download(stream).await.unwrap();
-                println!("{} {mime} preview={preview} {} bytes", track.id, audio.len());
+                println!(
+                    "{} {mime} preview={preview} {} bytes",
+                    track.id,
+                    audio.len()
+                );
                 played += 1;
             }
             Err(error) => println!("{}: {error}", track.id),

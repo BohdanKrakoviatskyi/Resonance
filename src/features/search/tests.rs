@@ -160,4 +160,9 @@ fn snapshot_search_light() {
         panel.show("xx", vec![song()], cx);
     });
     stage.save("search-results-light");
+
+    crate::i18n::set_locale("ru");
+    stage.change(|panel, cx| panel.set_filter(Filter::SoundCloud, cx));
+    stage.save("search-filters-ru");
+    crate::i18n::set_locale("en");
 }

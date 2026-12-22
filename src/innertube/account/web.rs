@@ -5,7 +5,9 @@ use std::collections::HashSet;
 
 use serde_json::{Value, json};
 
-use super::{AccountInfo, MAX_LIST_PAGES, MAX_TRACK_PAGES, is_personal_system_playlist, label, largest_photo};
+use super::{
+    AccountInfo, MAX_LIST_PAGES, MAX_TRACK_PAGES, is_personal_system_playlist, label, largest_photo,
+};
 use crate::{
     innertube::{
         Error, Result,
@@ -223,7 +225,10 @@ mod tests {
         let info = parse_account(&body).unwrap();
         assert_eq!(info.name, "Listener");
         assert_eq!(info.handle.as_deref(), Some("@listener"));
-        assert_eq!(info.avatar_url.as_deref(), Some("https://example.com/a.jpg"));
+        assert_eq!(
+            info.avatar_url.as_deref(),
+            Some("https://example.com/a.jpg")
+        );
         assert_eq!(parse_account(&json!({ "actions": [] })), None);
     }
 

@@ -24,7 +24,10 @@ impl Error {
     pub fn http(endpoint: impl Into<String>, status: u16) -> Self {
         match status {
             404 => Self::NotFound,
-            _ => Self::Http { endpoint: endpoint.into(), status },
+            _ => Self::Http {
+                endpoint: endpoint.into(),
+                status,
+            },
         }
     }
 
@@ -40,7 +43,8 @@ impl Error {
     }
 
     pub fn is_retryable(&self) -> bool {
-        matches!(self, Self::Network(_)) || matches!(self, Self::Http { status, .. } if *status >= 500 || *status == 429)
+        matches!(self, Self::Network(_))
+            || matches!(self, Self::Http { status, .. } if *status >= 500 || *status == 429)
     }
 }
 

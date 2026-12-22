@@ -307,7 +307,12 @@ mod tests {
             &wanted,
             &[
                 track("cover", "Blinding Lights (Cover)", "Someone", 190),
-                track("song", "Blinding Lights (Official Video)", "The Weeknd", 202),
+                track(
+                    "song",
+                    "Blinding Lights (Official Video)",
+                    "The Weeknd",
+                    202,
+                ),
             ],
         );
         assert!(found.certain);
@@ -322,7 +327,10 @@ mod tests {
     #[test]
     fn other_versions_and_lengths_are_asked_about() {
         let wanted = source("Blinding Lights", "The Weeknd", 200);
-        let remix = choose(&wanted, &[track("r", "Blinding Lights (Remix)", "The Weeknd", 200)]);
+        let remix = choose(
+            &wanted,
+            &[track("r", "Blinding Lights (Remix)", "The Weeknd", 200)],
+        );
         assert!(!remix.certain && remix.track.is_some());
         let long = choose(&wanted, &[track("l", "Blinding Lights", "The Weeknd", 600)]);
         assert!(!long.certain && long.track.is_some());

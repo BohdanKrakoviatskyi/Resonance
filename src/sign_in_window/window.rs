@@ -131,7 +131,14 @@ fn user_agent() -> Option<String> {
         .output()
         .ok()
         .and_then(|output| String::from_utf8(output.stdout).ok())
-        .map(|version| version.trim().split('.').take(2).collect::<Vec<_>>().join("."))
+        .map(|version| {
+            version
+                .trim()
+                .split('.')
+                .take(2)
+                .collect::<Vec<_>>()
+                .join(".")
+        })
         .filter(|version| !version.is_empty())
         .unwrap_or_else(|| "17.0".to_owned());
     Some(format!(
@@ -275,7 +282,10 @@ mod tests {
     #[test]
     fn youtube_cookies_need_an_account() {
         let cookie = |name: &'static str, domain: &'static str, path: &'static str| {
-            Cookie::build((name, "invented")).domain(domain).path(path).build()
+            Cookie::build((name, "invented"))
+                .domain(domain)
+                .path(path)
+                .build()
         };
         let mut cookies = vec![
             cookie("VISITOR", ".youtube.com", "/"),
@@ -293,9 +303,18 @@ mod tests {
 
     #[test]
     fn youtube_pages_are_told_apart() {
-        assert_eq!(youtube_page("https://music.youtube.com/library/playlists"), YoutubePage::Library);
-        assert_eq!(youtube_page("https://music.youtube.com/"), YoutubePage::Music);
-        assert_eq!(youtube_page("https://accounts.google.com/library"), YoutubePage::Other);
+        assert_eq!(
+            youtube_page("https://music.youtube.com/library/playlists"),
+            YoutubePage::Library
+        );
+        assert_eq!(
+            youtube_page("https://music.youtube.com/"),
+            YoutubePage::Music
+        );
+        assert_eq!(
+            youtube_page("https://accounts.google.com/library"),
+            YoutubePage::Other
+        );
         assert!(!domain_applies("com"));
         assert!(!domain_applies("tube.com"));
     }

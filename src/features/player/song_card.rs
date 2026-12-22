@@ -18,8 +18,8 @@ use crate::{
     state::{SavedKind, lyrics_library, modal_store::LibraryItemDetail},
     theme::{self, ActiveTheme, radius},
     ui::{
-        CoverImage, DropdownMenu, ExplicitBadge, HighlightedText, MenuSide, SourceBadge, control_focus,
-        focus_ring,
+        CoverImage, DropdownMenu, ExplicitBadge, HighlightedText, MenuSide, SourceBadge,
+        control_focus, focus_ring,
     },
 };
 

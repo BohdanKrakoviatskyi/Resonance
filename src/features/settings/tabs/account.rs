@@ -104,13 +104,12 @@ impl AccountTab {
         let session = self.session.read(cx);
         let signed_in = session.signed_in();
         let auth = YoutubeAuth::global(cx).read(cx);
-        let waiting =
-            !signed_in
-                && (auth.requesting
-                    || matches!(
-                        auth.status,
-                        YoutubeStatus::Window | YoutubeStatus::Pending(_)
-                    ));
+        let waiting = !signed_in
+            && (auth.requesting
+                || matches!(
+                    auth.status,
+                    YoutubeStatus::Window | YoutubeStatus::Pending(_)
+                ));
         let error = auth.error.clone();
         let description = if signed_in {
             let name = session

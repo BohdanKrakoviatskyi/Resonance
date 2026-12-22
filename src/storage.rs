@@ -51,7 +51,13 @@ pub fn data_dir() -> PathBuf {
 fn file(dir: &Path, key: &str) -> PathBuf {
     let name: String = key
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '_' || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect();
     dir.join(format!("{name}.json"))
 }

@@ -15,8 +15,7 @@ use tokio::sync::Notify;
 
 use super::buffer::OnComplete;
 use crate::{
-    innertube,
-    runtime,
+    innertube, runtime,
     soundcloud::media::{Piece, Segments},
 };
 
@@ -280,7 +279,11 @@ mod tests {
     }
 
     async fn fixture(piece: Piece) -> innertube::Result<Vec<u8>> {
-        let path = format!("{}/tests/fixtures/hls/{}", env!("CARGO_MANIFEST_DIR"), piece.url);
+        let path = format!(
+            "{}/tests/fixtures/hls/{}",
+            env!("CARGO_MANIFEST_DIR"),
+            piece.url
+        );
         std::fs::read(path).map_err(|error| innertube::Error::Network(error.to_string()))
     }
 
@@ -300,7 +303,10 @@ mod tests {
 
     fn assert_pitch(samples: &[[f32; 2]], expected: f64) {
         let found = pitch(samples);
-        assert!((found - expected).abs() < expected * 0.03, "{found} instead of {expected}");
+        assert!(
+            (found - expected).abs() < expected * 0.03,
+            "{found} instead of {expected}"
+        );
     }
 
     fn read(decoder: &mut Decoder, frames: usize) -> Vec<[f32; 2]> {
@@ -357,5 +363,37 @@ mod tests {
         let mut cursor = source.cursor(Arc::default());
         assert!(cursor.read(&mut [0; 16]).is_err());
         assert_eq!(source.error(), Some(innertube::Error::NotFound));
+    }
+
+    /// Needs the network: `cargo test live_soundcloud -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "talks to SoundCloud"]
+    fn live_soundcloud_plays_and_seeks() {
+        use crate::soundcloud::{self, media};
+        futures::executor::block_on(async {
+            let found = runtime::io(soundcloud::search("lofi"))
+                .await
+                .unwrap()
+                .unwrap();
+            let id = soundcloud::native_id(&found[0].id).unwrap();
+            let stream = runtime::io(soundcloud::resolve_stream(id))
+                .await
+                .unwrap()
+                .unwrap();
+            let media::Body::Hls(segments) = stream.body else {
+                panic!("expected HLS")
+            };
+            let (seconds, count) = (segments.duration(), segments.list.len());
+            let source = HlsSource::start(segments, None, media::fetch);
+            let mut decoder = Decoder::open(Input::Hls(Arc::new(source)), Arc::default()).unwrap();
+            for at in [0.0, seconds * 0.7, seconds * 0.2] {
+                decoder.seek(at).unwrap();
+                let loudest = read(&mut decoder, 220_500)
+                    .iter()
+                    .fold(0.0_f32, |loudest, frame| loudest.max(frame[0].abs()));
+                println!("{count} segments, {seconds:.0} s, at {at:.0} s: peak {loudest:.2}");
+                assert!(loudest > 0.001);
+            }
+        });
     }
 }

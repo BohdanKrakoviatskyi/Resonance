@@ -149,7 +149,12 @@ fn account_item(release: &Release) -> Item {
         id: release.id.clone(),
         title: release.title.clone(),
         subtitle: if artists.is_empty() {
-            if soundcloud { "SoundCloud" } else { "YouTube Music" }.to_string()
+            if soundcloud {
+                "SoundCloud"
+            } else {
+                "YouTube Music"
+            }
+            .to_string()
         } else {
             artists
         },

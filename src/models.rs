@@ -104,9 +104,24 @@ pub enum SearchType {
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum SearchResult {
     Track(Track),
-    Artist { id: String, name: String, cover: Option<Cover> },
-    Album { id: String, title: String, artists: Vec<TrackArtist>, year: Option<u32>, cover: Option<Cover> },
-    Playlist { id: String, title: String, author: Option<String>, cover: Option<Cover> },
+    Artist {
+        id: String,
+        name: String,
+        cover: Option<Cover>,
+    },
+    Album {
+        id: String,
+        title: String,
+        artists: Vec<TrackArtist>,
+        year: Option<u32>,
+        cover: Option<Cover>,
+    },
+    Playlist {
+        id: String,
+        title: String,
+        author: Option<String>,
+        cover: Option<Cover>,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

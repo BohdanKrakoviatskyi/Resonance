@@ -37,7 +37,9 @@ pub struct Segments {
 
 impl Segments {
     pub fn duration(&self) -> f64 {
-        self.list.last().map_or(0.0, |last| last.start + last.duration)
+        self.list
+            .last()
+            .map_or(0.0, |last| last.start + last.duration)
     }
 }
 
@@ -195,7 +197,11 @@ pub(super) fn parse_segments(base: &Url, body: &[u8]) -> Result<Segments> {
     // where the previous range ended, for ranges without an offset
     let mut previous: Option<(String, u64)> = None;
     for raw in &playlist.segments {
-        if raw.key.as_ref().is_some_and(|key| key.method != KeyMethod::None) {
+        if raw
+            .key
+            .as_ref()
+            .is_some_and(|key| key.method != KeyMethod::None)
+        {
             return Err(bad("is encrypted"));
         }
         if let Some(map) = raw.map.as_ref().filter(|_| segments.init.is_none()) {

@@ -57,8 +57,9 @@ impl LikesSource {
 
     fn sign_in(self, cx: &mut App) {
         match self {
-            Self::Youtube => YoutubeAuth::global(cx)
-                .update(cx, |auth, cx| auth.show(SignInReason::Manual, cx)),
+            Self::Youtube => {
+                YoutubeAuth::global(cx).update(cx, |auth, cx| auth.show(SignInReason::Manual, cx))
+            }
             Self::SoundCloud => {
                 SoundCloudAuth::global(cx).update(cx, |auth, cx| auth.sign_in(cx));
             }
