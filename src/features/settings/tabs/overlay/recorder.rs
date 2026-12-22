@@ -35,7 +35,7 @@ fn held(modifiers: &Modifiers) -> Vec<&'static str> {
         (modifiers.control, "Ctrl"),
         (modifiers.alt, "Alt"),
         (modifiers.shift, "Shift"),
-        (modifiers.platform, "Cmd"),
+        (modifiers.platform, if cfg!(target_os = "macos") { "Cmd" } else { "Win" }),
     ]
     .into_iter()
     .filter_map(|(down, name)| down.then_some(name))

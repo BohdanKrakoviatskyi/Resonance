@@ -39,6 +39,18 @@ pub(super) fn is_held() -> bool {
 }
 
 #[cfg(not(target_os = "macos"))]
+static HELD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Elsewhere the key event itself says it. The frame captures every key down before the
+/// keystroke observers run.
+pub fn note_key_down(event: &gpui::KeyDownEvent) {
+    #[cfg(not(target_os = "macos"))]
+    HELD.store(event.is_held, std::sync::atomic::Ordering::Relaxed);
+    #[cfg(target_os = "macos")]
+    let _ = event;
+}
+
+#[cfg(not(target_os = "macos"))]
 pub(super) fn is_held() -> bool {
-    false
+    HELD.load(std::sync::atomic::Ordering::Relaxed)
 }

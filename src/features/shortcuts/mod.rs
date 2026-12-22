@@ -6,6 +6,8 @@
 
 mod key_repeat;
 
+pub use key_repeat::note_key_down;
+
 use gpui::{App, Global, KeystrokeEvent, Window, WindowId};
 
 use crate::{
