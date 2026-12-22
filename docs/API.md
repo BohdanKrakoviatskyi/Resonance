@@ -46,7 +46,7 @@ Read the source for the details; this is the index.
 - `WavePrefs`: style_id, discovery, set_prefs. `LyricsPrefs`: current_track_id, offset, set_current_track, set_offset, adjust_offset, reset_offset
 - `YoutubeAuth`: fields status, open, reason, requesting, error; preferences, set_preferences, is_signed_in, refresh_account, show, start_sign_in, dismiss, sign_out; emits `YoutubeAuthEvent`
 - `Notifications`: items, unread_count, close, close_for_actor, close_all. `Friends`: always empty
-- `Updater`: check_for_updates, skip_update, open_dialog, reset
+- `Updater`: check_for_updates, download, install, skip_update, close_dialog, reset
 - `Connectivity`: fields active_issue, modal_open, checking, checked_at; is_online, youtube_reachable, check, record_failure, open_modal, close_modal
 - `Import`: fields job, error, pending_track, review_items, approved_tracks; is_polling, start_import(url, pending), cancel, reset, finalize, open_review; emits `ImportEvent`
 - `PageBackdrop`: set_cover_url; fn `page_backdrop::has_page_backdrop`

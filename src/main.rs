@@ -25,6 +25,7 @@ mod storage;
 mod theme;
 mod transcribe;
 mod ui;
+mod updates;
 mod util;
 #[cfg(test)]
 mod walkthrough;
@@ -35,5 +36,6 @@ fn main() -> anyhow::Result<()> {
         .init();
     sign_in_window::run_if_asked();
     runtime::init()?;
+    updates::remove_previous();
     app::run()
 }

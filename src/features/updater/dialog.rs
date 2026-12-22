@@ -1,7 +1,4 @@
 //! Port of `UpdateModal.tsx` and `UpdateToastBridge.tsx`.
-//!
-//! There is no update feed and no installer: the store stays idle, and "Update" and "Install"
-//! open the release's page.
 
 use gpui::{
     Context, FontWeight, IntoElement, Render, SharedString, Subscription, Window, div, prelude::*,
@@ -13,16 +10,11 @@ use crate::{
     state::{Modals, Updater, modal_store::Modal, updater_store::UpdaterStatus},
     theme::{self, ActiveTheme as _, radius},
     ui::{self, Dialog, DialogActions, DialogButton, ToastAction, ToastOptions, ToastVariant},
+    updates::release_url,
 };
 
-const RELEASES: &str = "https://github.com/tryliner/desktop/releases/tag/";
 const TOAST_ID: &str = "app-update-card";
 const LINK_BLUE: u32 = 0x2383e2;
-
-fn release_url(version: &str) -> String {
-    let v = if version.starts_with('v') { "" } else { "v" };
-    format!("{RELEASES}{v}{version}")
-}
 
 fn megabytes(bytes: u64) -> String {
     format!("{:.1}", bytes as f64 / (1024. * 1024.))
@@ -50,9 +42,9 @@ impl UpdateDialog {
     }
 }
 
-/// `skipUpdate`, whichever way the dialog was opened.
-fn skip(cx: &mut gpui::App) {
-    Updater::global(cx).update(cx, |updater, cx| updater.skip_update(cx));
+/// Runs what a button of the dialog does and closes it, whichever way it was opened.
+fn answer(cx: &mut gpui::App, act: impl FnOnce(&mut Updater, &mut Context<Updater>)) {
+    Updater::global(cx).update(cx, act);
     let modals = Modals::global(cx);
     if modals.read(cx).open == Some(Modal::Update) {
         modals.update(cx, |modals, cx| modals.close(cx));
@@ -61,6 +53,14 @@ fn skip(cx: &mut gpui::App) {
 
 fn reset(cx: &mut gpui::App) {
     Updater::global(cx).update(cx, |updater, cx| updater.reset(cx));
+}
+
+/// Closing the toast of a downloaded update drops the update. The "Install" button closes the
+/// toast as well, but by then the update is no longer waiting.
+fn drop_downloaded(cx: &mut gpui::App) {
+    if Updater::global(cx).read(cx).status == UpdaterStatus::Downloaded {
+        reset(cx);
+    }
 }
 
 fn sync_toast(cx: &mut gpui::App) {
@@ -99,7 +99,6 @@ fn sync_toast(cx: &mut gpui::App) {
             );
         }
         UpdaterStatus::Downloaded => {
-            let url = release_url(&version);
             ui::show(
                 cx,
                 i18n::t("updater.downloaded_title"),
@@ -113,9 +112,14 @@ fn sync_toast(cx: &mut gpui::App) {
                     .persistent()
                     .action(ToastAction::new(
                         i18n::t("updater.install_button"),
-                        move |_, cx| cx.open_url(&url),
+                        // deferred: the toast closes after this handler, and an error must stay
+                        |_, cx| {
+                            cx.defer(|cx| {
+                                Updater::global(cx).update(cx, |updater, cx| updater.install(cx));
+                            });
+                        },
                     ))
-                    .on_dismiss(reset),
+                    .on_dismiss(drop_downloaded),
             );
         }
         UpdaterStatus::Error => {
@@ -161,7 +165,6 @@ impl Render for UpdateDialog {
                 .into_any_element()
         });
         let changelog = {
-            let url = url.clone();
             div()
                 .id("update-changelog")
                 .flex()
@@ -187,7 +190,7 @@ impl Render for UpdateDialog {
         Dialog::new("update-dialog")
             .open(open)
             .max_width(px(360.))
-            .on_close(|_, cx| skip(cx))
+            .on_close(|_, cx| answer(cx, |updater, cx| updater.close_dialog(cx)))
             .child(
                 div()
                     .flex()
@@ -225,15 +228,16 @@ impl Render for UpdateDialog {
                             .child(
                                 DialogButton::new("update-skip")
                                     .label(i18n::t("updater.skip_button"))
-                                    .on_click(|_, _, cx| skip(cx)),
+                                    .on_click(|_, _, cx| {
+                                        answer(cx, |updater, cx| updater.skip_update(cx));
+                                    }),
                             )
                             .child(
                                 DialogButton::new("update-now")
                                     .primary()
                                     .label(i18n::t("updater.update_button"))
-                                    .on_click(move |_, _, cx| {
-                                        cx.open_url(&url);
-                                        skip(cx);
+                                    .on_click(|_, _, cx| {
+                                        answer(cx, |updater, cx| updater.download(cx));
                                     }),
                             ),
                     ),
@@ -243,12 +247,10 @@ impl Render for UpdateDialog {
 
 #[cfg(test)]
 mod tests {
-    use super::{megabytes, release_url};
+    use super::megabytes;
 
     #[test]
-    fn formats_the_release_link_and_sizes() {
-        assert!(release_url("1.2.0").ends_with("/tag/v1.2.0"));
-        assert!(release_url("v2").ends_with("/tag/v2"));
+    fn formats_sizes() {
         assert_eq!(megabytes(1_572_864), "1.5");
     }
 }
