@@ -140,7 +140,7 @@ impl Presence {
             .flatten();
         Some(Listening {
             status,
-            track_id: if track.is_local() {
+            track_id: if track.is_local() || track.is_soundcloud() {
                 String::new()
             } else {
                 track.id.clone()
@@ -160,7 +160,7 @@ impl Presence {
     fn square_cover(&mut self, track: &Track, cx: &mut Context<Self>) -> String {
         let base = cover::sized(track.cover_url(), COVER_SIDE);
         let needs = base.is_empty() || base.contains("i.ytimg.com/");
-        if track.is_local() || !needs {
+        if track.is_local() || track.is_soundcloud() || !needs {
             return base;
         }
         let id = track.id.clone();

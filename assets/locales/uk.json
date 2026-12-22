@@ -2130,5 +2130,13 @@
     "kind_playlist": "Плейлист",
     "kind_artist": "Артист",
     "kind_profile": "Профіль"
+  },
+  "sign_in_window": {
+    "title": "Вхід у {service}",
+    "hint": "Увійдіть в акаунт у вікні, що відкриється",
+    "use_code": "Увійти за кодом",
+    "unavailable": "Не вдалося відкрити вікно входу",
+    "expired": "SoundCloud завершив сесію. Увійдіть знову",
+    "from_account": "З вашого акаунта {service}"
   }
 }

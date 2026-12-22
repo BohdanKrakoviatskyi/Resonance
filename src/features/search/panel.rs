@@ -183,7 +183,9 @@ impl SearchPanel {
         let query = self.query.trim().to_owned();
         let filter = self.filter;
         let answered = self.answers.get(&filter).is_some_and(|a| a.0 == query);
-        let Some(kind) = filter.kind() else { return };
+        let Some(source) = filter.source() else {
+            return;
+        };
         if query.chars().count() < MIN_QUERY || answered {
             return;
         }
@@ -206,7 +208,7 @@ impl SearchPanel {
         self.request = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(delay).await;
             let asked = query.clone();
-            let answer = runtime::io(async move { catalog::search(&asked, kind).await }).await;
+            let answer = runtime::io(async move { source.search(&asked).await }).await;
             let answer = answer
                 .map_err(crate::innertube::Error::from)
                 .and_then(|a| a);

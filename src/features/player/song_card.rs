@@ -18,7 +18,7 @@ use crate::{
     state::{SavedKind, lyrics_library, modal_store::LibraryItemDetail},
     theme::{self, ActiveTheme, radius},
     ui::{
-        CoverImage, DropdownMenu, ExplicitBadge, HighlightedText, MenuSide, control_focus,
+        CoverImage, DropdownMenu, ExplicitBadge, HighlightedText, MenuSide, SourceBadge, control_focus,
         focus_ring,
     },
 };
@@ -46,7 +46,6 @@ pub struct SongCard {
     compact: bool,
     hide_artists: bool,
     circle: bool,
-    #[allow(dead_code)]
     show_source: bool,
     menu: bool,
     track_number: Option<u32>,
@@ -119,8 +118,7 @@ impl SongCard {
         self.circle = true;
         self
     }
-    /// Kept for the original's source mark, which only ever marked SoundCloud tracks: this port
-    /// has none, so nothing is drawn.
+    /// Marks the track when it comes from SoundCloud.
     pub fn show_source(mut self) -> Self {
         self.show_source = true;
         self
@@ -314,7 +312,10 @@ impl RenderOnce for SongCard {
                         Some(query) => line.child(HighlightedText::new(title, query)),
                         None => line.child(title),
                     }),
-            );
+            )
+            .when(self.show_source && self.track.is_soundcloud(), |line| {
+                line.child(SourceBadge::soundcloud())
+            });
 
         let artist_line = (!self.hide_artists).then(|| {
             let size = px(if self.compact { 12. } else { 15. });

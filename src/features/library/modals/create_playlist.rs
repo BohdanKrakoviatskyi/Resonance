@@ -1,4 +1,4 @@
-//! `CreatePlaylistModal.tsx`: a playlist from scratch, or imported from a YouTube link.
+//! `CreatePlaylistModal.tsx`: a playlist from scratch, or imported from a link.
 
 use std::{cell::Cell, path::PathBuf, rc::Rc, time::Duration};
 
@@ -13,7 +13,7 @@ use crate::{
     i18n::t,
     innertube::{self, catalog},
     models::Track,
-    runtime,
+    playlist_import, runtime, soundcloud,
     state::{
         Import, Library,
         import_store::{ImportLink, parse_import_url},
@@ -60,7 +60,7 @@ pub(super) struct CreatePlaylist {
     cover: Option<PathBuf>,
     cover_error: Option<&'static str>,
     link: Entity<TextInput>,
-    link_is_youtube: Rc<Cell<bool>>,
+    link_service: Rc<Cell<Option<&'static str>>>,
     preview: Preview,
     preview_task: Option<Task<()>>,
     picking: Option<Task<()>>,
@@ -72,25 +72,9 @@ pub(super) struct CreatePlaylist {
     _subscriptions: Vec<Subscription>,
 }
 
-fn is_youtube(raw: &str) -> bool {
-    let raw = raw.trim();
-    let full = if raw.starts_with("http://") || raw.starts_with("https://") {
-        raw.to_owned()
-    } else {
-        format!("https://{raw}")
-    };
-    url::Url::parse(&full).ok().is_some_and(|url| {
-        url.host_str().is_some_and(|host| {
-            let host = host.strip_prefix("www.").unwrap_or(host);
-            [
-                "youtube.com",
-                "m.youtube.com",
-                "music.youtube.com",
-                "youtu.be",
-            ]
-            .contains(&host)
-        })
-    })
+/// The service a pasted link belongs to.
+fn service_of(raw: &str) -> Option<&'static str> {
+    parse_import_url(raw).ok().map(|link| link.service())
 }
 
 async fn load_preview(link: ImportLink) -> innertube::Result<Preview> {
@@ -112,6 +96,22 @@ async fn load_preview(link: ImportLink) -> innertube::Result<Preview> {
                 title: details.title.into(),
                 cover_url: details.cover.map(|cover| cover.url).unwrap_or_default(),
                 count,
+            }
+        }
+        ImportLink::SoundCloud(url) => {
+            let found = soundcloud::resolve(&url).await?;
+            Preview::Ready {
+                title: found.title.into(),
+                cover_url: found.cover_url,
+                count: found.tracks.len(),
+            }
+        }
+        ImportLink::Named(service, url) => {
+            let found = playlist_import::fetch(service, url).await?;
+            Preview::Ready {
+                title: found.title.into(),
+                cover_url: found.cover_url,
+                count: found.tracks.len(),
             }
         }
     })
@@ -151,8 +151,8 @@ impl CreatePlaylist {
                 .max_length(DESCRIPTION_MAX)
                 .rounded(radius::ITEM)
         });
-        let link_is_youtube = Rc::new(Cell::new(is_youtube(&initial_url)));
-        let detected = link_is_youtube.clone();
+        let link_service = Rc::new(Cell::new(service_of(&initial_url)));
+        let detected = link_service.clone();
         let link = cx.new(|cx| {
             TextInput::new(cx)
                 .placeholder(t("common.paste_link_placeholder"))
@@ -166,12 +166,12 @@ impl CreatePlaylist {
                         .into_any_element()
                 })
                 .suffix(move |_, cx| {
-                    if !detected.get() {
+                    let Some(service) = detected.get() else {
                         return div().into_any_element();
-                    }
+                    };
                     div()
                         .id("detected-source")
-                        .tooltip(tooltip("YouTube"))
+                        .tooltip(tooltip(service))
                         .child(
                             svg()
                                 .path("icons/mingcute/check-line.svg")
@@ -196,7 +196,7 @@ impl CreatePlaylist {
             }),
             cx.subscribe(&link, |this, input, event, cx| match event {
                 TextInputEvent::Change(value) => {
-                    this.link_is_youtube.set(is_youtube(value));
+                    this.link_service.set(service_of(value));
                     if this.import_error.take().is_some() {
                         input.update(cx, |input, cx| input.set_error(false, cx));
                     }
@@ -219,7 +219,7 @@ impl CreatePlaylist {
             cover: None,
             cover_error: None,
             link,
-            link_is_youtube,
+            link_service,
             preview: Preview::None,
             preview_task: None,
             picking: None,
@@ -587,12 +587,12 @@ impl Render for CreatePlaylist {
             input.update(cx, |input, cx| input.focus(window, cx));
         }
         let create = self.tab == Tab::Create;
-        // the import description of the original names services that are gone
         let header = if create {
             DialogHeader::new(t("common.from_scratch"))
                 .description(t("common.create_empty_playlist"))
         } else {
             DialogHeader::new(t("common.import_playlist"))
+                .description(t("common.import_sources_hint"))
         };
         let tabs = self.tabs(cx);
         let form = if create {

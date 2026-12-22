@@ -18,7 +18,7 @@ use super::{
     stream::{Prepared, now_ms},
     volume,
 };
-use crate::{innertube, models::Track, runtime, storage};
+use crate::{innertube, models::Track, runtime, sources, storage};
 
 const TICK: Duration = Duration::from_millis(250);
 const DEVICE_POLL: Duration = Duration::from_millis(1500);
@@ -353,7 +353,7 @@ impl Player {
             let requested = now_ms();
             let id = track.id.clone();
             self.load_task = Some(cx.spawn(async move |this, cx| {
-                let result = runtime::io(async move { innertube::audio::resolve(&id).await }).await;
+                let result = runtime::io(async move { sources::resolve(&id).await }).await;
                 let _ = this.update(cx, |this, cx| {
                     if this.load != load {
                         return;
@@ -442,10 +442,7 @@ impl Player {
                 self.advance(true, cx);
             }
             EngineEvent::Failed { message, .. } => {
-                let error = self.loaded.as_ref().and_then(|l| match &l.prepared.input {
-                    Input::Http(source) => source.error(),
-                    Input::File(_) => None,
-                });
+                let error = self.loaded.as_ref().and_then(|l| l.prepared.input.error());
                 let position = self.position_now();
                 if self.recovery_attempts < 1 {
                     self.recovery_attempts += 1;
@@ -475,10 +472,7 @@ impl Player {
         let Some(loaded) = self.loaded.as_ref().filter(|l| l.ready) else {
             return;
         };
-        let buffered = match &loaded.prepared.input {
-            Input::Http(source) => source.buffered_fraction(),
-            Input::File(_) => 1.0,
-        };
+        let buffered = loaded.prepared.input.buffered_fraction();
         let position = self.position_now();
         let mut changed =
             buffered != self.core.state.buffered || position != self.core.state.position_ms;
@@ -581,7 +575,7 @@ impl Player {
         let requested = now_ms();
         let id = next.id.clone();
         self.preload_task = Some(cx.spawn(async move |this, cx| {
-            let result = runtime::io(async move { innertube::audio::resolve(&id).await }).await;
+            let result = runtime::io(async move { sources::resolve(&id).await }).await;
             let _ = this.update(cx, |this, _| {
                 this.preloading = None;
                 if let Ok(Ok(stream)) = result {
@@ -605,7 +599,7 @@ impl Player {
             });
             let Ok(Some(request)) = request else { return };
             let seed = request.seed.clone();
-            let result = runtime::io(async move { innertube::catalog::radio(&seed).await }).await;
+            let result = runtime::io(async move { sources::radio(&seed).await }).await;
             let _ = this.update(cx, |this, cx| {
                 this.fetching = false;
                 let added = match result.map_err(innertube::Error::from).and_then(|r| r) {

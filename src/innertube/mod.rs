@@ -14,6 +14,7 @@ pub mod mappers;
 pub mod playlist;
 pub mod profiles;
 pub mod visitor_data;
+pub mod web_session;
 
 #[allow(unused_imports)]
 pub use client::{RequestOptions, http, post, post_as};

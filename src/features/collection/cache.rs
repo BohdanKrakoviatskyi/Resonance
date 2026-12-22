@@ -14,7 +14,7 @@ use crate::{
     innertube::{self, account, auth, catalog},
     models::CollectionDetails,
     router::CollectionKind,
-    runtime,
+    runtime, soundcloud,
 };
 
 const STALE: Duration = Duration::from_secs(5 * 60);
@@ -49,6 +49,10 @@ pub fn cached(kind: CollectionKind, id: &str) -> Option<Arc<CollectionDetails>> 
 async fn load(kind: CollectionKind, id: &str) -> innertube::Result<CollectionDetails> {
     match kind {
         CollectionKind::Album => catalog::album(id).await,
+        CollectionKind::Playlist if soundcloud::account::is_soundcloud_id(id) => {
+            let id = soundcloud::account::native_playlist_id(id);
+            soundcloud::account::playlist(id.ok_or(innertube::Error::NotFound)?).await
+        }
         CollectionKind::Playlist => match catalog::playlist(id).await {
             // the user's own playlists have no public page
             Err(_) if auth::is_signed_in() => account::playlist(id).await,

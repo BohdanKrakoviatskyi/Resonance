@@ -2050,5 +2050,13 @@
     "kind_playlist": "Playlist",
     "kind_artist": "Artist",
     "kind_profile": "Profile"
+  },
+  "sign_in_window": {
+    "title": "Sign in to {service}",
+    "hint": "Sign in to your account in the window that opens",
+    "use_code": "Use a code instead",
+    "unavailable": "Couldn't open the sign-in window",
+    "expired": "SoundCloud ended the session. Sign in again",
+    "from_account": "From your {service} account"
   }
 }

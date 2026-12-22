@@ -1,0 +1,361 @@
+//! An HLS stream downloaded segment by segment and read as one file.
+
+use std::{
+    future::Future,
+    io::{self, Read, Seek, SeekFrom},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
+
+use parking_lot::{Condvar, Mutex};
+use tokio::sync::Notify;
+
+use super::buffer::OnComplete;
+use crate::{
+    innertube,
+    runtime,
+    soundcloud::media::{Piece, Segments},
+};
+
+/// How many segments past the reader the download may run.
+const READ_AHEAD: usize = 60;
+const RETRIES: u32 = 3;
+
+struct Inner {
+    init: Option<Arc<Vec<u8>>>,
+    parts: Vec<Option<Arc<Vec<u8>>>>,
+    /// The segment being read.
+    want: usize,
+    received: u64,
+    error: Option<innertube::Error>,
+}
+
+impl Inner {
+    /// The first missing segment from the reader on, else from the beginning.
+    fn next_missing(&self) -> Option<usize> {
+        let missing = |from: usize| (from..self.parts.len()).find(|ix| self.parts[*ix].is_none());
+        missing(self.want).or_else(|| missing(0))
+    }
+}
+
+struct HlsBuffer {
+    inner: Mutex<Inner>,
+    arrived: Condvar,
+    wanted: Notify,
+}
+
+/// A download in progress; dropping it stops the download.
+pub struct HlsSource {
+    segments: Segments,
+    buffer: Arc<HlsBuffer>,
+    _download: runtime::Io<()>,
+}
+
+impl HlsSource {
+    /// `fetch` downloads one piece.
+    pub fn start<F>(
+        segments: Segments,
+        on_complete: Option<OnComplete>,
+        fetch: impl Fn(Piece) -> F + Send + Sync + 'static,
+    ) -> Self
+    where
+        F: Future<Output = innertube::Result<Vec<u8>>> + Send + 'static,
+    {
+        let buffer = Arc::new(HlsBuffer {
+            inner: Mutex::new(Inner {
+                init: segments.init.is_none().then(Arc::default),
+                parts: vec![None; segments.list.len()],
+                want: 0,
+                received: 0,
+                error: None,
+            }),
+            arrived: Condvar::new(),
+            wanted: Notify::new(),
+        });
+        let download = runtime::io(download(
+            buffer.clone(),
+            segments.clone(),
+            on_complete,
+            fetch,
+        ));
+        Self {
+            segments,
+            buffer,
+            _download: download,
+        }
+    }
+
+    /// A reader of the header and the segments from the first on; `cancel` unblocks it.
+    pub fn cursor(&self, cancel: Arc<AtomicBool>) -> Cursor {
+        Cursor {
+            buffer: self.buffer.clone(),
+            cancel,
+            part: None,
+            next: 0,
+            offset: 0,
+        }
+    }
+
+    /// When every segment starts, in seconds.
+    pub fn starts(&self) -> impl Iterator<Item = f64> + '_ {
+        self.segments.list.iter().map(|segment| segment.start)
+    }
+
+    pub fn duration(&self) -> f64 {
+        self.segments.duration()
+    }
+
+    pub fn bytes_received(&self) -> u64 {
+        self.buffer.inner.lock().received
+    }
+
+    /// How much of the playing time is there without a gap from the reader on, 0..1.
+    pub fn buffered_fraction(&self) -> f32 {
+        let inner = self.buffer.inner.lock();
+        let missing = (inner.want..inner.parts.len()).find(|ix| inner.parts[*ix].is_none());
+        match missing.and_then(|ix| self.segments.list.get(ix)) {
+            Some(segment) => (segment.start / self.duration().max(f64::EPSILON)) as f32,
+            None => 1.0,
+        }
+    }
+
+    /// Why the download gave up.
+    pub fn error(&self) -> Option<innertube::Error> {
+        self.buffer.inner.lock().error.clone()
+    }
+}
+
+async fn download<F>(
+    buffer: Arc<HlsBuffer>,
+    segments: Segments,
+    on_complete: Option<OnComplete>,
+    fetch: impl Fn(Piece) -> F + Send + Sync,
+) where
+    F: Future<Output = innertube::Result<Vec<u8>>> + Send,
+{
+    let mut failures = 0;
+    loop {
+        let (header, missing, want) = {
+            let inner = buffer.inner.lock();
+            (inner.init.is_none(), inner.next_missing(), inner.want)
+        };
+        let piece = match (&segments.init, missing) {
+            (Some(init), _) if header => init.clone(),
+            (_, Some(ix)) if ix > want + READ_AHEAD => {
+                buffer.wanted.notified().await;
+                continue;
+            }
+            (_, Some(ix)) => segments.list[ix].piece.clone(),
+            (_, None) => break,
+        };
+        match fetch(piece).await {
+            Ok(bytes) => {
+                failures = 0;
+                let mut inner = buffer.inner.lock();
+                inner.received += bytes.len() as u64;
+                let bytes = Some(Arc::new(bytes));
+                match missing {
+                    Some(ix) if !header => inner.parts[ix] = bytes,
+                    _ => inner.init = bytes,
+                }
+                drop(inner);
+                buffer.arrived.notify_all();
+            }
+            Err(error) => {
+                failures += 1;
+                if failures > RETRIES {
+                    log::warn!("audio download failed: {error}");
+                    buffer.inner.lock().error = Some(error);
+                    buffer.arrived.notify_all();
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(200 << failures)).await;
+            }
+        }
+    }
+    if let Some(on_complete) = on_complete {
+        let bytes: Vec<u8> = {
+            let inner = buffer.inner.lock();
+            let parts = inner.init.iter().chain(inner.parts.iter().flatten());
+            parts.flat_map(|part| part.iter().copied()).collect()
+        };
+        tokio::task::spawn_blocking(move || on_complete(bytes));
+    }
+}
+
+/// `Read` over an [`HlsSource`], blocking on missing segments. Its offsets are segment numbers:
+/// seeking to `n` continues with the header and then segment `n`.
+pub struct Cursor {
+    buffer: Arc<HlsBuffer>,
+    cancel: Arc<AtomicBool>,
+    /// The segment being read, `None` for the header.
+    part: Option<usize>,
+    next: usize,
+    offset: usize,
+}
+
+impl Read for Cursor {
+    fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+        let mut inner = self.buffer.inner.lock();
+        loop {
+            if self.cancel.load(Ordering::Relaxed) {
+                return Err(io::Error::other("load cancelled"));
+            }
+            if self.part.is_some_and(|part| part >= inner.parts.len()) {
+                return Ok(0);
+            }
+            let want = self.part.unwrap_or(self.next);
+            if inner.want != want {
+                inner.want = want;
+                self.buffer.wanted.notify_one();
+            }
+            let bytes = match self.part {
+                None => &inner.init,
+                Some(part) => &inner.parts[part],
+            };
+            if let Some(bytes) = bytes {
+                let left = &bytes[self.offset..];
+                if left.is_empty() {
+                    self.part = Some(self.next);
+                    self.next += 1;
+                    self.offset = 0;
+                    continue;
+                }
+                let count = out.len().min(left.len());
+                out[..count].copy_from_slice(&left[..count]);
+                self.offset += count;
+                return Ok(count);
+            }
+            if let Some(error) = &inner.error {
+                return Err(io::Error::other(error.to_string()));
+            }
+            self.buffer
+                .arrived
+                .wait_for(&mut inner, Duration::from_millis(50));
+        }
+    }
+}
+
+impl Seek for Cursor {
+    fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+        let SeekFrom::Start(segment) = to else {
+            return Err(io::ErrorKind::Unsupported.into());
+        };
+        self.part = None;
+        self.next = segment as usize;
+        self.offset = 0;
+        Ok(segment)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        player::audio::decode::{Decoder, Input},
+        soundcloud::media::Segment,
+    };
+
+    const RATE: f64 = 44_100.0;
+
+    /// Three segments of two seconds: 440, 880 and 1760 Hz.
+    fn segments(kind: &str, extension: &str, init: bool) -> Segments {
+        let piece = |name: String| Piece {
+            url: name,
+            range: None,
+        };
+        Segments {
+            init: init.then(|| piece("init.mp4".into())),
+            list: (0..3)
+                .map(|ix| Segment {
+                    piece: piece(format!("{kind}{ix}.{extension}")),
+                    start: f64::from(ix) * 2.0,
+                    duration: 2.0,
+                })
+                .collect(),
+        }
+    }
+
+    async fn fixture(piece: Piece) -> innertube::Result<Vec<u8>> {
+        let path = format!("{}/tests/fixtures/hls/{}", env!("CARGO_MANIFEST_DIR"), piece.url);
+        std::fs::read(path).map_err(|error| innertube::Error::Network(error.to_string()))
+    }
+
+    fn decoder(segments: Segments) -> Decoder {
+        let source = HlsSource::start(segments, None, fixture);
+        Decoder::open(Input::Hls(Arc::new(source)), Arc::default()).unwrap()
+    }
+
+    /// Upward zero crossings per second.
+    fn pitch(samples: &[[f32; 2]]) -> f64 {
+        let crossings = samples
+            .windows(2)
+            .filter(|pair| pair[0][0] <= 0.0 && pair[1][0] > 0.0)
+            .count();
+        crossings as f64 * RATE / samples.len() as f64
+    }
+
+    fn assert_pitch(samples: &[[f32; 2]], expected: f64) {
+        let found = pitch(samples);
+        assert!((found - expected).abs() < expected * 0.03, "{found} instead of {expected}");
+    }
+
+    fn read(decoder: &mut Decoder, frames: usize) -> Vec<[f32; 2]> {
+        let mut out = Vec::new();
+        while out.len() < frames && decoder.next(&mut out).unwrap() {}
+        out
+    }
+
+    fn plays_and_seeks(segments: impl Fn() -> Segments) {
+        let mut whole = decoder(segments());
+        let samples = read(&mut whole, usize::MAX);
+        let seconds = samples.len() as f64 / RATE;
+        assert!((5.9..6.2).contains(&seconds), "{seconds} s");
+        let at = |seconds: f64| (seconds * RATE) as usize;
+        assert_pitch(&samples[at(0.5)..at(1.5)], 440.0);
+        assert_pitch(&samples[at(2.5)..at(3.5)], 880.0);
+        assert_pitch(&samples[at(4.5)..at(5.5)], 1760.0);
+
+        let mut seeking = decoder(segments());
+        read(&mut seeking, 1000);
+        for (second, expected) in [(4.5, 1760.0), (0.5, 440.0), (2.5, 880.0)] {
+            seeking.seek(second).unwrap();
+            let samples = read(&mut seeking, at(1.0));
+            assert_pitch(&samples[..at(1.0)], expected);
+        }
+    }
+
+    #[test]
+    fn aac_segments_play_and_seek() {
+        plays_and_seeks(|| segments("aac", "m4s", true));
+    }
+
+    #[test]
+    fn mp3_segments_play_and_seek() {
+        plays_and_seeks(|| segments("mp3", "mp3", false));
+    }
+
+    #[test]
+    fn a_finished_download_is_one_file() {
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let done: OnComplete = Box::new(move |bytes| {
+            let _ = sender.send(bytes.len());
+        });
+        let source = HlsSource::start(segments("aac", "m4s", true), Some(done), fixture);
+        let length = receiver.recv_timeout(Duration::from_secs(10)).unwrap();
+        assert_eq!(length as u64, source.bytes_received());
+        assert_eq!(source.buffered_fraction(), 1.0);
+    }
+
+    #[test]
+    fn a_failed_download_ends_the_reading() {
+        let failing = |_| async { Err(innertube::Error::NotFound) };
+        let source = HlsSource::start(segments("aac", "m4s", true), None, failing);
+        let mut cursor = source.cursor(Arc::default());
+        assert!(cursor.read(&mut [0; 16]).is_err());
+        assert_eq!(source.error(), Some(innertube::Error::NotFound));
+    }
+}

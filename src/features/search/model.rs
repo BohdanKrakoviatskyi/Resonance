@@ -4,7 +4,9 @@ use gpui::SharedString;
 
 use crate::{
     i18n::t,
+    innertube::{self, catalog},
     models::{Cover, SearchResult, SearchType, Track, TrackArtist},
+    soundcloud,
     state::search_history_store::{SearchHistoryItem, SearchHistoryKind},
     util::format,
 };
@@ -17,17 +19,19 @@ pub(super) enum Filter {
     Artists,
     Albums,
     Playlists,
+    SoundCloud,
     /// Liner accounts; without the Liner server nobody is found.
     Users,
 }
 
 impl Filter {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::All,
         Self::Tracks,
         Self::Artists,
         Self::Albums,
         Self::Playlists,
+        Self::SoundCloud,
         Self::Users,
     ];
 
@@ -38,6 +42,7 @@ impl Filter {
             Self::Artists => "common.artists",
             Self::Albums => "common.albums",
             Self::Playlists => "common.playlists",
+            Self::SoundCloud => return "SoundCloud".into(),
             Self::Users => "common.users",
         })
     }
@@ -49,19 +54,39 @@ impl Filter {
             Self::Artists => "icons/mingcute/user2-fill.svg",
             Self::Albums => "icons/mingcute/album-fill.svg",
             Self::Playlists => "icons/mingcute/playlist-fill.svg",
+            Self::SoundCloud => "icons/player/soundcloud.svg",
             Self::Users => "icons/mingcute/group2-fill.svg",
         }
     }
 
-    /// What InnerTube is asked for.
-    pub fn kind(self) -> Option<SearchType> {
+    pub fn source(self) -> Option<Source> {
+        Some(Source::Youtube(match self {
+            Self::All => SearchType::All,
+            Self::Tracks => SearchType::Track,
+            Self::Artists => SearchType::Artist,
+            Self::Albums => SearchType::Album,
+            Self::Playlists => SearchType::Playlist,
+            Self::SoundCloud => return Some(Source::SoundCloud),
+            Self::Users => return None,
+        }))
+    }
+}
+
+/// Who is asked for the results of a filter.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Source {
+    Youtube(SearchType),
+    SoundCloud,
+}
+
+impl Source {
+    pub async fn search(self, query: &str) -> innertube::Result<Vec<SearchResult>> {
         match self {
-            Self::All => Some(SearchType::All),
-            Self::Tracks => Some(SearchType::Track),
-            Self::Artists => Some(SearchType::Artist),
-            Self::Albums => Some(SearchType::Album),
-            Self::Playlists => Some(SearchType::Playlist),
-            Self::Users => None,
+            Self::Youtube(kind) => catalog::search(query, kind).await,
+            Self::SoundCloud => {
+                let tracks = soundcloud::search(query).await?;
+                Ok(tracks.into_iter().map(SearchResult::Track).collect())
+            }
         }
     }
 }

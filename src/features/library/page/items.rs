@@ -9,6 +9,7 @@ use crate::{
     i18n::t,
     innertube::catalog,
     models::Release,
+    soundcloud::account::is_soundcloud_id,
     state::{Library, SavedItem, SavedKind, sidebar_prefs_store::pinned_first},
 };
 
@@ -65,7 +66,17 @@ pub(super) enum Origin {
     /// A playlist of this library.
     Own,
     Saved,
+    /// A playlist of the signed-in YouTube account.
     Youtube,
+    /// A playlist of the signed-in SoundCloud account.
+    SoundCloud,
+}
+
+impl Origin {
+    /// Whether the item belongs to an account and only shows here.
+    pub fn is_account(self) -> bool {
+        matches!(self, Self::Youtube | Self::SoundCloud)
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -126,7 +137,8 @@ fn saved_item(item: &SavedItem) -> Item {
     }
 }
 
-fn youtube_item(release: &Release) -> Item {
+fn account_item(release: &Release) -> Item {
+    let soundcloud = is_soundcloud_id(&release.id);
     let artists = release
         .artists
         .iter()
@@ -137,7 +149,7 @@ fn youtube_item(release: &Release) -> Item {
         id: release.id.clone(),
         title: release.title.clone(),
         subtitle: if artists.is_empty() {
-            "YouTube Music".to_string()
+            if soundcloud { "SoundCloud" } else { "YouTube Music" }.to_string()
         } else {
             artists
         },
@@ -152,7 +164,11 @@ fn youtube_item(release: &Release) -> Item {
         } else {
             Kind::Playlist
         },
-        origin: Origin::Youtube,
+        origin: if soundcloud {
+            Origin::SoundCloud
+        } else {
+            Origin::Youtube
+        },
         track_count: release.track_count,
         added_at: String::new(),
     }
@@ -161,13 +177,13 @@ fn youtube_item(release: &Release) -> Item {
 /// Every item of a tab matching `query` (trimmed, lowercase), newest first, pinned ones leading.
 pub(super) fn collect(
     library: &Library,
-    youtube: &[Release],
+    account: &[Release],
     tab: Tab,
     query: &str,
     pinned: &[String],
 ) -> Vec<Item> {
     let mut items = Vec::new();
-    let account_playlists = youtube.iter().map(youtube_item).collect::<Vec<_>>();
+    let account_playlists = account.iter().map(account_item).collect::<Vec<_>>();
     if tab.shows_playlists() {
         items.extend(library.playlists().iter().map(|playlist| {
             let own = playlist.cover_path.as_deref().map(file_url);

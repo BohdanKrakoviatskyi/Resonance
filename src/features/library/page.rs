@@ -20,10 +20,10 @@ use crate::{
     i18n::t,
     innertube::account,
     models::Release,
-    runtime,
+    runtime, soundcloud,
     state::{
-        CachedTracks, Import, Library, LocalTracks, Modals, SidebarPrefs, YoutubeAuth,
-        YoutubeStatus,
+        CachedTracks, Import, Library, LocalTracks, Modals, SidebarPrefs, SoundCloudAuth,
+        YoutubeAuth, YoutubeStatus,
     },
     storage,
     theme::{ActiveTheme as _, font},
@@ -59,6 +59,10 @@ pub struct LibraryPage {
     youtube: Vec<Release>,
     youtube_session: Option<SharedString>,
     youtube_task: Option<Task<()>>,
+    soundcloud: Vec<Release>,
+    /// Whose playlists `soundcloud` are.
+    soundcloud_user: Option<u64>,
+    soundcloud_task: Option<Task<()>>,
     scroll: ScrollHandle,
     width: Pixels,
     _subscriptions: Vec<Subscription>,
@@ -97,6 +101,10 @@ impl LibraryPage {
                 this.load_youtube(cx);
                 cx.notify();
             }),
+            cx.observe(&SoundCloudAuth::global(cx), |this: &mut Self, _, cx| {
+                this.load_soundcloud(cx);
+                cx.notify();
+            }),
             cx.subscribe(&search, |this: &mut Self, input, event, cx| match event {
                 TextInputEvent::Change(value) => this.set_query(value.clone(), cx),
                 TextInputEvent::Escape => {
@@ -118,11 +126,15 @@ impl LibraryPage {
             youtube: Vec::new(),
             youtube_session: None,
             youtube_task: None,
+            soundcloud: Vec::new(),
+            soundcloud_user: None,
+            soundcloud_task: None,
             scroll: ScrollHandle::new(),
             width: px(0.),
             _subscriptions: subscriptions,
         };
         page.load_youtube(cx);
+        page.load_soundcloud(cx);
         page
     }
 
@@ -144,6 +156,32 @@ impl LibraryPage {
                     }
                     Ok(Err(error)) => log::warn!("account playlists: {error}"),
                     Err(error) => log::warn!("account playlists: {error}"),
+                });
+            })
+        });
+    }
+
+    /// The SoundCloud account's own and liked playlists.
+    fn load_soundcloud(&mut self, cx: &mut Context<Self>) {
+        let user = SoundCloudAuth::global(cx)
+            .read(cx)
+            .profile()
+            .map(|profile| profile.id);
+        if user == self.soundcloud_user {
+            return;
+        }
+        self.soundcloud_user = user;
+        self.soundcloud.clear();
+        self.soundcloud_task = user.map(|_| {
+            cx.spawn(async move |this, cx| {
+                let result = runtime::io(soundcloud::account::playlists()).await;
+                let _ = this.update(cx, |this, cx| match result {
+                    Ok(Ok(playlists)) => {
+                        this.soundcloud = playlists;
+                        cx.notify();
+                    }
+                    Ok(Err(error)) => log::warn!("soundcloud playlists: {error}"),
+                    Err(error) => log::warn!("soundcloud playlists: {error}"),
                 });
             })
         });
@@ -309,9 +347,10 @@ impl LibraryPage {
 
 impl Render for LibraryPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let account = [self.youtube.as_slice(), &self.soundcloud].concat();
         let items = items::collect(
             Library::global(cx).read(cx),
-            &self.youtube,
+            &account,
             self.tab,
             &self.query,
             SidebarPrefs::global(cx).read(cx).pinned_playlist_ids(),

@@ -2,7 +2,7 @@ use std::{sync::Arc, time::Duration};
 
 use gpui::{App, AppContext as _};
 
-use super::{LibraryModals, open_import_likes};
+use super::{LibraryModals, LikesSource, open_import_likes};
 use crate::{
     innertube::account::AccountInfo,
     models::{Cover, Track, TrackArtist},
@@ -134,13 +134,14 @@ fn snapshot_confirm_dialogs() {
                 created_at: String::new(),
                 finished_at: None,
             });
-            import.approved_tracks = vec![track("a", "a"), track("b", "b")];
+            import.approved_tracks = vec![(3, track("a", "a")), (4, track("b", "b"))];
             import.review_items = (0..3)
                 .map(|i| ImportReview {
                     id: i.to_string(),
                     source_title: format!("Source song {i}"),
                     source_artists: "Someone".into(),
                     proposed_track: (i != 1).then(|| track("dQw4w9WgXcQ", "Proposed match")),
+                    likely: true,
                     position: i,
                 })
                 .collect();
@@ -164,7 +165,7 @@ fn snapshot_confirm_dialogs() {
             }));
             cx.notify();
         });
-        open_import_likes(cx);
+        open_import_likes(LikesSource::Youtube, cx);
     });
     shot.settle(Duration::from_millis(600));
     shot.save("modal-likes");

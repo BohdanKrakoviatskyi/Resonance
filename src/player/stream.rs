@@ -3,15 +3,25 @@
 use std::{path::PathBuf, sync::Arc};
 
 use super::{
-    audio::{buffer::HttpSource, decode::Input},
+    audio::{buffer::HttpSource, decode::Input, hls::HlsSource},
     hooks,
 };
-use crate::{innertube, models::Track};
+use crate::{
+    innertube,
+    models::Track,
+    soundcloud::{self, media},
+    sources::Audio,
+};
+
+/// SoundCloud's addresses do not say when they expire; a preloaded one is asked for again after
+/// this long.
+const SOUNDCLOUD_LIFETIME_MS: u64 = 10 * 60 * 1000;
 
 /// Where the audio of the current track came from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StreamSource {
     Youtube,
+    SoundCloud,
     Cache,
     Local,
 }
@@ -84,7 +94,42 @@ impl Prepared {
     }
 
     /// Starts downloading what `resolve` answered.
-    pub fn from_stream(
+    pub fn from_stream(track: &Track, audio: impl Into<Audio>, requested_at_ms: u64) -> Self {
+        match audio.into() {
+            Audio::Youtube(stream) => Self::from_youtube(track, stream, requested_at_ms),
+            Audio::SoundCloud(stream) => Self::from_soundcloud(track, stream, requested_at_ms),
+        }
+    }
+
+    fn from_soundcloud(track: &Track, stream: soundcloud::Stream, requested_at_ms: u64) -> Self {
+        // a preview must not stand in for the track later
+        let writer = hooks::cache_writer(track).filter(|_| !stream.preview);
+        let (input, content_length) = match stream.body {
+            media::Body::File { url, length } => {
+                let source = HttpSource::start(url, length, writer);
+                (Input::Http(Arc::new(source)), Some(length))
+            }
+            media::Body::Hls(segments) => {
+                let source = HlsSource::start(segments, writer, media::fetch);
+                (Input::Hls(Arc::new(source)), None)
+            }
+        };
+        let meta = StreamMeta {
+            track_id: track.id.clone(),
+            source: StreamSource::SoundCloud,
+            client: None,
+            codec: None,
+            mime_type: Some(stream.mime_type),
+            bitrate: (stream.bitrate > 0).then_some(stream.bitrate),
+            itag: None,
+            content_length,
+            requested_at_ms,
+            expires_at_ms: Some(requested_at_ms + SOUNDCLOUD_LIFETIME_MS),
+        };
+        Self { input, meta }
+    }
+
+    fn from_youtube(
         track: &Track,
         stream: innertube::audio::AudioStream,
         requested_at_ms: u64,
@@ -124,11 +169,6 @@ impl Prepared {
             .meta
             .expires_at_ms
             .is_some_and(|at| now_ms() + 15_000 >= at);
-        match &self.input {
-            Input::Http(source) => {
-                source.error().is_some() || (soon && source.buffered_fraction() < 1.0)
-            }
-            Input::File(_) => false,
-        }
+        self.input.error().is_some() || (soon && self.input.buffered_fraction() < 1.0)
     }
 }

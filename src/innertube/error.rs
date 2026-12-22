@@ -4,11 +4,11 @@ pub type Result<T> = std::result::Result<T, Error>;
 
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
 pub enum Error {
-    #[error("YouTube is unreachable: {0}")]
+    #[error("the service is unreachable: {0}")]
     Network(String),
-    #[error("YouTube {endpoint} failed with HTTP {status}")]
+    #[error("{endpoint} failed with HTTP {status}")]
     Http { endpoint: String, status: u16 },
-    #[error("unexpected answer from YouTube: {0}")]
+    #[error("unexpected answer: {0}")]
     Parse(String),
     #[error("not found")]
     NotFound,
@@ -16,6 +16,8 @@ pub enum Error {
     Unplayable(String),
     #[error("this needs a YouTube account")]
     SignInRequired,
+    #[error("this needs a SoundCloud account")]
+    SoundCloudSignInRequired,
 }
 
 impl Error {
@@ -32,6 +34,7 @@ impl Error {
             Self::Network(_) => "offline.issue_offline_title",
             Self::NotFound => "collection.not_found",
             Self::SignInRequired => "settings.youtube.sign_in",
+            Self::SoundCloudSignInRequired => "sign_in_window.expired",
             Self::Http { .. } | Self::Parse(_) | Self::Unplayable(_) => "playlist.load_failed_desc",
         }
     }

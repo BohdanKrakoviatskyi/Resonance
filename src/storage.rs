@@ -3,6 +3,7 @@
 use std::{
     collections::HashMap,
     fs,
+    io::Write as _,
     path::{Path, PathBuf},
     sync::{Arc, OnceLock},
     time::Duration,
@@ -79,6 +80,41 @@ pub fn save<T: Serialize>(key: &str, value: &T) {
             tokio::time::sleep(SAVE_DEBOUNCE).await;
             write(&storage, &key);
         });
+    }
+}
+
+/// The value of a private file, `None` when missing or unreadable.
+pub fn read_private<T: DeserializeOwned>(path: &Path) -> Option<T> {
+    let raw = fs::read_to_string(path).ok()?;
+    serde_json::from_str(&raw)
+        .inspect_err(|error| log::warn!("{} is unreadable: {error}", path.display()))
+        .ok()
+}
+
+/// Writes a session through a temporary file that only its owner can read (0600 on unix).
+pub fn write_private<T: Serialize>(path: &Path, value: &T) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    let temporary = path.with_extension("tmp");
+    remove_private(&temporary)?;
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let raw = serde_json::to_vec(value)?;
+    options.open(&temporary)?.write_all(&raw)?;
+    fs::rename(&temporary, path)
+}
+
+/// Deletes a private file; a missing one is fine.
+pub fn remove_private(path: &Path) -> std::io::Result<()> {
+    match fs::remove_file(path) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
     }
 }
 

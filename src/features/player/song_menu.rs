@@ -265,13 +265,25 @@ pub fn song_menu_items_with(
                 Modals::global(cx).update(cx, |m, cx| m.open_add_to_playlist(track.clone(), cx));
             },
         ));
-        items.push(share_item(
-            ShareKind::Track,
-            track.id.clone(),
-            track.title.clone(),
-            track.artists_line(),
-            track.cover_url().to_owned(),
-        ));
+        items.push(match track.permalink.clone() {
+            // the share dialog makes YouTube Music links only
+            Some(link) => item(
+                "share",
+                "common.share",
+                "icons/mingcute/share-forward-line.svg",
+            )
+            .on_click(move |_, cx| {
+                cx.write_to_clipboard(ClipboardItem::new_string(link.clone()));
+                checkmark(cx, "common.link_copied", link.clone().into());
+            }),
+            None => share_item(
+                ShareKind::Track,
+                track.id.clone(),
+                track.title.clone(),
+                track.artists_line(),
+                track.cover_url().to_owned(),
+            ),
+        });
         items.extend(hide_items(track, cx));
     }
 
