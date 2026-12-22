@@ -133,10 +133,18 @@ impl YoutubeAuth {
         }));
     }
 
+    /// Whether a track YouTube refused may open the dialog. An account that playback must not use
+    /// would not help.
+    pub fn may_prompt(&self) -> bool {
+        self.preferences.prompt_sign_in
+            && self.preferences.account_playback
+            && !self.declined
+            && !self.is_signed_in()
+    }
+
     /// Opens the dialog; one the listener asked for opens the sign-in window at once.
     pub fn show(&mut self, reason: SignInReason, cx: &mut Context<Self>) {
-        let suppressed =
-            reason == SignInReason::Playback && (self.declined || !self.preferences.prompt_sign_in);
+        let suppressed = reason == SignInReason::Playback && !self.may_prompt();
         if self.open || self.is_signed_in() || suppressed {
             return;
         }

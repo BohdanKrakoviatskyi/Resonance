@@ -4,7 +4,7 @@
 use std::time::{Duration, Instant};
 
 use futures::{StreamExt as _, channel::mpsc::unbounded};
-use gpui::{App, AppContext as _, Context, Entity, EventEmitter, Global, SharedString, Task};
+use gpui::{App, AppContext as _, Context, Entity, EventEmitter, Global, SharedString, Subscription, Task};
 
 use super::{
     audio::{Engine, EngineEvent, decode::Input, dsp::DspParams, output},
@@ -18,7 +18,13 @@ use super::{
     stream::{Prepared, now_ms},
     volume,
 };
-use crate::{innertube, models::Track, runtime, sources, storage};
+use crate::{
+    innertube,
+    models::Track,
+    runtime, sources,
+    state::{SignInReason, YoutubeAuth, YoutubeAuthEvent},
+    storage,
+};
 
 const TICK: Duration = Duration::from_millis(250);
 const DEVICE_POLL: Duration = Duration::from_millis(1500);
@@ -70,6 +76,8 @@ pub struct Player {
     pub(super) preload_task: Option<Task<()>>,
     pub(super) extend_task: Option<Task<()>>,
     save_task: Option<Task<()>>,
+    /// Waits for the answer to the sign-in dialog.
+    sign_in: Option<Subscription>,
     _background: Vec<Task<()>>,
 }
 
@@ -216,6 +224,7 @@ impl Player {
             preload_task: None,
             extend_task: None,
             save_task: None,
+            sign_in: None,
             _background: vec![listen, tick, devices],
         }
     }
@@ -381,6 +390,7 @@ impl Player {
                             this.attach(Prepared::from_stream(&track, stream, requested));
                             cx.notify();
                         }
+                        Err(error) if this.ask_to_sign_in(&error, cx) => {}
                         Err(innertube::Error::SignInRequired) => {
                             this.core.state.status = PlayerStatus::Paused;
                             cx.emit(PlayerEvent::Error(Failure {
@@ -409,6 +419,39 @@ impl Player {
             prepared,
             ready: false,
         });
+    }
+
+    /// Keeps a track YouTube refused and offers to sign in instead of skipping it. `false`: there
+    /// is nothing to offer.
+    pub(super) fn ask_to_sign_in(
+        &mut self,
+        error: &innertube::Error,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let (kind, message) = (failure_kind(error), error.to_string());
+        let helps = matches!(
+            error,
+            innertube::Error::Refused(_) | innertube::Error::SignInRequired
+        );
+        let youtube = YoutubeAuth::global(cx);
+        if !helps || !youtube.read(cx).may_prompt() {
+            return false;
+        }
+        let load = self.load;
+        self.sign_in = Some(cx.subscribe(&youtube, move |this, _, event, cx| {
+            // another track was chosen meanwhile
+            if this.load != load {
+                return;
+            }
+            match event {
+                YoutubeAuthEvent::Connected(_) => this.load(this.start_ms, false, cx),
+                YoutubeAuthEvent::Declined => this.failed(kind, message.clone(), cx),
+            }
+        }));
+        self.core.state.status = PlayerStatus::Paused;
+        self.commit(cx);
+        youtube.update(cx, |youtube, cx| youtube.show(SignInReason::Playback, cx));
+        true
     }
 
     fn failed(&mut self, kind: FailureKind, message: String, cx: &mut Context<Self>) {

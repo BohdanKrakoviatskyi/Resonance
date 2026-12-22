@@ -168,7 +168,7 @@ pub use self::{
     soundcloud_store::{SoundCloudAuth, SoundCloudStatus},
     updater_store::Updater,
     wave_prefs_store::WavePrefs,
-    youtube_sign_in_store::{YoutubeAuth, YoutubeStatus},
+    youtube_sign_in_store::{SignInReason, YoutubeAuth, YoutubeAuthEvent, YoutubeStatus},
 };
 
 pub fn stored_theme_mode() -> ThemeMode {

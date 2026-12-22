@@ -28,6 +28,14 @@ pub fn read() -> Option<Credentials> {
     read_from(&path())
 }
 
+/// The account to ask for audio with, unless the listener turned that off.
+pub fn for_playback() -> Option<Credentials> {
+    super::auth::preferences()
+        .account_playback
+        .then(read)
+        .flatten()
+}
+
 fn read_from(path: &Path) -> Option<Credentials> {
     #[derive(Deserialize)]
     struct Stored {

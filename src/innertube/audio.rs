@@ -266,7 +266,7 @@ impl Backend for YouTube {
             String::new()
         };
         let account = if client.send_cookie {
-            cookies::read()
+            cookies::for_playback()
         } else {
             None
         };
@@ -610,7 +610,7 @@ pub async fn resolve(video_id: impl AsRef<str>) -> Result<AudioStream> {
         return Ok(stream);
     }
     warm_up();
-    let signed_in = cookies::read().is_some();
+    let signed_in = cookies::for_playback().is_some();
     let registry = clients::registry();
     let stream = resolve_using(&YouTube, &registry, &GATES, signed_in, video_id).await?;
     let now = SystemTime::now();
