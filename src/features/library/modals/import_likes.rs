@@ -11,11 +11,11 @@ use super::toast;
 use crate::{
     features::library::local::text::counted,
     i18n::{t, t_with},
-    innertube::{self, account},
+    innertube,
     models::Track,
-    runtime, soundcloud,
+    runtime,
     state::{
-        Library, SoundCloudAuth, YoutubeAuth, YoutubeStatus, youtube_sign_in_store::SignInReason,
+        Library, LikesSource, SoundCloudAuth, YoutubeAuth, YoutubeStatus, youtube_sign_in_store::SignInReason,
     },
     theme::{ActiveTheme as _, text},
     ui::{Dialog, DialogActions, DialogButton, DialogHeader, ToastVariant},
@@ -32,37 +32,15 @@ enum Step {
     Adding { done: usize, total: usize },
 }
 
-/// Whose likes are imported.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum LikesSource {
-    #[default]
-    Youtube,
-    SoundCloud,
-}
-
-impl LikesSource {
-    /// The name of the signed-in account.
-    fn account(self, cx: &App) -> Option<String> {
-        match self {
-            Self::Youtube => match &YoutubeAuth::global(cx).read(cx).status {
-                YoutubeStatus::SignedIn(info) => Some(info.name.clone()),
-                _ => None,
-            },
-            Self::SoundCloud => {
-                let auth = SoundCloudAuth::global(cx).read(cx);
-                auth.profile().map(|profile| profile.username.clone())
-            }
-        }
-    }
-
-    fn sign_in(self, cx: &mut App) {
-        match self {
-            Self::Youtube => {
-                YoutubeAuth::global(cx).update(cx, |auth, cx| auth.show(SignInReason::Manual, cx))
-            }
-            Self::SoundCloud => {
-                SoundCloudAuth::global(cx).update(cx, |auth, cx| auth.sign_in(cx));
-            }
+/// Signs in to the service, also when its session has ended.
+pub fn sign_in_to(source: LikesSource, cx: &mut App) {
+    match source {
+        LikesSource::Youtube => YoutubeAuth::global(cx).update(cx, |auth, cx| {
+            auth.status = YoutubeStatus::SignedOut;
+            auth.show(SignInReason::Manual, cx);
+        }),
+        LikesSource::SoundCloud => {
+            SoundCloudAuth::global(cx).update(cx, |auth, cx| auth.sign_in(cx));
         }
     }
 }
@@ -99,7 +77,7 @@ pub(super) fn state(cx: &mut App) -> Entity<ImportLikes> {
 /// Opens the dialog; signed out, the sign-in opens instead.
 pub fn open_import_likes(source: LikesSource, cx: &mut App) {
     if source.account(cx).is_none() {
-        source.sign_in(cx);
+        sign_in_to(source, cx);
         return;
     }
     state(cx).update(cx, |this, cx| {
@@ -114,16 +92,13 @@ pub fn open_import_likes(source: LikesSource, cx: &mut App) {
 }
 
 async fn all_likes(source: LikesSource) -> innertube::Result<Vec<Track>> {
-    if source == LikesSource::SoundCloud {
-        return soundcloud::account::liked().await;
-    }
     let mut tracks = Vec::new();
-    let mut continuation = None;
+    let mut next = None;
     for _ in 0..MAX_PAGES {
-        let (page, next) = account::liked(continuation).await?;
+        let (page, token) = source.page(next).await?;
         tracks.extend(page);
-        continuation = next;
-        if continuation.is_none() {
+        next = token;
+        if next.is_none() {
             break;
         }
     }

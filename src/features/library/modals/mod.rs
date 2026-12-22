@@ -7,7 +7,8 @@ mod import_likes;
 mod import_review;
 mod layer;
 
-pub use import_likes::{LikesSource, open_import_likes};
+pub use import_likes::{open_import_likes, sign_in_to};
+pub use crate::state::LikesSource;
 pub use layer::LibraryModals;
 
 use gpui::{AnyElement, App, FontWeight, IntoElement, Pixels, SharedString, div, prelude::*, px};

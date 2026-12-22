@@ -38,6 +38,7 @@ static HTTP_V4: LazyLock<Client> = LazyLock::new(|| {
 
 /// Sends over IPv4, or over whatever there is on a network without it. YouTube ties a session and
 /// its audio urls to the address that asked, so all of them must leave from the same one.
+/// The catalog asks for no audio and lets the system choose the way.
 pub async fn send_v4(build: impl Fn(&Client) -> RequestBuilder) -> reqwest::Result<Response> {
     match build(&HTTP_V4).send().await {
         Err(error) if error.is_connect() => build(http()).send().await,
@@ -101,30 +102,27 @@ async fn send(
             "user": user,
         }),
     );
-    let answer = send_v4(|http| {
-        let mut request = http
-            .post(format!(
-                "{}/youtubei/v1/{endpoint}?prettyPrint=false{}",
-                profile.origin, options.query
-            ))
-            .timeout(TIMEOUT)
-            .header(header::ACCEPT, "application/json")
-            .header("x-youtube-client-name", profile.id)
-            .header("x-youtube-client-version", profile.version)
-            .header("x-origin", profile.origin)
-            .json(&payload);
-        if !visitor.is_empty() {
-            request = request.header("x-goog-visitor-id", &visitor);
-        }
-        if let Some(agent) = profile.user_agent {
-            request = request.header(header::USER_AGENT, agent);
-        }
-        if let Some(token) = bearer {
-            request = request.bearer_auth(token);
-        }
-        request
-    });
-    Ok(answer.await?)
+    let mut request = http()
+        .post(format!(
+            "{}/youtubei/v1/{endpoint}?prettyPrint=false{}",
+            profile.origin, options.query
+        ))
+        .timeout(TIMEOUT)
+        .header(header::ACCEPT, "application/json")
+        .header("x-youtube-client-name", profile.id)
+        .header("x-youtube-client-version", profile.version)
+        .header("x-origin", profile.origin)
+        .json(&payload);
+    if !visitor.is_empty() {
+        request = request.header("x-goog-visitor-id", visitor);
+    }
+    if let Some(agent) = profile.user_agent {
+        request = request.header(header::USER_AGENT, agent);
+    }
+    if let Some(token) = bearer {
+        request = request.bearer_auth(token);
+    }
+    Ok(request.send().await?)
 }
 
 /// One request as `profile`. A 401/403 forgets the visitor data and is sent once more.

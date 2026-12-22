@@ -107,6 +107,7 @@ fn test_data_dir() -> std::path::PathBuf {
 }
 
 pub mod accent_store;
+pub mod account_likes;
 pub mod audio_cache;
 pub mod cached_tracks_store;
 pub mod connectivity_store;
@@ -143,6 +144,7 @@ pub mod youtube_sign_in_store;
 #[allow(unused_imports)]
 pub use self::{
     accent_store::{Accent, accented},
+    account_likes::{AccountLikes, LikesSource},
     cached_tracks_store::{CachedTrack, CachedTracks},
     connectivity_store::{ConnectionIssue, Connectivity},
     discord_link_store::DiscordLink,
@@ -212,6 +214,7 @@ pub fn init(cx: &mut App) {
     connectivity_store::init(cx);
     youtube_sign_in_store::init(cx);
     soundcloud_store::init(cx);
+    account_likes::init(cx);
     local_library_store::init(cx);
     cached_tracks_store::init(cx);
     saved_tracks_store::init(cx);

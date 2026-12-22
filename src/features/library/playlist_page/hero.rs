@@ -249,7 +249,7 @@ impl PlaylistPage {
             .text(format::total_duration(view.total_ms));
         let saved = SavedTracks::global(cx);
         let saved = saved.read(cx);
-        if !self.is_likes() || !saved.enabled() || view.tracks.is_empty() {
+        if !self.is_likes() || self.likes.source().is_some() || !saved.enabled() || view.tracks.is_empty() {
             return meta;
         }
         let done = view
@@ -430,7 +430,10 @@ impl PlaylistPage {
         if !self.is_likes() {
             banner = banner.trailing(self.more_menu(cx));
         }
-        div().w_full().child(banner)
+        div()
+            .w_full()
+            .child(banner)
+            .children(self.likes_tabs(cx))
     }
 }
 

@@ -22,7 +22,7 @@ use crate::{
     models::Release,
     runtime, soundcloud,
     state::{
-        CachedTracks, Import, Library, LocalTracks, Modals, SidebarPrefs, SoundCloudAuth,
+        AccountLikes, CachedTracks, Import, Library, LikesSource, LocalTracks, Modals, SidebarPrefs, SoundCloudAuth,
         YoutubeAuth, YoutubeStatus,
     },
     storage,
@@ -93,6 +93,7 @@ impl LibraryPage {
         });
         let subscriptions = vec![
             cx.observe(&Library::global(cx), |_, _, cx| cx.notify()),
+            cx.observe(&AccountLikes::global(cx), |_, _, cx| cx.notify()),
             cx.observe(&SidebarPrefs::global(cx), |_, _, cx| cx.notify()),
             cx.observe(&CachedTracks::global(cx), |_, _, cx| cx.notify()),
             cx.observe(&LocalTracks::global(cx), |_, _, cx| cx.notify()),
@@ -144,6 +145,7 @@ impl LibraryPage {
         if session == self.youtube_session {
             return;
         }
+        AccountLikes::global(cx).update(cx, |likes, cx| likes.ensure(LikesSource::Youtube, cx));
         self.youtube_session = session.clone();
         self.youtube.clear();
         self.youtube_task = session.map(|_| {
@@ -170,6 +172,7 @@ impl LibraryPage {
         if user == self.soundcloud_user {
             return;
         }
+        AccountLikes::global(cx).update(cx, |likes, cx| likes.ensure(LikesSource::SoundCloud, cx));
         self.soundcloud_user = user;
         self.soundcloud.clear();
         self.soundcloud_task = user.map(|_| {

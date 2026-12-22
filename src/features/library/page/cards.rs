@@ -19,7 +19,7 @@ use crate::{
     i18n::t,
     router::{CollectionKind, Preview, Route, navigate},
     state::{
-        CachedTracks, Import, Library, LocalTracks, Modals, SavedKind, SidebarPrefs,
+        AccountLikes, CachedTracks, Import, Library, LocalTracks, Modals, SavedKind, SidebarPrefs,
         import_store::ImportStatus,
         modal_store::{Modal, RemoveLibraryDetail},
     },
@@ -536,7 +536,9 @@ impl LibraryPage {
             let prefs = prefs.read(cx);
             (prefs.show_cached(), prefs.show_local())
         };
-        let liked = Library::global(cx).read(cx).liked().len();
+        let liked = AccountLikes::global(cx)
+            .read(cx)
+            .count(Library::global(cx).read(cx));
         let mut nodes = vec![
             builtin(
                 view,
