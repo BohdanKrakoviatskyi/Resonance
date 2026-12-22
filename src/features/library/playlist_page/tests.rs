@@ -143,6 +143,13 @@ fn walk_likes_of_accounts() {
         });
     });
     assert_eq!(shown(&mut shot), ["Own cloud", "Own tube", "Cloud"], "nothing is out of reach");
+    // the heart is filled by the account, and pressing it neither removes nor copies that like
+    shot.update(|_, cx| {
+        assert!(crate::state::is_liked("sc:1", cx) && !crate::state::is_liked("sc:2", cx));
+        crate::features::player::controls::press_like(track("sc:1", "Cloud"), cx);
+        assert!(crate::state::is_liked("sc:1", cx));
+        assert!(!Library::global(cx).read(cx).is_liked("sc:1"));
+    });
 
     shot.update(|_, cx| {
         YoutubeAuth::global(cx).update(cx, |auth, cx| {
@@ -176,5 +183,6 @@ fn walk_likes_of_accounts() {
         });
     });
     assert_eq!(shown(&mut shot), ["Own cloud", "Own tube", "Tube"], "signed out: not shown");
+    shot.update(|_, cx| assert!(!crate::state::is_liked("sc:1", cx)));
     choose(&mut shot, MusicService::Youtube);
 }

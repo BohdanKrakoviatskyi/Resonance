@@ -165,7 +165,7 @@ pub use self::{
     profile::Profile,
     saved_tracks_store::SavedTracks,
     search_history_store::{SearchHistory, SearchHistoryItem},
-    services::{MusicService, Services, liked_songs},
+    services::{MusicService, Services, is_liked, liked_songs},
     share_store::Share,
     shortcuts_store::Shortcuts,
     sidebar_prefs_store::SidebarPrefs,

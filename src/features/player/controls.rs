@@ -13,12 +13,15 @@ use gpui::{
 pub use morph::{MorphIcon, MorphShape};
 
 use crate::{
-    i18n::t,
+    i18n::{t, t_with},
     models::Track,
     player::{Player, PlayerStatus, Repeat, equalizer::is_eq_active},
-    state::Library,
+    state::{AccountLikes, Library, is_liked},
     theme::{self, ActiveTheme, radius},
-    ui::{Spinner, ToggleSwitch, TooltipExt as _, control_focus, focus_ring},
+    ui::{
+        Spinner, ToastOptions, ToastVariant, ToggleSwitch, TooltipExt as _, control_focus,
+        focus_ring, show_toast,
+    },
 };
 
 type Handler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -307,6 +310,21 @@ pub fn repeat_button(
         .on_click(|_, _, cx| Player::global(cx).update(cx, |p, cx| p.cycle_repeat(cx)))
 }
 
+/// Likes or unlikes a track in the player. The like of an account stays: it is only shown here.
+pub fn press_like(track: Track, cx: &mut App) {
+    let account = AccountLikes::global(cx).read(cx).liking(&track.id);
+    Library::global(cx).update(cx, |library, cx| match account {
+        Some(_) => library.set_liked(track, false, cx),
+        None => {
+            library.toggle_like(track, cx);
+        }
+    });
+    if let Some(service) = account {
+        let text = t_with("sign_in_window.account_like", &[("service", service.name())]);
+        show_toast(cx, text, ToastVariant::Info, ToastOptions::default());
+    }
+}
+
 /// The heart of `track`; filled in the brand color once liked.
 pub fn like_button(
     id: impl Into<ElementId>,
@@ -315,7 +333,7 @@ pub fn like_button(
     look: ButtonLook,
     cx: &App,
 ) -> ControlButton {
-    let liked = Library::global(cx).read(cx).is_liked(&track.id);
+    let liked = is_liked(&track.id, cx);
     let brand = cx.colors().accent_brand_text;
     let look = if liked {
         ButtonLook {
@@ -334,9 +352,7 @@ pub fn like_button(
     };
     let track = track.clone();
     ControlButton::new(id, icon, icon_size, look).on_click(move |_, _, cx| {
-        Library::global(cx).update(cx, |library, cx| {
-            library.toggle_like(track.clone(), cx);
-        });
+        press_like(track.clone(), cx);
     })
 }
 

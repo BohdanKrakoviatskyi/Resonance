@@ -41,13 +41,11 @@ global_store!(AccountLikes);
 pub(super) fn init(cx: &mut App) {
     super::install(AccountLikes::default(), cx).update(cx, |_, cx| {
         cx.observe(&YoutubeAuth::global(cx), |this: &mut AccountLikes, _, cx| {
-            this.follow(MusicService::Youtube, cx);
-            this.forgive(MusicService::Youtube, cx);
+            this.on_auth(MusicService::Youtube, cx);
         })
         .detach();
         cx.observe(&SoundCloudAuth::global(cx), |this: &mut AccountLikes, _, cx| {
-            this.follow(MusicService::SoundCloud, cx);
-            this.forgive(MusicService::SoundCloud, cx);
+            this.on_auth(MusicService::SoundCloud, cx);
         })
         .detach();
     });
@@ -65,6 +63,24 @@ impl AccountLikes {
         match source {
             MusicService::Youtube => &mut self.youtube,
             MusicService::SoundCloud => &mut self.soundcloud,
+        }
+    }
+
+    /// The service whose account likes the track.
+    pub fn liking(&self, id: &str) -> Option<MusicService> {
+        let service = MusicService::of(id);
+        let mut tracks = self.of(service).tracks.iter();
+        tracks.any(|track| track.id == id).then_some(service)
+    }
+
+    /// Reads the likes of a new account at once: the hearts of the player need them. Only then,
+    /// as a refused read changes the sign-in too and would be repeated without end.
+    fn on_auth(&mut self, source: MusicService, cx: &mut Context<Self>) {
+        let before = self.of(source).session.clone();
+        self.follow(source, cx);
+        self.forgive(source, cx);
+        if self.of(source).session != before {
+            self.ensure(source, cx);
         }
     }
 

@@ -183,6 +183,12 @@ impl Services {
     }
 }
 
+/// Whether the track is liked in the player or in its service's account.
+pub fn is_liked(id: &str, cx: &App) -> bool {
+    Library::global(cx).read(cx).is_liked(id)
+        || AccountLikes::global(cx).read(cx).liking(id).is_some()
+}
+
 /// The liked songs of the shown service: those liked in the player, then the account's.
 pub fn liked_songs(cx: &App) -> Vec<Track> {
     let services = Services::global(cx).read(cx);

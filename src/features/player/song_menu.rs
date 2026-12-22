@@ -240,7 +240,7 @@ pub fn song_menu_items_with(
     ));
 
     if !local {
-        let liked = Library::global(cx).read(cx).is_liked(&track.id);
+        let liked = crate::state::is_liked(&track.id, cx);
         let like = if liked {
             item(
                 "unlike-track",
@@ -251,9 +251,7 @@ pub fn song_menu_items_with(
             item("like-track", "common.like", "icons/lu/lu-heart.svg")
         };
         items.push(with_track(like, |track, cx| {
-            Library::global(cx).update(cx, |library, cx| {
-                library.toggle_like(track.clone(), cx);
-            });
+            crate::features::player::controls::press_like(track.clone(), cx);
         }));
         items.push(with_track(
             item(

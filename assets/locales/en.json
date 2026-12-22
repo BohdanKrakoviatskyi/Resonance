@@ -2059,6 +2059,7 @@
     "hint": "Sign in to your account in the window that opens",
     "use_code": "Use a code instead",
     "unavailable": "Couldn't open the sign-in window",
-    "expired": "SoundCloud ended the session. Sign in again"
+    "expired": "SoundCloud ended the session. Sign in again",
+    "account_like": "Liked in your {service} account. Remove the like there"
   }
 }
