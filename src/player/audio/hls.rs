@@ -344,6 +344,31 @@ mod tests {
         plays_and_seeks(|| segments("mp3", "mp3", false));
     }
 
+    /// The cache keeps the segments joined; each of them carries an index of itself only.
+    #[test]
+    fn a_saved_stream_keeps_its_length_and_seeks() {
+        let segments = segments("aac", "m4s", true);
+        let pieces = segments.list.into_iter().map(|segment| segment.piece);
+        let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/hls");
+        let bytes: Vec<u8> = segments
+            .init
+            .into_iter()
+            .chain(pieces)
+            .flat_map(|piece| std::fs::read(format!("{folder}/{}", piece.url)).unwrap())
+            .collect();
+        let path = std::env::temp_dir().join(format!("liner-hls-{}.m4a", std::process::id()));
+        std::fs::write(&path, bytes).unwrap();
+
+        let mut decoder = Decoder::open(Input::File(path.clone()), Arc::default()).unwrap();
+        assert!((5.9..6.3).contains(&decoder.duration), "{} s", decoder.duration);
+        for (second, expected) in [(4.5, 1760.0), (0.5, 440.0), (2.5, 880.0)] {
+            decoder.seek(second).unwrap();
+            let samples = read(&mut decoder, RATE as usize);
+            assert_pitch(&samples[..RATE as usize], expected);
+        }
+        std::fs::remove_file(path).unwrap();
+    }
+
     #[test]
     fn a_finished_download_is_one_file() {
         let (sender, receiver) = std::sync::mpsc::channel();
@@ -380,10 +405,23 @@ mod tests {
                 .await
                 .unwrap()
                 .unwrap();
-            let media::Body::Hls(segments) = stream.body else {
+            let media::Body::Hls(segments) = stream.body.clone() else {
                 panic!("expected HLS")
             };
             let (seconds, count) = (segments.duration(), segments.list.len());
+            let saved = media::download(soundcloud::Stream {
+                body: media::Body::Hls(segments.clone()),
+                ..stream.clone()
+            });
+            let saved = runtime::io(saved).await.unwrap().unwrap();
+            let path = std::env::temp_dir().join(format!("liner-live-{}.m4a", std::process::id()));
+            std::fs::write(&path, saved).unwrap();
+            let mut file = Decoder::open(Input::File(path.clone()), Arc::default()).unwrap();
+            println!("saved: {:.1} s of {seconds:.1} s", file.duration);
+            assert!((file.duration - seconds).abs() < 1.0);
+            file.seek(seconds * 0.7).unwrap();
+            assert!(read(&mut file, 1000).len() >= 1000);
+            std::fs::remove_file(path).unwrap();
             let source = HlsSource::start(segments, None, media::fetch);
             let mut decoder = Decoder::open(Input::Hls(Arc::new(source)), Arc::default()).unwrap();
             for at in [0.0, seconds * 0.7, seconds * 0.2] {
