@@ -6,7 +6,7 @@ use gpui::{
     WindowControlArea, div, px,
 };
 
-use super::window_controls::toggle_maximize;
+use super::window_controls::{system_handles_controls, toggle_maximize};
 
 /// Pointer travel before the window starts to move.
 const THRESHOLD: Pixels = px(5.);
@@ -24,6 +24,9 @@ pub(super) fn drag_area(
         .id(id)
         .window_control_area(WindowControlArea::Drag)
         .on_mouse_down(MouseButton::Left, move |event, window, cx| {
+            if system_handles_controls(window) {
+                return;
+            }
             if event.click_count == 2 {
                 down.update(cx, |press, _| *press = None);
                 toggle_maximize(window);
