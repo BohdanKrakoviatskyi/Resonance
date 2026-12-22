@@ -172,6 +172,26 @@ fn many_errors_in_a_row_stop_playback() {
 }
 
 #[test]
+fn a_refusal_names_the_connection_and_stops_after_a_few_tracks() {
+    let mut core = started(10, 0);
+    let mut skipped = 0;
+    loop {
+        let failure = core.fail(FailureKind::Refused).unwrap();
+        assert_eq!(failure.title_key, "player.youtube_refused_title");
+        assert_eq!(
+            failure.description_key,
+            Some("player.youtube_refused_description")
+        );
+        if !failure.skip {
+            break;
+        }
+        core.skip_next(false);
+        skipped += 1;
+    }
+    assert_eq!(skipped, MAX_CONSECUTIVE_AUTO_SKIPS);
+}
+
+#[test]
 fn offline_stops_at_once() {
     let mut core = started(3, 0);
     assert!(!core.fail(FailureKind::Offline).unwrap().skip);

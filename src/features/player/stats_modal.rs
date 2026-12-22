@@ -51,7 +51,7 @@ fn source_line(stats: &NerdStats, signed_in: bool) -> String {
         None => "idle".into(),
         Some(StreamSource::Youtube) => format!(
             "youtube / {} / {}",
-            stats.client_name.unwrap_or("innertube"),
+            stats.client_name.as_deref().unwrap_or("innertube"),
             if signed_in {
                 "tv-auth:fallback"
             } else {

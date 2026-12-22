@@ -13,12 +13,17 @@ use std::{
 use parking_lot::{Condvar, Mutex};
 use tokio::sync::Notify;
 
-use crate::{innertube, runtime};
+use crate::{
+    innertube::{self, audio::AudioStream},
+    runtime,
+};
 
 const CHUNK: u64 = 1024 * 1024;
 /// How far past the reader the download may run.
 const READ_AHEAD: u64 = 64 * CHUNK;
 const RETRIES: u32 = 3;
+/// How many other urls are tried for one piece.
+const SWAPS: u32 = 2;
 
 /// Called once with the whole file when every byte has arrived.
 pub type OnComplete = Box<dyn FnOnce(Vec<u8>) + Send>;
@@ -79,6 +84,26 @@ pub struct HttpSource {
 
 impl HttpSource {
     pub fn start(url: String, content_length: u64, on_complete: Option<OnComplete>) -> Self {
+        Self::run(url, content_length, None, on_complete)
+    }
+
+    /// A YouTube stream, which goes on with another url when this one is refused on the way.
+    pub fn start_youtube(
+        video_id: String,
+        stream: AudioStream,
+        on_complete: Option<OnComplete>,
+    ) -> Self {
+        let (url, length) = (stream.url.clone(), stream.content_length);
+        let spare = Spare { video_id, stream };
+        Self::run(url, length, Some(spare), on_complete)
+    }
+
+    fn run(
+        url: String,
+        content_length: u64,
+        spare: Option<Spare>,
+        on_complete: Option<OnComplete>,
+    ) -> Self {
         let buffer = Arc::new(StreamBuffer {
             inner: Mutex::new(Inner {
                 len: (content_length > 0).then_some(content_length),
@@ -87,7 +112,7 @@ impl HttpSource {
             arrived: Condvar::new(),
             wanted: Notify::new(),
         });
-        let download = runtime::io(download(buffer.clone(), url, on_complete));
+        let download = runtime::io(download(buffer.clone(), url, spare, on_complete));
         Self {
             buffer,
             _download: download,
@@ -128,8 +153,37 @@ impl HttpSource {
     }
 }
 
-async fn download(buffer: Arc<StreamBuffer>, url: String, on_complete: Option<OnComplete>) {
+/// What it takes to find another url of the same bytes.
+struct Spare {
+    video_id: String,
+    stream: AudioStream,
+}
+
+impl Spare {
+    /// The same file from another client. An error means the listener has to be told, or that the
+    /// other client has a different file, which only a reload can play.
+    async fn next_url(&mut self, refusal: innertube::Error) -> innertube::Result<String> {
+        let next = innertube::audio::replace(&self.video_id, &self.stream).await?;
+        if !same_file(&self.stream, &next) {
+            return Err(refusal);
+        }
+        self.stream = next;
+        Ok(self.stream.url.clone())
+    }
+}
+
+fn same_file(a: &AudioStream, b: &AudioStream) -> bool {
+    a.itag == b.itag && a.content_length > 0 && a.content_length == b.content_length
+}
+
+async fn download(
+    buffer: Arc<StreamBuffer>,
+    mut url: String,
+    mut spare: Option<Spare>,
+    on_complete: Option<OnComplete>,
+) {
     let mut failures = 0;
+    let mut swaps = 0;
     loop {
         let (gap, want) = {
             let inner = buffer.inner.lock();
@@ -142,7 +196,7 @@ async fn download(buffer: Arc<StreamBuffer>, url: String, on_complete: Option<On
         }
         match innertube::audio::download_range(&url, start, end - 1).await {
             Ok(bytes) => {
-                failures = 0;
+                (failures, swaps) = (0, 0);
                 let mut inner = buffer.inner.lock();
                 let take = bytes.len().min((end - start) as usize);
                 if take == 0 {
@@ -158,7 +212,20 @@ async fn download(buffer: Arc<StreamBuffer>, url: String, on_complete: Option<On
                 drop(inner);
                 buffer.arrived.notify_all();
             }
-            Err(error) => {
+            Err(mut error) => {
+                if innertube::audio::is_refusal(&error)
+                    && swaps < SWAPS
+                    && let Some(spare) = &mut spare
+                {
+                    swaps += 1;
+                    match spare.next_url(error).await {
+                        Ok(next) => {
+                            url = next;
+                            continue;
+                        }
+                        Err(reason) => error = reason,
+                    }
+                }
                 failures += 1;
                 if failures > RETRIES || !error.is_retryable() {
                     log::warn!("audio download failed: {error}");
@@ -229,5 +296,93 @@ impl Seek for Cursor {
         };
         self.pos = pos.ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
         Ok(self.pos)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{
+        io::Write,
+        net::TcpListener,
+        time::{Instant, SystemTime},
+    };
+
+    use super::*;
+
+    const LEN: usize = 3 * CHUNK as usize / 2;
+
+    /// A server of `LEN` equal bytes that refuses everything from `limit` on.
+    fn server(byte: u8, limit: u64) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let mut request = Vec::new();
+                let mut part = [0; 1024];
+                while !request.windows(4).any(|w| w == b"\r\n\r\n") {
+                    let count = stream.read(&mut part).unwrap();
+                    request.extend_from_slice(&part[..count]);
+                }
+                let request = String::from_utf8(request).unwrap().to_lowercase();
+                let range = request.split("range: bytes=").nth(1).unwrap();
+                let (start, rest) = range.split_once('-').unwrap();
+                let end = rest.split_once("\r\n").unwrap().0;
+                let (start, end): (u64, u64) = (start.parse().unwrap(), end.parse().unwrap());
+                let (status, body) = if start >= limit {
+                    ("403 Forbidden", Vec::new())
+                } else {
+                    ("206 Partial Content", vec![byte; (end - start + 1) as usize])
+                };
+                let head = format!(
+                    "HTTP/1.1 {status}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = stream
+                    .write_all(head.as_bytes())
+                    .and_then(|()| stream.write_all(&body));
+            }
+        });
+        url
+    }
+
+    fn stream(url: String, itag: u32) -> AudioStream {
+        AudioStream {
+            url,
+            mime_type: "audio/mp4".into(),
+            bitrate: 1,
+            content_length: LEN as u64,
+            itag,
+            client: "TEST".into(),
+            expires_at: Some(SystemTime::now() + Duration::from_secs(3600)),
+        }
+    }
+
+    fn read_all(source: &HttpSource) -> io::Result<Vec<u8>> {
+        let mut bytes = Vec::new();
+        source.cursor(Arc::default()).read_to_end(&mut bytes)?;
+        Ok(bytes)
+    }
+
+    #[test]
+    fn a_stream_refused_on_the_way_goes_on_with_another_url() {
+        let id = "swapstream0";
+        innertube::audio::remember(id, stream(server(2, u64::MAX), 140));
+        let source = HttpSource::start_youtube(id.into(), stream(server(1, CHUNK), 140), None);
+        let bytes = read_all(&source).unwrap();
+        assert_eq!(bytes.len(), LEN);
+        assert_eq!((bytes[0], bytes[LEN - 1]), (1, 2));
+        assert_eq!(source.error(), None);
+    }
+
+    #[test]
+    fn another_file_is_not_spliced_in() {
+        let id = "swapstream1";
+        innertube::audio::remember(id, stream(server(2, u64::MAX), 139));
+        let source = HttpSource::start_youtube(id.into(), stream(server(1, CHUNK), 140), None);
+        let started = Instant::now();
+        assert!(read_all(&source).is_err());
+        assert!(source.error().is_some_and(|error| innertube::audio::is_refusal(&error)));
+        assert!(started.elapsed() < Duration::from_secs(5));
     }
 }

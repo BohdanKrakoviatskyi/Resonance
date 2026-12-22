@@ -1,5 +1,4 @@
 use std::{
-    collections::VecDeque,
     io::{BufRead, BufReader, Write},
     net::TcpListener,
     sync::Arc,
@@ -67,7 +66,6 @@ fn playability_and_ids_and_expiry() {
         playability_error(&json!({ "playabilityStatus": { "status": "ERROR" } })).as_deref(),
         Some("Playability status ERROR")
     );
-    assert!(requires_bot_check(&player(vec![], "LOGIN_REQUIRED")));
     assert_eq!(to_video_id("yt:dQw4w9WgXcQ"), Some("dQw4w9WgXcQ"));
     assert_eq!(to_video_id("sc:12345"), None);
     assert_eq!(
@@ -76,120 +74,216 @@ fn playability_and_ids_and_expiry() {
     );
     assert_eq!(expiry_of("https://x/y"), None);
     assert_eq!(
-        with_range("https://a.googlevideo.com/v?x=1&range=0-1", 2, 3).unwrap(),
-        "https://a.googlevideo.com/v?x=1&range=2-3"
+        with_params("https://a.googlevideo.com/v?n=1&x=1", &[("n", "2".into())]).unwrap(),
+        "https://a.googlevideo.com/v?x=1&n=2"
     );
 }
 
 #[derive(Default)]
 struct Mock {
-    answers: Mutex<VecDeque<Value>>,
-    /// Itags googlevideo refuses.
-    refused: Vec<u32>,
-    asked: Mutex<Vec<&'static str>>,
-    offsets: Mutex<Vec<u64>>,
-    resets: Mutex<u32>,
+    /// The answer to a client by its key, else `default`.
+    answers: HashMap<&'static str, Value>,
+    default: Value,
+    /// Clients whose urls googlevideo refuses.
+    refused: Vec<&'static str>,
+    /// It refuses all of them until the session was renewed this many times.
+    distrusted: u32,
+    may_renew: bool,
+    asked: Mutex<Vec<String>>,
+    probed: Mutex<Vec<(String, u64)>>,
+    renewed: Mutex<u32>,
+    player_drops: Mutex<u32>,
     offline: bool,
 }
 
 impl Mock {
-    fn new(answers: Vec<Value>) -> Self {
+    /// Every client answers with an url that names it.
+    fn new() -> Self {
         Self {
-            answers: Mutex::new(answers.into()),
+            default: player(vec![format(140, AAC, 1)], "OK"),
+            may_renew: true,
             ..Self::default()
         }
     }
 }
 
 impl Backend for Mock {
-    async fn player(&self, profile: &'static Profile, _: &str) -> Result<Value> {
-        self.asked.lock().push(profile.name);
+    async fn player(&self, client: &Client, _: &str) -> Result<Value> {
+        self.asked.lock().push(client.key.clone());
         if self.offline {
             return Err(Error::Network("offline".into()));
         }
-        let mut answers = self.answers.lock();
-        let next = if answers.len() > 1 {
-            answers.pop_front()
-        } else {
-            answers.front().cloned()
-        };
-        Ok(next.unwrap())
+        let mut answer = self
+            .answers
+            .get(client.key.as_str())
+            .unwrap_or(&self.default)
+            .clone();
+        if let Some(url) = answer.pointer_mut("/streamingData/adaptiveFormats/0/url") {
+            *url = format!("{}&by={}", url.as_str().unwrap(), client.key).into();
+        }
+        Ok(answer)
     }
 
-    fn reset_session(&self) {
-        *self.resets.lock() += 1;
+    async fn solve(&self, signature: Option<&str>, n: Option<&str>) -> Result<Solved> {
+        let solved = |value: &str| value.chars().rev().collect();
+        Ok((signature.map(solved), n.map(solved)))
+    }
+
+    fn renew_session(&self) -> bool {
+        *self.renewed.lock() += u32::from(self.may_renew);
+        self.may_renew
+    }
+
+    fn drop_player(&self) {
+        *self.player_drops.lock() += 1;
     }
 
     async fn probe(&self, url: &str, offset: u64) -> Result<()> {
-        self.offsets.lock().push(offset);
-        if self
-            .refused
-            .iter()
-            .any(|itag| url.contains(&format!("itag={itag}&")))
+        self.probed.lock().push((url.to_owned(), offset));
+        let by = query_param(url, "by");
+        if *self.renewed.lock() < self.distrusted
+            || self.refused.iter().any(|key| by.as_deref() == Some(*key))
         {
-            return Err(Error::Http {
-                endpoint: "videoplayback".into(),
-                status: 403,
-            });
+            return Err(stream_error(reqwest::StatusCode::FORBIDDEN));
         }
         Ok(())
     }
 }
 
 const ID: &str = "dQw4w9WgXcQ";
+const VR: &str = "ANDROID_VR_1_65_10";
+const OLD_VR: &str = "ANDROID_VR_1_43_32";
+const EMBEDDED: &str = "WEB_EMBEDDED_PLAYER";
+
+async fn run(mock: &Mock, gates: &Gates) -> Result<AudioStream> {
+    resolve_using(mock, &Registry::bundled(), gates, false, ID).await
+}
+
+fn turned_away(reason: &str) -> Value {
+    json!({ "playabilityStatus": { "status": "LOGIN_REQUIRED", "reason": reason } })
+}
 
 #[tokio::test]
-async fn retries_a_bot_check_once_and_probes_the_last_byte() {
-    let mock = Mock::new(vec![
-        player(vec![], "LOGIN_REQUIRED"),
-        player(vec![format(140, AAC, 1)], "OK"),
-    ]);
-    let (stream, profile) = resolve_using(&mock, None, ID).await.unwrap();
-    assert_eq!(
-        (stream.itag, stream.client, profile.name),
-        (140, "VISIONOS", "VISIONOS")
-    );
+async fn the_first_client_plays_and_its_last_byte_is_probed() {
+    let mock = Mock::new();
+    let stream = run(&mock, &Gates::default()).await.unwrap();
+    assert_eq!((stream.itag, stream.client.as_str()), (140, "VISIONOS"));
     assert_eq!(stream.mime_type, "audio/mp4");
-    assert_eq!(*mock.resets.lock(), 1);
-    assert_eq!(mock.asked.lock().len(), 2);
-    assert_eq!(*mock.offsets.lock(), [2_999_999]);
+    assert_eq!(mock.probed.lock()[0].1, 2_999_999);
 }
 
 #[tokio::test]
-async fn falls_back_and_starts_with_the_last_working_profile() {
-    let mut mock = Mock::new(vec![
-        player(vec![format(140, AAC, 1)], "OK"),
-        player(vec![format(139, AAC, 1)], "OK"),
-    ]);
-    mock.refused = vec![140];
-    let (stream, profile) = resolve_using(&mock, None, ID).await.unwrap();
-    assert_eq!((stream.itag, stream.client), (139, "ANDROID_VR"));
+async fn a_refused_client_rests_for_the_next_track() {
+    let mut mock = Mock::new();
+    mock.refused = vec!["VISIONOS"];
+    let gates = Gates::default();
+    assert_eq!(run(&mock, &gates).await.unwrap().client, VR);
     mock.asked.lock().clear();
-    resolve_using(&mock, Some(profile), ID).await.unwrap();
-    assert_eq!(mock.asked.lock()[0], "ANDROID_VR");
+    assert_eq!(run(&mock, &gates).await.unwrap().client, VR);
+    assert!(!mock.asked.lock().iter().any(|key| key == "VISIONOS"));
 }
 
 #[tokio::test]
-async fn failures_are_named() {
-    let mock = Mock::new(vec![player(vec![], "UNPLAYABLE")]);
-    let Err(Error::Unplayable(message)) = resolve_using(&mock, None, ID).await else {
-        panic!()
-    };
-    assert!(message.contains("VISIONOS") && message.contains("ANDROID_VR"));
-    assert!(!message.starts_with(STREAMS_REFUSED_MESSAGE));
+async fn a_refused_session_is_renewed() {
+    let mut mock = Mock::new();
+    mock.distrusted = 1;
+    assert_eq!(
+        run(&mock, &Gates::default()).await.unwrap().client,
+        "VISIONOS"
+    );
+    assert_eq!(*mock.renewed.lock(), 1);
+}
 
-    let mut mock = Mock::new(vec![player(vec![format(140, AAC, 1)], "OK")]);
-    mock.refused = vec![140];
-    let Err(Error::Unplayable(message)) = resolve_using(&mock, None, ID).await else {
-        panic!()
-    };
-    assert!(message.starts_with(STREAMS_REFUSED_MESSAGE));
+#[tokio::test]
+async fn a_ciphered_url_of_the_tv_is_solved() {
+    let mut mock = Mock::new();
+    mock.default = turned_away("Sign in to confirm you’re not a bot");
+    let mut ciphered = format(140, AAC, 1);
+    ciphered.as_object_mut().unwrap().remove("url");
+    ciphered["signatureCipher"] =
+        "s=abc&sp=sig&url=https%3A%2F%2Fr1.googlevideo.com%2Fv%3Fn%3Dxyz".into();
+    mock.answers = HashMap::from([(TV_KEY, player(vec![ciphered], "OK"))]);
+    let stream = run(&mock, &Gates::default()).await.unwrap();
+    assert_eq!(stream.client, TV_KEY);
+    assert_eq!(stream.url, "https://r1.googlevideo.com/v?sig=cba&n=zyx");
+}
+
+#[tokio::test]
+async fn a_lasting_refusal_says_so_and_starts_over_next_time() {
+    let mut mock = Mock::new();
+    mock.distrusted = u32::MAX;
+    let gates = Gates::default();
+    let error = run(&mock, &gates).await.unwrap_err();
+    assert!(matches!(error, Error::Refused(_)), "{error}");
+    assert_eq!(error.message_key(), "player.youtube_refused_title");
+    assert_eq!(*mock.renewed.lock(), 1);
+    assert_eq!(
+        *mock.asked.lock(),
+        [
+            "VISIONOS", VR, "VISIONOS", VR, OLD_VR, EMBEDDED, TV_KEY, EMBEDDED
+        ]
+    );
+    assert!(gates.is_open("VISIONOS"));
+
+    mock.may_renew = false;
+    mock.asked.lock().clear();
+    run(&mock, &gates).await.unwrap_err();
+    assert_eq!(
+        *mock.asked.lock(),
+        ["VISIONOS", VR, OLD_VR, EMBEDDED, TV_KEY, EMBEDDED]
+    );
+}
+
+#[tokio::test]
+async fn failures_are_told_apart() {
+    let mut mock = Mock::new();
+    for (reason, refused) in [
+        ("Sign in to confirm you’re not a bot", true),
+        ("Sign in to confirm your age", false),
+        ("Video unavailable", false),
+    ] {
+        mock.default = turned_away(reason);
+        let error = run(&mock, &Gates::default()).await.unwrap_err();
+        assert_eq!(matches!(error, Error::Refused(_)), refused, "{error}");
+        assert!(error.to_string().contains("VISIONOS"));
+    }
+    // a removed video is not blamed on the connection, whatever the other clients say
+    mock.default = turned_away("Sign in to confirm you’re not a bot");
+    mock.answers = HashMap::from([("VISIONOS", turned_away("Video unavailable"))]);
+    let error = run(&mock, &Gates::default()).await.unwrap_err();
+    assert!(matches!(error, Error::Unplayable(_)), "{error}");
 
     mock.offline = true;
-    assert!(matches!(
-        resolve_using(&mock, None, ID).await,
-        Err(Error::Network(_))
-    ));
+    let error = run(&mock, &Gates::default()).await.unwrap_err();
+    assert!(matches!(error, Error::Network(_)), "{error}");
+}
+
+#[tokio::test]
+async fn youtube_music_is_asked_last_and_only_when_signed_in() {
+    let mut mock = Mock::new();
+    mock.default = turned_away("Sign in to confirm you’re not a bot");
+    mock.answers = HashMap::from([("WEB_REMIX", player(vec![format(140, AAC, 1)], "OK"))]);
+    assert!(run(&mock, &Gates::default()).await.is_err());
+    let registry = Registry::bundled();
+    let stream = resolve_using(&mock, &registry, &Gates::default(), true, ID).await;
+    assert_eq!(stream.unwrap().client, "WEB_REMIX");
+}
+
+#[test]
+fn a_dead_stream_is_not_answered_again() {
+    let id = "deadstream0";
+    let stream = AudioStream {
+        url: String::new(),
+        mime_type: String::new(),
+        bitrate: 1,
+        content_length: 1,
+        itag: 140,
+        client: "VISIONOS".into(),
+        expires_at: None,
+    };
+    STATE.lock().streams.insert(id.into(), stream);
+    forget(&format!("yt:{id}"));
+    assert!(!STATE.lock().streams.contains_key(id));
 }
 
 #[test]
@@ -201,7 +295,7 @@ fn a_stream_is_cached_until_five_minutes_before_expiry() {
         bitrate: 1,
         content_length: 1,
         itag: 140,
-        client: "VISIONOS",
+        client: "VISIONOS".into(),
         expires_at: Some(now + Duration::from_secs(600)),
     };
     assert!(fresh(&stream, now));
@@ -308,13 +402,18 @@ async fn resolves_and_downloads_live() {
 
 #[tokio::test]
 #[ignore = "network"]
-async fn every_profile_answers_live() {
-    for profile in PROFILES {
-        match resolve_with(&YouTube, profile, ID).await {
-            Ok(stream) => println!("{}: ok itag {}", profile.name, stream.itag),
-            Err(Failure::Player(error) | Failure::Refused(error)) => {
-                println!("{}: {error}", profile.name)
-            }
+async fn every_client_answers_live() {
+    let registry = Registry::bundled();
+    let mut all = registry.stream_ladder.clone();
+    all.push(Client::tv());
+    all.push(Client {
+        needs_player: true,
+        ..registry.stream_ladder[3].clone()
+    });
+    for client in all {
+        match ask(&YouTube, &client, ID).await {
+            Ok(stream) => println!("{}: ok itag {}", client.key, stream.itag),
+            Err(failure) => println!("{}: {}", client.key, failure.error()),
         }
     }
 }
@@ -326,7 +425,7 @@ async fn availability_live() {
     let mut served = Vec::new();
     for id in ["fJ9rUzIMcZQ", "HgzGwKwLmgM", "dQw4w9WgXcQ", "kR4zpS-ky9o", "1w7OgIMMRc4"] {
         served.push(match resolve(id).await {
-            Ok(stream) => stream.client.to_owned(),
+            Ok(stream) => stream.client,
             Err(error) => error.to_string().chars().take(60).collect(),
         });
     }

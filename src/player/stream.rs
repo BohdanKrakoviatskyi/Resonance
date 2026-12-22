@@ -20,7 +20,7 @@ pub enum StreamSource {
 pub(super) struct StreamMeta {
     pub track_id: String,
     pub source: StreamSource,
-    pub client: Option<&'static str>,
+    pub client: Option<String>,
     pub mime_type: Option<String>,
     pub codec: Option<String>,
     pub bitrate: Option<u64>,
@@ -89,8 +89,7 @@ impl Prepared {
         stream: innertube::audio::AudioStream,
         requested_at_ms: u64,
     ) -> Self {
-        let url = stream.url.to_string();
-        let expires_at_ms = url::Url::parse(&url).ok().and_then(|parsed| {
+        let expires_at_ms = url::Url::parse(&stream.url).ok().and_then(|parsed| {
             let (_, value) = parsed.query_pairs().find(|(key, _)| key == "expire")?;
             Some(value.parse::<u64>().ok()? * 1000)
         });
@@ -102,7 +101,7 @@ impl Prepared {
         let meta = StreamMeta {
             track_id: track.id.clone(),
             source: StreamSource::Youtube,
-            client: Some(stream.client),
+            client: Some(stream.client.clone()),
             codec,
             mime_type: Some(mime_type),
             bitrate: Some(stream.bitrate as u64),
@@ -111,10 +110,18 @@ impl Prepared {
             requested_at_ms,
             expires_at_ms,
         };
-        let source = HttpSource::start(url, content_length, hooks::cache_writer(track));
+        let source = HttpSource::start_youtube(track.id.clone(), stream, hooks::cache_writer(track));
         Self {
             input: Input::Http(Arc::new(source)),
             meta,
+        }
+    }
+
+    /// Why the download gave up.
+    pub fn error(&self) -> Option<innertube::Error> {
+        match &self.input {
+            Input::Http(source) => source.error(),
+            Input::File(_) => None,
         }
     }
 

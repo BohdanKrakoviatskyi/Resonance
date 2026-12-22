@@ -14,6 +14,9 @@ pub enum Error {
     NotFound,
     #[error("{0}")]
     Unplayable(String),
+    /// YouTube turned the connection away, in a new session too; the track may be fine.
+    #[error("YouTube refused every audio stream from this network ({0})")]
+    Refused(String),
     #[error("this needs a YouTube account")]
     SignInRequired,
 }
@@ -31,6 +34,7 @@ impl Error {
         match self {
             Self::Network(_) => "offline.issue_offline_title",
             Self::NotFound => "collection.not_found",
+            Self::Refused(_) => "player.youtube_refused_title",
             Self::SignInRequired => "settings.youtube.sign_in",
             Self::Http { .. } | Self::Parse(_) | Self::Unplayable(_) => "playlist.load_failed_desc",
         }

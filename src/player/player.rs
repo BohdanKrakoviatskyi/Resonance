@@ -94,10 +94,19 @@ pub(super) fn dsp_params(state: &PlayerState) -> DspParams {
 fn failure_kind(error: &innertube::Error) -> FailureKind {
     match error {
         innertube::Error::Network(_) => FailureKind::Offline,
-        innertube::Error::Http {
+        innertube::Error::Refused(_)
+        | innertube::Error::Http {
             status: 403 | 429, ..
         } => FailureKind::Refused,
         _ => FailureKind::Unavailable,
+    }
+}
+
+/// The next resolve must not answer with the stream that just failed. A refused one is already
+/// replaced by the download.
+fn forget_stream(track_id: &str, error: Option<&innertube::Error>) {
+    if !error.is_some_and(innertube::audio::is_refusal) {
+        innertube::audio::forget(track_id);
     }
 }
 
@@ -327,6 +336,14 @@ impl Player {
         self.engine.set_params(dsp_params(&self.core.state));
         self.engine.set_volume(self.core.state.volume);
 
+        if let Some(error) = self
+            .preloaded
+            .as_ref()
+            .filter(|p| p.meta.track_id == track.id)
+            .and_then(Prepared::error)
+        {
+            forget_stream(&track.id, Some(&error));
+        }
         let preloaded = self
             .preloaded
             .take_if(|p| p.meta.track_id == track.id && !bypass_cache && !p.expired());
@@ -442,16 +459,16 @@ impl Player {
                 self.advance(true, cx);
             }
             EngineEvent::Failed { message, .. } => {
-                let error = self.loaded.as_ref().and_then(|l| match &l.prepared.input {
-                    Input::Http(source) => source.error(),
-                    Input::File(_) => None,
-                });
+                let error = self.loaded.as_ref().and_then(|l| l.prepared.error());
                 let position = self.position_now();
                 if self.recovery_attempts < 1 {
                     self.recovery_attempts += 1;
                     self.recovery_hold_ms = Some(position + RECOVERY_HOLD_MS);
                     log::warn!("audio error, reloading at {position} ms: {message}");
                     let paused = self.core.state.status == PlayerStatus::Paused;
+                    if let Some(track) = self.current_track() {
+                        forget_stream(&track.id, error.as_ref());
+                    }
                     self.load(position, true, cx);
                     if paused {
                         self.pause(cx);
@@ -653,5 +670,25 @@ impl Player {
                 self.commit(cx);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_refused_session_is_not_an_unavailable_track() {
+        let http = |status| innertube::Error::http("videoplayback", status);
+        assert_eq!(
+            failure_kind(&innertube::Error::Refused(String::new())),
+            FailureKind::Refused
+        );
+        assert_eq!(failure_kind(&http(403)), FailureKind::Refused);
+        assert_eq!(failure_kind(&http(404)), FailureKind::Unavailable);
+        assert_eq!(
+            failure_kind(&innertube::Error::Unplayable(String::new())),
+            FailureKind::Unavailable
+        );
     }
 }

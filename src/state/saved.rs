@@ -21,9 +21,17 @@ const FOLDERS: [&str; 3] = ["audio", "covers", "lyrics"];
 
 /// The whole audio of a video.
 pub async fn download_audio(video_id: &str) -> innertube::Result<Vec<u8>> {
+    let fetch = async |stream: &innertube::audio::AudioStream| {
+        innertube::audio::download_all(&stream.url, stream.content_length, |_, _| {}).await
+    };
     let stream = innertube::audio::resolve(video_id).await?;
-    let audio =
-        innertube::audio::download_all(&stream.url, stream.content_length, |_, _| {}).await?;
+    let audio = match fetch(&stream).await {
+        Err(error) if innertube::audio::is_refusal(&error) => {
+            let stream = innertube::audio::replace(video_id, &stream).await?;
+            fetch(&stream).await?
+        }
+        result => result?,
+    };
     if audio_extension(&audio).is_none() {
         return Err(innertube::Error::Parse(
             "not a standalone audio file".into(),

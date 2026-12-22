@@ -1,8 +1,12 @@
 //! The transport: one POST to `<origin>/youtubei/v1/<endpoint>` as a given profile (`client.ts`).
 
-use std::{sync::LazyLock, time::Duration};
+use std::{
+    net::{IpAddr, Ipv4Addr},
+    sync::LazyLock,
+    time::Duration,
+};
 
-use reqwest::{Client, Response, StatusCode, header};
+use reqwest::{Client, RequestBuilder, Response, StatusCode, header};
 use serde_json::{Map, Value, json};
 
 use super::{
@@ -19,6 +23,23 @@ static HTTP: LazyLock<Client> = LazyLock::new(|| {
         .build()
         .unwrap_or_default()
 });
+
+static HTTP_V4: LazyLock<Client> = LazyLock::new(|| {
+    Client::builder()
+        .connect_timeout(Duration::from_secs(8))
+        .local_address(IpAddr::V4(Ipv4Addr::UNSPECIFIED))
+        .build()
+        .unwrap_or_default()
+});
+
+/// Sends over IPv4, or over whatever there is on a network without it. YouTube ties a session and
+/// its audio urls to the address that asked, so all of them must leave from the same one.
+pub async fn send_v4(build: impl Fn(&Client) -> RequestBuilder) -> reqwest::Result<Response> {
+    match build(&HTTP_V4).send().await {
+        Err(error) if error.is_connect() => build(http()).send().await,
+        answer => answer,
+    }
+}
 
 /// The shared http client (connection pool) of everything that talks to YouTube.
 pub fn http() -> &'static Client {
@@ -76,27 +97,30 @@ async fn send(
             "user": user,
         }),
     );
-    let mut request = http()
-        .post(format!(
-            "{}/youtubei/v1/{endpoint}?prettyPrint=false{}",
-            profile.origin, options.query
-        ))
-        .timeout(TIMEOUT)
-        .header(header::ACCEPT, "application/json")
-        .header("x-youtube-client-name", profile.id)
-        .header("x-youtube-client-version", profile.version)
-        .header("x-origin", profile.origin)
-        .json(&payload);
-    if !visitor.is_empty() {
-        request = request.header("x-goog-visitor-id", visitor);
-    }
-    if let Some(agent) = profile.user_agent {
-        request = request.header(header::USER_AGENT, agent);
-    }
-    if let Some(token) = bearer {
-        request = request.bearer_auth(token);
-    }
-    Ok(request.send().await?)
+    let answer = send_v4(|http| {
+        let mut request = http
+            .post(format!(
+                "{}/youtubei/v1/{endpoint}?prettyPrint=false{}",
+                profile.origin, options.query
+            ))
+            .timeout(TIMEOUT)
+            .header(header::ACCEPT, "application/json")
+            .header("x-youtube-client-name", profile.id)
+            .header("x-youtube-client-version", profile.version)
+            .header("x-origin", profile.origin)
+            .json(&payload);
+        if !visitor.is_empty() {
+            request = request.header("x-goog-visitor-id", &visitor);
+        }
+        if let Some(agent) = profile.user_agent {
+            request = request.header(header::USER_AGENT, agent);
+        }
+        if let Some(token) = bearer {
+            request = request.bearer_auth(token);
+        }
+        request
+    });
+    Ok(answer.await?)
 }
 
 /// One request as `profile`. A 401/403 forgets the visitor data and is sent once more.
@@ -141,9 +165,8 @@ mod tests {
 
     #[test]
     fn context_carries_profile_fields() {
-        let context = client_context(&super::super::profiles::ANDROID_VR, "v");
-        assert_eq!(context["clientName"], "ANDROID_VR");
-        assert_eq!(context["androidSdkVersion"], 32);
+        let context = client_context(&super::super::profiles::TV_ACCOUNT, "v");
+        assert_eq!(context["clientName"], "TVHTML5");
         assert_eq!(context["visitorData"], "v");
         assert_eq!(context["hl"], "en");
     }

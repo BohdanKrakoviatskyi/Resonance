@@ -448,6 +448,8 @@
     "not_out_yet": "Belum dirilis",
     "premium_only": "Khusus Premium",
     "playback_stopped_too_many_errors": "Pemutaran dihentikan — terlalu banyak lagu yang gagal dimuat.",
+    "youtube_refused_title": "YouTube menolak koneksi ini",
+    "youtube_refused_description": "Audio dari YouTube diblokir di jaringan ini. Matikan VPN atau proxy, atau coba koneksi lain.",
     "speed_pitch": "Kecepatan & Nada",
     "speed": "Kecepatan",
     "pitch": "Nada",
