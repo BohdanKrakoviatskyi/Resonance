@@ -2,9 +2,14 @@
 
 use std::time::Duration;
 
-use gpui::{AppContext as _, MouseButton};
+use gpui::{
+    AppContext as _, Context, IntoElement, MouseButton, ParentElement as _, Render, Styled as _,
+    Window, div, px,
+};
 
 use crate::{
+    features::artist::ArtistLink,
+    models::TrackArtist,
     player::{Player, PlayerStatus},
     router::{Route, Router},
     shell::AppFrame,
@@ -214,4 +219,37 @@ fn walk_refused() {
     shot.settle(seconds(2.5));
     println!("refused: {:?}", status(&mut shot));
     shot.save("walk-refused");
+}
+
+struct ArtistNames;
+
+impl Render for ArtistNames {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let name = |name: &str| TrackArtist {
+            name: name.into(),
+            ..Default::default()
+        };
+        div()
+            .size_full()
+            .child(div().h(px(40.)).child(ArtistLink::new("known", vec![name("Daft Punk")])))
+            .child(div().h(px(40.)).child(ArtistLink::new(
+                "missing",
+                vec![name("zzqxv no such artist 81723645")],
+            )))
+    }
+}
+
+/// Clicks on artists that came without an id: they are searched for by name.
+#[test]
+#[ignore = "network"]
+fn walk_artist_without_id() {
+    let mut shot = Snapshot::open(600., 200., ThemeMode::Dark, |_, cx| cx.new(|_| ArtistNames));
+    shot.settle(seconds(0.5));
+    shot.click(20., 50.);
+    shot.settle(seconds(4.));
+    println!("missing: {:?}", route(&mut shot));
+    shot.click(20., 10.);
+    shot.settle(seconds(4.));
+    println!("known: {:?}", route(&mut shot));
+    assert!(matches!(route(&mut shot), Route::Artist { .. }));
 }
