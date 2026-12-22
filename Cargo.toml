@@ -41,6 +41,7 @@ qrcode = { version = "0.14", default-features = false }
 log = "0.4"
 env_logger = "0.11"
 rust-embed = "8"
+whisper-rs = { version = "0.16.0", features = ["raw-api"] }
 wry = "0.58"
 tao = "0.38"
 
@@ -58,6 +59,10 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 opt-level = 2
 debug = false
+
+# whisper.cpp is built by CMake, which takes its build type from this
+[profile.dev.package.whisper-rs-sys]
+opt-level = 3
 
 [profile.release]
 lto = "thin"

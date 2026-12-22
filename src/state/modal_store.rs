@@ -69,6 +69,7 @@ pub enum Modal {
     Update,
     Stats,
     LyricsReport(Track),
+    LyricsSearch(Track),
 }
 
 /// Which dialogs and drawers are open.

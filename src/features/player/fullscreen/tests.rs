@@ -104,14 +104,14 @@ fn open(width: f32, height: f32, mode: ThemeMode) -> Snapshot {
 fn snapshot_fullscreen_lyrics() {
     let song = track("snapshot-timed");
     restore(&song, 23_000);
-    lyrics_library::store(&song.id, &words(true));
+    lyrics_library::store(&song.id, words(true));
     let mut shot = open(1200., 780., ThemeMode::Dark);
     shot.settle(Duration::from_millis(2_500));
     println!("{}", shot.save("fullscreen-timed").display());
 
     let song = track("snapshot-plain");
     restore(&song, 0);
-    lyrics_library::store(&song.id, &words(false));
+    lyrics_library::store(&song.id, words(false));
     let mut shot = open(1100., 705., ThemeMode::Light);
     shot.settle(Duration::from_millis(2_000));
     println!("{}", shot.save("fullscreen-plain-light").display());

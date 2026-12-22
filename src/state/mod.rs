@@ -110,6 +110,7 @@ pub mod accent_store;
 pub mod account_likes;
 pub mod audio_cache;
 pub mod cached_tracks_store;
+pub mod chosen_lyrics;
 pub mod connectivity_store;
 pub mod discord_link_store;
 pub mod discord_settings_store;

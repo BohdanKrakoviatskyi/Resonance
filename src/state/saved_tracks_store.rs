@@ -20,7 +20,7 @@ use super::{
     saved::{SavedLibrary, SavedTrackRecord, download_audio},
 };
 use crate::{
-    innertube,
+    innertube, lyrics,
     models::{Lyrics, Track},
     runtime, storage,
 };
@@ -88,7 +88,7 @@ enum Step {
     Stop,
     Sleep(Duration),
     Save(Box<Track>, Option<PathBuf>),
-    Lyrics(String),
+    Lyrics(Box<Track>),
 }
 
 /// The downloaded songs, newest first.
@@ -361,7 +361,7 @@ impl SavedTracks {
                 && online
                 && now >= self.start_at
             {
-                return Step::Lyrics(record.track.id.clone());
+                return Step::Lyrics(Box::new(record.track.clone()));
             }
             self.set_status(SyncPhase::Idle, None, cx);
             return Step::Stop;
@@ -508,13 +508,12 @@ async fn work(this: WeakEntity<SavedTracks>, cx: &mut gpui::AsyncApp) {
                 };
                 cx.background_executor().timer(rest).await;
             }
-            Step::Lyrics(id) => {
+            Step::Lyrics(track) => {
+                let id = track.id.clone();
                 let Ok(library) = this.read_with(cx, |this, _| this.library.clone()) else {
                     return;
                 };
-                let video = id.clone();
-                let answer =
-                    runtime::io(async move { innertube::lyrics::fetch(&video).await }).await;
+                let answer = runtime::io(async move { lyrics::find(&track).await }).await;
                 let lyrics = match answer.map_err(innertube::Error::from).and_then(|r| r) {
                     Ok(lyrics) => Some(Some(lyrics).filter(|l| !l.lines.is_empty())),
                     Err(innertube::Error::NotFound) => Some(None),
@@ -524,9 +523,9 @@ async fn work(this: WeakEntity<SavedTracks>, cx: &mut gpui::AsyncApp) {
                     }
                 };
                 if let Some(lyrics) = lyrics {
-                    let video = id.clone();
+                    let key = id.clone();
                     cx.background_spawn(async move {
-                        if let Err(error) = library.lock().set_lyrics(&video, lyrics.as_ref()) {
+                        if let Err(error) = library.lock().set_lyrics(&key, lyrics.as_ref()) {
                             log::warn!("lyrics not saved: {error}");
                         }
                     })

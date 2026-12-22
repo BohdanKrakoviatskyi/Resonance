@@ -7,6 +7,7 @@ use super::controls::matches_search;
 pub enum TabId {
     Account,
     Playback,
+    Lyrics,
     Shortcuts,
     Overlay,
     Discord,
@@ -21,7 +22,7 @@ pub const TAB_GROUPS: [(&str, &[TabId]); 5] = [
     ("settings.groups.account", &[TabId::Account]),
     (
         "settings.groups.player",
-        &[TabId::Playback, TabId::Shortcuts],
+        &[TabId::Playback, TabId::Lyrics, TabId::Shortcuts],
     ),
     (
         "settings.groups.interface",
@@ -43,6 +44,7 @@ impl TabId {
         match self {
             Self::Account => "settings.tabs.account",
             Self::Playback => "settings.tabs.playback",
+            Self::Lyrics => "player.lyrics",
             Self::Shortcuts => "settings.tabs.shortcuts",
             Self::Overlay => "settings.tabs.overlay",
             Self::Discord => "settings.tabs.discord",
@@ -58,6 +60,7 @@ impl TabId {
         match self {
             Self::Account => "settings.account.description",
             Self::Playback => "settings.playback.description",
+            Self::Lyrics => "recognition.description",
             Self::Shortcuts => "settings.shortcuts.description",
             Self::Overlay => "settings.overlay.description",
             Self::Discord => "settings.discord.description",
@@ -73,6 +76,7 @@ impl TabId {
         match self {
             Self::Account => "icons/mingcute/user3-fill.svg",
             Self::Playback => "icons/solar/play.svg",
+            Self::Lyrics => "icons/mingcute/mic-line.svg",
             Self::Shortcuts => "icons/mingcute/keyboard-fill.svg",
             Self::Overlay => "icons/solar/widget5.svg",
             Self::Discord => "icons/mingcute/discord-fill.svg",
@@ -162,6 +166,17 @@ const SETTING_ITEMS: &[(TabId, &[&str])] = &[
             "settings.audio.pause_on_device_change.description",
         ],
     ),
+    (TabId::Lyrics, &["recognition.title"]),
+    (
+        TabId::Lyrics,
+        &["recognition.auto", "recognition.auto_hint"],
+    ),
+    (TabId::Lyrics, &["recognition.load"]),
+    (
+        TabId::Lyrics,
+        &["recognition.language", "recognition.language_hint"],
+    ),
+    (TabId::Lyrics, &["recognition.model", "recognition.models"]),
     (
         TabId::Shortcuts,
         &[

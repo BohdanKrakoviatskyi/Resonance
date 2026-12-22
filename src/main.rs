@@ -7,6 +7,7 @@ mod bridge;
 mod features;
 mod i18n;
 mod innertube;
+mod lyrics;
 mod models;
 mod platform;
 mod player;
@@ -22,6 +23,7 @@ mod sources;
 mod state;
 mod storage;
 mod theme;
+mod transcribe;
 mod ui;
 mod util;
 #[cfg(test)]
