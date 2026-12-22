@@ -4,7 +4,6 @@ use gpui::{Context, IntoElement as _, ParentElement as _, Styled as _, div, px};
 
 use super::PlaylistPage;
 use crate::{
-    features::library::modals::sign_in_to,
     i18n::t,
     innertube::Error,
     state::{AccountLikes, Services},
@@ -71,7 +70,7 @@ impl PlaylistPage {
                         })
                         .on_click(move |_, _, cx| {
                             if ended {
-                                sign_in_to(source, cx);
+                                source.sign_in(cx);
                             }
                             AccountLikes::global(cx).update(cx, |likes, cx| {
                                 if !ended {

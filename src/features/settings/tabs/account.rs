@@ -14,10 +14,7 @@ use self::{
 };
 use super::youtube::session::YoutubeSession;
 use crate::{
-    features::{
-        library::modals::{MusicService, open_import_likes},
-        settings::controls::{SettingSection, search_query},
-    },
+    features::settings::controls::{SettingSection, search_query},
     i18n::{t, t_with},
     state::{
         Modals, Profile, Services, SoundCloudAuth, YoutubeAuth, YoutubeStatus,
@@ -58,19 +55,6 @@ fn cancel_link(
         .hover(move |s| s.text_color(hover).underline())
         .on_click(move |_, _, cx| on_click(cx))
         .child(t("common.cancel"))
-}
-
-/// Copies the likes of a connected account into this library.
-fn likes_row(id: &'static str, provider: Provider, source: MusicService) -> TileRow {
-    TileRow::new("icons/mingcute/heart-fill.svg", t("common.import_likes"))
-        .description(t_with(
-            "sign_in_window.from_account",
-            &[("service", provider.name())],
-        ))
-        .control(PlainPill::new(id, t("common.import"), move |_, cx| {
-            Modals::global(cx).update(cx, |modals, cx| modals.close_settings(cx));
-            open_import_likes(source, cx);
-        }))
 }
 
 /// Which service the app shows; nothing to choose with fewer than two accounts.
@@ -253,22 +237,7 @@ impl AccountTab {
 impl Render for AccountTab {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let searching = !search_query().trim().is_empty();
-        let mut rows = vec![self.youtube_row(window, cx)];
-        if self.session.read(cx).signed_in() {
-            rows.push(likes_row(
-                "account-youtube-likes",
-                Provider::Youtube,
-                MusicService::Youtube,
-            ));
-        }
-        rows.push(self.soundcloud_row(window, cx));
-        if SoundCloudAuth::global(cx).read(cx).is_signed_in() {
-            rows.push(likes_row(
-                "account-soundcloud-likes",
-                Provider::SoundCloud,
-                MusicService::SoundCloud,
-            ));
-        }
+        let mut rows = vec![self.youtube_row(window, cx), self.soundcloud_row(window, cx)];
         if let Some(row) = service_row(cx) {
             rows.insert(0, row);
         }

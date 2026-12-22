@@ -9,7 +9,6 @@ use super::{
     add_to_playlist::AddToPlaylist,
     confirm,
     create_playlist::CreatePlaylist,
-    import_likes::{self, ImportLikes},
     import_review::ImportReviewDialog,
 };
 use crate::state::{Library, Modal, Modals};
@@ -19,23 +18,19 @@ pub struct LibraryModals {
     /// The dialog `view` was built for.
     current: Option<Modal>,
     view: Option<AnyView>,
-    likes: gpui::Entity<ImportLikes>,
     _subscriptions: Vec<Subscription>,
 }
 
 impl LibraryModals {
     pub fn new(_: &mut Window, cx: &mut Context<Self>) -> Self {
         let modals = Modals::global(cx);
-        let likes = import_likes::state(cx);
         let subscriptions = vec![
             cx.observe(&modals, |this, _, cx| this.sync(cx)),
-            cx.observe(&likes, |_, _, cx| cx.notify()),
             cx.observe(&Library::global(cx), |_, _, cx| cx.notify()),
         ];
         let mut this = Self {
             current: None,
             view: None,
-            likes,
             _subscriptions: subscriptions,
         };
         this.sync(cx);
@@ -82,10 +77,8 @@ impl Render for LibraryModals {
             }
             _ => None,
         };
-        let likes = self.likes.read(cx).is_open().then(|| self.likes.clone());
         div()
             .children(confirmation)
             .children(self.view.clone())
-            .children(likes)
     }
 }

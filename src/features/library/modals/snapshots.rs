@@ -1,14 +1,13 @@
-use std::{sync::Arc, time::Duration};
+use std::time::Duration;
 
 use gpui::{App, AppContext as _};
 
-use super::{LibraryModals, MusicService, open_import_likes};
+use super::LibraryModals;
 use crate::{
-    innertube::account::AccountInfo,
     models::{Cover, Track, TrackArtist},
     snapshot::Snapshot,
     state::{
-        Import, Library, Modal, Modals, SavedKind, YoutubeAuth, YoutubeStatus,
+        Import, Library, Modal, Modals, SavedKind,
         import_store::{ImportJob, ImportResult, ImportReview, ImportStatus},
         modal_store::{LibraryItemDetail, RemovePlaylistDetail},
     },
@@ -155,18 +154,4 @@ fn snapshot_confirm_dialogs() {
             job_id: "job".into(),
         },
     );
-
-    shot.settle(Duration::from_secs(1));
-    shot.update(|_, cx| {
-        YoutubeAuth::global(cx).update(cx, |auth, cx| {
-            auth.status = YoutubeStatus::SignedIn(Arc::new(AccountInfo {
-                name: "Test Listener".into(),
-                ..Default::default()
-            }));
-            cx.notify();
-        });
-        open_import_likes(MusicService::Youtube, cx);
-    });
-    shot.settle(Duration::from_millis(600));
-    shot.save("modal-likes");
 }

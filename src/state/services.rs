@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use gpui::{App, Context};
 use serde::{Deserialize, Serialize};
 
-use super::{AccountLikes, Library, SoundCloudAuth, YoutubeAuth, YoutubeStatus};
+use super::{AccountLikes, Library, SoundCloudAuth, YoutubeAuth, YoutubeStatus, youtube_sign_in_store::SignInReason};
 use crate::{
     innertube::{self, account, auth},
     models::Track,
@@ -68,6 +68,19 @@ impl MusicService {
             Self::SoundCloud => {
                 let auth = SoundCloudAuth::global(cx).read(cx);
                 auth.profile().map(|profile| profile.id.to_string())
+            }
+        }
+    }
+
+    /// Opens the sign-in, also when the session has ended.
+    pub fn sign_in(self, cx: &mut App) {
+        match self {
+            Self::Youtube => YoutubeAuth::global(cx).update(cx, |auth, cx| {
+                auth.status = YoutubeStatus::SignedOut;
+                auth.show(SignInReason::Manual, cx);
+            }),
+            Self::SoundCloud => {
+                SoundCloudAuth::global(cx).update(cx, |auth, cx| auth.sign_in(cx));
             }
         }
     }

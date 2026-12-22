@@ -298,7 +298,7 @@
 | `src/features/library/ui/modals/AddToLibraryModal.tsx` | `src/features/library/modals/confirm.rs` | music/get_queue (метаданные); хранение локально |
 | `src/features/library/ui/modals/AddToPlaylistModal.tsx` | `src/features/library/modals/add_to_playlist.rs` | music/get_queue (метаданные); хранение локально |
 | `src/features/library/ui/modals/CreatePlaylistModal.tsx` | `src/features/library/modals/create_playlist.rs` | music/get_queue (метаданные); хранение локально |
-| `src/features/library/ui/modals/ImportLikesModal.tsx` | `src/features/library/modals/import_likes.rs` | music/get_queue (метаданные); хранение локально |
+| `src/features/library/ui/modals/ImportLikesModal.tsx` | не перенесено | лайки аккаунтов показываются сами: `src/state/account_likes.rs` |
 | `src/features/library/ui/modals/ImportReviewModal.tsx` | `src/features/library/modals/import_review.rs` | music/get_queue (метаданные); хранение локально |
 | `src/features/library/ui/modals/RemoveFromLibraryModal.tsx` | `src/features/library/modals/confirm.rs` | music/get_queue (метаданные); хранение локально |
 | `src/features/library/ui/modals/RemoveFromPlaylistModal.tsx` | `src/features/library/modals/confirm.rs` | music/get_queue (метаданные); хранение локально |

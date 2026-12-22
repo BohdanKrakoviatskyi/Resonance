@@ -256,28 +256,6 @@ impl Library {
         self.save(cx);
     }
 
-    /// Likes many tracks with one save; the last one ends up on top. Returns how many were new.
-    pub fn like_all(&mut self, tracks: &[Track], cx: &mut impl Notify) -> usize {
-        let now = now_rfc3339();
-        let mut fresh = Vec::new();
-        for track in tracks {
-            if track.is_local() || track.id.is_empty() || !self.liked_ids.insert(track.id.clone()) {
-                continue;
-            }
-            fresh.push(Track {
-                playlist_item_id: None,
-                added_at: Some(now.clone()),
-                ..track.clone()
-            });
-        }
-        let count = fresh.len();
-        if count > 0 {
-            self.data.liked.splice(0..0, fresh.into_iter().rev());
-            self.save(cx);
-        }
-        count
-    }
-
     /// Returns the new playlist's id.
     pub fn create_playlist(
         &mut self,
@@ -493,15 +471,6 @@ mod tests {
     fn library() -> Library {
         super::super::test_data_dir();
         Library::default()
-    }
-
-    #[test]
-    fn many_likes_keep_their_order_and_skip_known_ones() {
-        let mut library = library();
-        library.set_liked(track("b"), true, &mut ());
-        let count = library.like_all(&[track("a"), track("b"), track("c"), track("c")], &mut ());
-        let ids: Vec<_> = library.liked().iter().map(|t| t.id.to_string()).collect();
-        assert_eq!((count, ids), (2, vec!["c".into(), "a".into(), "b".into()]));
     }
 
     #[test]
