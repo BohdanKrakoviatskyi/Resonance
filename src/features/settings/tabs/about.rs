@@ -14,12 +14,12 @@ use self::{backdrop::about_backdrop, links::about_links};
 use crate::{
     features::settings::controls::{matches_search, search_query},
     i18n::{t, t_with},
-    state::{Updater, updater_store::UpdaterStatus},
+    state::{Updater, updater_store::{UpdaterEvent, UpdaterStatus}},
     theme::{self, ActiveTheme as _, radius},
     ui::{ToastOptions, ToastVariant, show_toast},
+    updates::VERSION,
 };
 
-const VERSION: &str = env!("CARGO_PKG_VERSION");
 const SEARCH_KEYS: [&str; 4] = [
     "settings.about.liner",
     "settings.about.tagline",
@@ -30,34 +30,35 @@ const SEARCH_KEYS: [&str; 4] = [
 /// The about page.
 pub struct AboutTab {
     last_checked: Option<SharedString>,
-    _updater: Subscription,
+    _updater: [Subscription; 2],
 }
 
 impl AboutTab {
     pub fn new(_window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let updater = Updater::global(cx);
         Self {
             last_checked: None,
-            _updater: cx.observe(&Updater::global(cx), |_, _, cx| cx.notify()),
+            _updater: [
+                cx.observe(&updater, |_, _, cx| cx.notify()),
+                cx.subscribe(&updater, |_, _, event, cx| match event {
+                    UpdaterEvent::UpToDate => {
+                        show_toast(
+                            cx,
+                            t_with(
+                                "settings.about.latest_version_toast",
+                                &[("version", VERSION)],
+                            ),
+                            ToastVariant::Info,
+                            ToastOptions::default(),
+                        );
+                    }
+                }),
+            ],
         }
     }
 
     fn check(&mut self, cx: &mut Context<Self>) {
-        let updater = Updater::global(cx);
-        updater.update(cx, |updater, cx| updater.check_for_updates(cx));
-        let state = updater.read(cx);
-        if state.status == UpdaterStatus::Available && state.update_info.is_some() {
-            updater.update(cx, |updater, cx| updater.open_dialog(cx));
-        } else {
-            show_toast(
-                cx,
-                t_with(
-                    "settings.about.latest_version_toast",
-                    &[("version", VERSION)],
-                ),
-                ToastVariant::Info,
-                ToastOptions::default(),
-            );
-        }
+        Updater::global(cx).update(cx, |updater, cx| updater.check_for_updates(cx));
         self.last_checked = Some(chrono::Local::now().format("%H:%M").to_string().into());
         cx.notify();
     }

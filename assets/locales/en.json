@@ -1928,7 +1928,12 @@
     "downloaded_title": "Update downloaded",
     "downloaded_desc": "Restart Liner to install version {version}.",
     "install_button": "Install",
-    "error_title": "Update failed"
+    "error_title": "Update failed",
+    "error_network": "No connection to the update server",
+    "error_untrusted": "The update failed its signature check and was not installed",
+    "error_folder": "The app folder is not writable. Download the new version from the release page",
+    "error_unsupported": "There are no releases for this system yet",
+    "error_install": "The update could not be installed"
   },
   "track_search": {
     "placeholder_playlist": "Search in playlist",

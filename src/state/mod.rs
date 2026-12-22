@@ -198,7 +198,6 @@ pub fn init(cx: &mut App) {
     install(WavePrefs::load(), cx);
     install(Notifications::default(), cx);
     install(Friends::default(), cx);
-    install(Updater::default(), cx);
     install(Share::default(), cx);
     install(Profile::load(), cx);
     install(History::load(), cx);
@@ -215,6 +214,7 @@ pub fn init(cx: &mut App) {
     .detach();
 
     connectivity_store::init(cx);
+    updater_store::init(cx);
     youtube_sign_in_store::init(cx);
     soundcloud_store::init(cx);
     account_likes::init(cx);

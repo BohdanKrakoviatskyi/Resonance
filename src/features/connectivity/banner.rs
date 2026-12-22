@@ -198,7 +198,7 @@ mod tests {
         state::{
             Connectivity, Updater,
             connectivity_store::ConnectionIssue,
-            updater_store::{UpdateInfo, UpdaterStatus},
+            updater_store::UpdaterStatus,
         },
         theme::ThemeMode,
     };
@@ -250,10 +250,7 @@ mod tests {
                 Connectivity::global(cx).update(cx, |store, cx| store.close_modal(cx));
                 Updater::global(cx).update(cx, |updater, cx| {
                     updater.status = UpdaterStatus::Available;
-                    updater.update_info = Some(UpdateInfo {
-                        version: "1.4.0".into(),
-                        release_notes: None,
-                    });
+                    updater.update_info = Some(crate::updates::Update::sample("1.4.0"));
                     updater.is_dialog_open = true;
                     cx.notify();
                 });
