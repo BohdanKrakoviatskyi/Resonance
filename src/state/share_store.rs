@@ -32,7 +32,8 @@ pub struct SharedItem {
 
 /// The public link; `None` for what exists only on this device.
 pub fn share_url(kind: ShareKind, id: &str) -> Option<String> {
-    if id.is_empty() || id.starts_with("local:") || is_user_playlist_id(id) {
+    if id.is_empty() || id.starts_with("local:") || id.starts_with("sc:") || is_user_playlist_id(id)
+    {
         return None;
     }
     let path = match kind {

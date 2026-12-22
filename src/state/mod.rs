@@ -115,6 +115,7 @@ pub mod discord_settings_store;
 pub mod friends_store;
 pub mod hidden_store;
 pub mod history;
+pub mod import_match;
 pub mod import_store;
 pub mod library;
 pub mod local;
@@ -134,6 +135,7 @@ pub mod share_store;
 pub mod shortcut_matching;
 pub mod shortcuts_store;
 pub mod sidebar_prefs_store;
+pub mod soundcloud_store;
 pub mod updater_store;
 pub mod wave_prefs_store;
 pub mod youtube_sign_in_store;
@@ -163,6 +165,7 @@ pub use self::{
     share_store::Share,
     shortcuts_store::Shortcuts,
     sidebar_prefs_store::SidebarPrefs,
+    soundcloud_store::{SoundCloudAuth, SoundCloudStatus},
     updater_store::Updater,
     wave_prefs_store::WavePrefs,
     youtube_sign_in_store::{YoutubeAuth, YoutubeStatus},
@@ -208,6 +211,7 @@ pub fn init(cx: &mut App) {
 
     connectivity_store::init(cx);
     youtube_sign_in_store::init(cx);
+    soundcloud_store::init(cx);
     local_library_store::init(cx);
     cached_tracks_store::init(cx);
     saved_tracks_store::init(cx);

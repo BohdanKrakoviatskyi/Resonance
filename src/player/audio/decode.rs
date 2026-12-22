@@ -22,12 +22,14 @@ use symphonia::core::{
     units::Time,
 };
 
-use super::buffer::HttpSource;
+use super::{buffer::HttpSource, hls::HlsSource};
+use crate::innertube;
 
 /// Where the bytes of a track come from.
 #[derive(Clone)]
 pub enum Input {
     Http(Arc<HttpSource>),
+    Hls(Arc<HlsSource>),
     File(PathBuf),
 }
 
@@ -38,8 +40,35 @@ impl Input {
     fn open(&self, cancel: &Arc<AtomicBool>) -> io::Result<Box<dyn ReadSeek>> {
         Ok(match self {
             Self::Http(source) => Box::new(source.cursor(cancel.clone())),
+            Self::Hls(source) => Box::new(source.cursor(cancel.clone())),
             Self::File(path) => Box::new(File::open(path)?),
         })
+    }
+
+    /// Why the download gave up.
+    pub fn error(&self) -> Option<innertube::Error> {
+        match self {
+            Self::Http(source) => source.error(),
+            Self::Hls(source) => source.error(),
+            Self::File(_) => None,
+        }
+    }
+
+    /// How much of the track is there without a gap from the reader on, 0..1.
+    pub fn buffered_fraction(&self) -> f32 {
+        match self {
+            Self::Http(source) => source.buffered_fraction(),
+            Self::Hls(source) => source.buffered_fraction(),
+            Self::File(_) => 1.0,
+        }
+    }
+
+    pub fn bytes_received(&self) -> u64 {
+        match self {
+            Self::Http(source) => source.bytes_received(),
+            Self::Hls(source) => source.bytes_received(),
+            Self::File(_) => 0,
+        }
     }
 }
 
@@ -126,6 +155,16 @@ fn parse_sidx(body: &[u8], end: u64) -> Option<(Vec<(f64, u64)>, f64)> {
     Some((fragments, time))
 }
 
+/// The segments of an HLS stream as fragments; their offsets are segment numbers, which is what
+/// its reader seeks by.
+fn hls_index(source: &HlsSource) -> Index {
+    Index {
+        header_len: 0,
+        fragments: source.starts().zip(0..).collect(),
+        duration: source.duration(),
+    }
+}
+
 /// Reads the top-level boxes up to the first fragment.
 fn read_index(reader: &mut dyn ReadSeek) -> io::Result<Option<Index>> {
     let mut at = 0u64;
@@ -191,6 +230,7 @@ fn open_reader(
     let mut inner = input.open(cancel)?;
     let len = match input {
         Input::Http(source) => source.len(),
+        Input::Hls(_) => None,
         Input::File(path) => std::fs::metadata(path).ok().map(|m| m.len()),
     };
     inner.seek(SeekFrom::Start(0))?;
@@ -230,7 +270,10 @@ fn open_reader(
 
 impl Decoder {
     pub fn open(input: Input, cancel: Arc<AtomicBool>) -> Result<Self, SymphoniaError> {
-        let index = read_index(input.open(&cancel)?.as_mut())?;
+        let index = match &input {
+            Input::Hls(source) => Some(hls_index(source)),
+            _ => read_index(input.open(&cancel)?.as_mut())?,
+        };
         let splice = index
             .as_ref()
             .and_then(|i| Some((i.header_len, i.fragments.first()?.1)));

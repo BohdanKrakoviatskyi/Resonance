@@ -33,7 +33,8 @@ pub struct AlbumRef {
     pub title: String,
 }
 
-/// One track. `id` is a YouTube video id, or `local:<hash>` for a file on disk.
+/// One track. `id` is a YouTube video id, `sc:<number>` for SoundCloud, or `local:<hash>` for a
+/// file on disk.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Track {
@@ -55,6 +56,8 @@ pub struct Track {
     /// Play count as YouTube Music shows it, rounded by YouTube.
     pub plays: Option<u64>,
     pub release_date: Option<String>,
+    /// The public page, where the id alone does not lead to it (SoundCloud).
+    pub permalink: Option<String>,
     /// RFC 3339, set by the library.
     pub added_at: Option<String>,
 }
@@ -81,6 +84,10 @@ impl Track {
     pub fn is_local(&self) -> bool {
         self.id.starts_with("local:")
     }
+
+    pub fn is_soundcloud(&self) -> bool {
+        self.id.starts_with(crate::soundcloud::ID_PREFIX)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -97,9 +104,24 @@ pub enum SearchType {
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum SearchResult {
     Track(Track),
-    Artist { id: String, name: String, cover: Option<Cover> },
-    Album { id: String, title: String, artists: Vec<TrackArtist>, year: Option<u32>, cover: Option<Cover> },
-    Playlist { id: String, title: String, author: Option<String>, cover: Option<Cover> },
+    Artist {
+        id: String,
+        name: String,
+        cover: Option<Cover>,
+    },
+    Album {
+        id: String,
+        title: String,
+        artists: Vec<TrackArtist>,
+        year: Option<u32>,
+        cover: Option<Cover>,
+    },
+    Playlist {
+        id: String,
+        title: String,
+        author: Option<String>,
+        cover: Option<Cover>,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

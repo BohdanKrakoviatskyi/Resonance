@@ -58,6 +58,7 @@ fn source_line(stats: &NerdStats, signed_in: bool) -> String {
                 "anon"
             }
         ),
+        Some(StreamSource::SoundCloud) => "soundcloud / anon".into(),
         Some(StreamSource::Local) => "local / file".into(),
         Some(StreamSource::Cache) => "cache / offline".into(),
     }
@@ -90,6 +91,7 @@ fn codecs_line(stats: &NerdStats) -> String {
 fn mystery_text(stats: &NerdStats, now_ms: i64) -> String {
     let source = match stats.source {
         Some(StreamSource::Youtube) => "yt",
+        Some(StreamSource::SoundCloud) => "sc",
         Some(StreamSource::Cache) => "cache",
         Some(StreamSource::Local) => "local",
         None => "none",

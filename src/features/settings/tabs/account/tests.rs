@@ -1,9 +1,13 @@
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 use gpui::AppContext as _;
 
 use super::AccountTab;
-use crate::{state::Profile, theme::ThemeMode};
+use crate::{
+    soundcloud::session,
+    state::{Profile, SoundCloudAuth, SoundCloudStatus},
+    theme::ThemeMode,
+};
 
 #[test]
 #[ignore = "draws pictures"]
@@ -28,6 +32,18 @@ fn snapshot_settings_account() {
         });
         shot.settle(Duration::from_secs(1));
         shot.save(name);
+        shot.update(|_, cx| {
+            SoundCloudAuth::global(cx).update(cx, |auth, cx| {
+                auth.status = SoundCloudStatus::SignedIn(Arc::new(session::Profile {
+                    id: 1,
+                    username: "Snapshot Listener".into(),
+                    avatar_url: None,
+                }));
+                cx.notify();
+            })
+        });
+        shot.settle(Duration::from_secs(1));
+        shot.save(&format!("{name}-soundcloud"));
         if mode == ThemeMode::Dark {
             shot.update(|_, cx| {
                 tab.update(cx, |tab, cx| {

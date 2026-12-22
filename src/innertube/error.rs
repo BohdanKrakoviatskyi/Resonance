@@ -4,11 +4,11 @@ pub type Result<T> = std::result::Result<T, Error>;
 
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
 pub enum Error {
-    #[error("YouTube is unreachable: {0}")]
+    #[error("the service is unreachable: {0}")]
     Network(String),
-    #[error("YouTube {endpoint} failed with HTTP {status}")]
+    #[error("{endpoint} failed with HTTP {status}")]
     Http { endpoint: String, status: u16 },
-    #[error("unexpected answer from YouTube: {0}")]
+    #[error("unexpected answer: {0}")]
     Parse(String),
     #[error("not found")]
     NotFound,
@@ -19,13 +19,18 @@ pub enum Error {
     Refused(String),
     #[error("this needs a YouTube account")]
     SignInRequired,
+    #[error("this needs a SoundCloud account")]
+    SoundCloudSignInRequired,
 }
 
 impl Error {
     pub fn http(endpoint: impl Into<String>, status: u16) -> Self {
         match status {
             404 => Self::NotFound,
-            _ => Self::Http { endpoint: endpoint.into(), status },
+            _ => Self::Http {
+                endpoint: endpoint.into(),
+                status,
+            },
         }
     }
 
@@ -36,12 +41,14 @@ impl Error {
             Self::NotFound => "collection.not_found",
             Self::Refused(_) => "player.youtube_refused_title",
             Self::SignInRequired => "settings.youtube.sign_in",
+            Self::SoundCloudSignInRequired => "sign_in_window.expired",
             Self::Http { .. } | Self::Parse(_) | Self::Unplayable(_) => "playlist.load_failed_desc",
         }
     }
 
     pub fn is_retryable(&self) -> bool {
-        matches!(self, Self::Network(_)) || matches!(self, Self::Http { status, .. } if *status >= 500 || *status == 429)
+        matches!(self, Self::Network(_))
+            || matches!(self, Self::Http { status, .. } if *status >= 500 || *status == 429)
     }
 }
 

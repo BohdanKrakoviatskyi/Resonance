@@ -1,7 +1,6 @@
 //! `getNerdStats`.
 
 use super::{player::Player, state::PlayerStatus, stream::StreamSource};
-use crate::player::audio::decode::Input;
 
 /// A snapshot for "stats for nerds"; poll it while the dialog is open.
 #[derive(Clone, Debug, Default)]
@@ -50,11 +49,10 @@ impl Player {
         let current = self.position_now() as f64 / 1000.0;
         let duration = state.duration_ms as f64 / 1000.0;
         let (received, fraction, downloading) = match loaded.map(|(p, _)| &p.input) {
-            Some(Input::Http(source)) => {
-                let fraction = f64::from(source.buffered_fraction());
-                (source.bytes_received(), fraction, fraction < 1.0)
+            Some(input) => {
+                let fraction = f64::from(input.buffered_fraction());
+                (input.bytes_received(), fraction, fraction < 1.0)
             }
-            Some(Input::File(_)) => (0, 1.0, false),
             None => (0, 0.0, false),
         };
         let buffered_end = duration * fraction;

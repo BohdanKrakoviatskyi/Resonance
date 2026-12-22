@@ -3,9 +3,7 @@
 //! The session lives in `youtube_session.json` of the data directory, readable by its owner only.
 
 use std::{
-    fs,
-    io::Write,
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::{
         LazyLock,
         atomic::{AtomicBool, Ordering},
@@ -19,7 +17,7 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::{Error, Result, http, json::text, profiles::TV_ACCOUNT};
+use super::{Error, Result, http, json::text, profiles::TV_ACCOUNT, web_session};
 use crate::storage;
 
 const TV_PAGE_URL: &str = "https://www.youtube.com/tv";
@@ -142,7 +140,7 @@ impl Session {
     fn load(&mut self) -> &mut Self {
         if !self.loaded {
             self.loaded = true;
-            self.tokens = read_tokens(&session_path());
+            self.tokens = storage::read_private(&session_path());
             self.page_id = storage::load(PAGE_ID_KEY);
         }
         self
@@ -159,11 +157,8 @@ impl Session {
     fn set_tokens(&mut self, tokens: Option<Tokens>) {
         let path = session_path();
         let written = match &tokens {
-            Some(tokens) => write_private(&path, tokens),
-            None => match fs::remove_file(&path) {
-                Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
-                _ => Ok(()),
-            },
+            Some(tokens) => storage::write_private(&path, tokens),
+            None => storage::remove_private(&path),
         };
         if let Err(error) = written {
             log::error!("youtube session file: {error}");
@@ -179,35 +174,6 @@ fn session_path() -> PathBuf {
     storage::data_dir().join(SESSION_FILE)
 }
 
-fn read_tokens(path: &Path) -> Option<Tokens> {
-    let raw = fs::read_to_string(path).ok()?;
-    serde_json::from_str(&raw)
-        .inspect_err(|error| log::warn!("stored youtube session is unreadable: {error}"))
-        .ok()
-}
-
-/// Writes through a temporary file that only its owner can read (0600 on unix).
-fn write_private(path: &Path, tokens: &Tokens) -> std::io::Result<()> {
-    if let Some(dir) = path.parent() {
-        fs::create_dir_all(dir)?;
-    }
-    let temporary = path.with_extension("tmp");
-    match fs::remove_file(&temporary) {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error),
-        _ => {}
-    }
-    let mut options = fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let raw = serde_json::to_vec(tokens)?;
-    options.open(&temporary)?.write_all(&raw)?;
-    fs::rename(&temporary, path)
-}
-
 fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -218,8 +184,9 @@ pub fn tokens() -> Option<Tokens> {
     SESSION.lock().load().tokens.clone()
 }
 
+/// Whether there is an account, from the sign-in window or a device code.
 pub fn is_signed_in() -> bool {
-    tokens().is_some()
+    web_session::is_signed_in() || tokens().is_some()
 }
 
 /// The brand account to act as.
@@ -499,6 +466,7 @@ pub async fn access_token() -> Result<String> {
 
 /// Forgets the session at once, then asks Google to revoke it (best effort).
 pub async fn sign_out() -> Result<()> {
+    web_session::sign_out().await;
     let previous = {
         let mut session = SESSION.lock();
         session.load().generation += 1;

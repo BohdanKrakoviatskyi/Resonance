@@ -1,9 +1,12 @@
 //! Port of `library/store/{importStore,importPendingTrack}.ts` and
-//! `services/import/manager/*`, for YouTube playlists and videos.
+//! `services/import/manager/*`. YouTube and SoundCloud tracks are taken as they are; those of
+//! Spotify, Apple Music and Deezer are looked up by name.
 
+use futures::StreamExt as _;
 use gpui::{App, Context, EventEmitter, Task};
 
 use super::{
+    import_match,
     library::Library,
     modal_store::{Modal, Modals},
     now_rfc3339, uuid_v4,
@@ -11,10 +14,13 @@ use super::{
 use crate::{
     innertube::{self, catalog},
     models::Track,
-    runtime,
+    playlist_import::{self, Service, SourceTrack},
+    runtime, soundcloud,
 };
 
 const MAX_PAGES: usize = 200;
+/// Tracks looked up at the same time.
+const LOOKUPS: usize = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ImportStatus {
@@ -63,6 +69,9 @@ pub struct ImportReview {
     pub source_title: String,
     pub source_artists: String,
     pub proposed_track: Option<Track>,
+    /// Likely enough to be added unless the person skips it.
+    pub likely: bool,
+    /// The place in the source playlist.
     pub position: usize,
 }
 
@@ -72,11 +81,28 @@ pub enum ImportLink {
     /// With the `VL` prefix of a browse id.
     Playlist(String),
     Video(String),
+    /// A playlist, a profile (its likes) or a track.
+    SoundCloud(url::Url),
+    /// A playlist whose tracks are looked up by name.
+    Named(Service, url::Url),
 }
 
-/// Reads a YouTube link; the error is the text to show.
+impl ImportLink {
+    pub fn service(&self) -> &'static str {
+        match self {
+            Self::Playlist(_) | Self::Video(_) => "YouTube",
+            Self::SoundCloud(_) => "SoundCloud",
+            Self::Named(service, _) => service.label(),
+        }
+    }
+}
+
+/// Reads a link of a known service; the error is the text to show.
 pub fn parse_import_url(raw: &str) -> Result<ImportLink, String> {
     let raw = raw.trim();
+    if let Some((service, url)) = playlist_import::parse_link(raw) {
+        return Ok(ImportLink::Named(service, url));
+    }
     let lower = raw.to_ascii_lowercase();
     let full = if lower.starts_with("http://") || lower.starts_with("https://") {
         raw.to_owned()
@@ -84,6 +110,13 @@ pub fn parse_import_url(raw: &str) -> Result<ImportLink, String> {
         format!("https://{raw}")
     };
     let url = url::Url::parse(&full).map_err(|_| "Import URL must be a valid absolute URL.")?;
+    if soundcloud::is_link(&url) {
+        return if url.path().len() > 1 {
+            Ok(ImportLink::SoundCloud(url))
+        } else {
+            Err("SoundCloud URL must lead to a playlist, a profile or a track.".into())
+        };
+    }
     let host = url.host_str().unwrap_or("").to_lowercase();
     let host = host.strip_prefix("www.").unwrap_or(&host);
     if ![
@@ -152,7 +185,8 @@ pub struct Import {
     pub error: Option<String>,
     pub pending_track: Option<Track>,
     pub review_items: Vec<ImportReview>,
-    pub approved_tracks: Vec<Track>,
+    /// With their places in the source playlist.
+    pub approved_tracks: Vec<(usize, Track)>,
     task: Option<Task<()>>,
 }
 
@@ -163,7 +197,8 @@ impl EventEmitter<ImportEvent> for Import {}
 struct Source {
     title: String,
     description: Option<String>,
-    tracks: Vec<Track>,
+    tracks: Vec<(usize, Track)>,
+    review: Vec<ImportReview>,
     total: usize,
 }
 
@@ -172,12 +207,14 @@ impl Source {
         let total = tracks.len();
         let tracks = tracks
             .into_iter()
-            .filter(|t| !t.id.is_empty() && !t.unavailable)
+            .enumerate()
+            .filter(|(_, t)| !t.id.is_empty() && !t.unavailable)
             .collect();
         Self {
             title,
             description,
             tracks,
+            review: Vec::new(),
             total,
         }
     }
@@ -231,6 +268,14 @@ impl Import {
                     .and_then(|r| r)
                     .map(|track| Source::new(track.title.clone(), None, vec![track])),
                 ImportLink::Playlist(id) => load_playlist(id, &this, cx).await,
+                ImportLink::SoundCloud(url) => {
+                    runtime::io(async move { soundcloud::resolve(&url).await })
+                        .await
+                        .map_err(innertube::Error::from)
+                        .and_then(|r| r)
+                        .map(|found| Source::new(found.title, found.description, found.tracks))
+                }
+                ImportLink::Named(service, url) => look_up_playlist(service, url, &this, cx).await,
             };
             let _ = this.update(cx, |this, cx| this.loaded(loaded, cx));
         }));
@@ -268,7 +313,7 @@ impl Import {
     }
 
     /// Takes the matched tracks: waits for decisions, or says whether to finalize now.
-    fn matched(&mut self, approved: Vec<Track>, review: Vec<ImportReview>) -> bool {
+    fn matched(&mut self, approved: Vec<(usize, Track)>, review: Vec<ImportReview>) -> bool {
         let has_candidates =
             !approved.is_empty() || review.iter().any(|item| item.proposed_track.is_some());
         if !has_candidates {
@@ -319,8 +364,7 @@ impl Import {
                 over_limit: 0,
             };
         }
-        // YouTube tracks are canonical: nothing to match, so nothing to review
-        if self.matched(source.tracks, Vec::new()) {
+        if self.matched(source.tracks, source.review) {
             self.finalize(Vec::new(), cx);
         } else if !self.review_items.is_empty() {
             self.open_review(cx);
@@ -331,9 +375,11 @@ impl Import {
     }
 
     /// Creates the playlist from the approved tracks and the reviewed ones in `decided`.
-    pub fn finalize(&mut self, decided: Vec<Track>, cx: &mut Context<Self>) {
+    pub fn finalize(&mut self, decided: Vec<(usize, Track)>, cx: &mut Context<Self>) {
         let mut tracks = std::mem::take(&mut self.approved_tracks);
         tracks.extend(decided);
+        tracks.sort_by_key(|(position, _)| *position);
+        let tracks: Vec<Track> = tracks.into_iter().map(|(_, track)| track).collect();
         let Some(job) = &mut self.job else { return };
         if job.status == ImportStatus::Completed {
             return;
@@ -425,6 +471,88 @@ async fn load_playlist(
     Ok(Source::new(first.title, first.description, tracks))
 }
 
+/// Reads a playlist of another service and looks its tracks up, reporting the count.
+async fn look_up_playlist(
+    service: Service,
+    url: url::Url,
+    this: &gpui::WeakEntity<Import>,
+    cx: &mut gpui::AsyncApp,
+) -> innertube::Result<Source> {
+    let playlist = runtime::io(playlist_import::fetch(service, url)).await??;
+    let total = playlist.tracks.len();
+    let title = playlist.title.clone();
+    let _ = this.update(cx, |this, cx| {
+        if let Some(job) = &mut this.job {
+            job.title = Some(title);
+            job.result.total = total;
+            cx.notify();
+        }
+    });
+    let mut lookups = futures::stream::iter(playlist.tracks.into_iter().enumerate())
+        .map(|(position, track)| async move {
+            let wanted = track.clone();
+            let found = runtime::io(import_match::find(wanted)).await;
+            (position, track, found)
+        })
+        .buffer_unordered(LOOKUPS);
+    let mut tracks = Vec::new();
+    let mut review = Vec::new();
+    let mut failure = None;
+    while let Some((position, track, found)) = lookups.next().await {
+        let found = found
+            .map_err(innertube::Error::from)
+            .and_then(|found| found)
+            .unwrap_or_else(|error| {
+                log::warn!("import lookup: {error}");
+                failure = Some(error);
+                Default::default()
+            });
+        match found.track {
+            Some(track) if found.certain => tracks.push((position, track)),
+            proposed => review.push(review_item(position, track, proposed, found.likely)),
+        }
+        let (imported, skipped) = (tracks.len(), review.len());
+        let _ = this.update(cx, |this, cx| {
+            if let Some(job) = &mut this.job {
+                job.result.imported = imported;
+                job.result.skipped = skipped;
+                cx.notify();
+            }
+        });
+    }
+    // offline is not the same as "no such songs"
+    if let Some(error) = failure
+        && tracks.is_empty()
+        && review.iter().all(|item| item.proposed_track.is_none())
+    {
+        return Err(error);
+    }
+    review.sort_by_key(|item| item.position);
+    Ok(Source {
+        title: playlist.title,
+        description: None,
+        tracks,
+        review,
+        total,
+    })
+}
+
+fn review_item(
+    position: usize,
+    source: SourceTrack,
+    proposed_track: Option<Track>,
+    likely: bool,
+) -> ImportReview {
+    ImportReview {
+        id: position.to_string(),
+        source_title: source.title,
+        source_artists: source.artists,
+        proposed_track,
+        likely,
+        position,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -436,7 +564,7 @@ mod tests {
     }
 
     #[test]
-    fn reads_youtube_links_only() {
+    fn reads_links_of_known_services_only() {
         assert_eq!(
             parse_import_url("music.youtube.com/playlist?list=PL1"),
             Ok(ImportLink::Playlist("VLPL1".into()))
@@ -445,7 +573,16 @@ mod tests {
             parse_import_url("https://youtu.be/dQw4w9WgXcQ?t=1"),
             Ok(ImportLink::Video("dQw4w9WgXcQ".into()))
         );
-        assert!(parse_import_url("https://open.spotify.com/playlist/x").is_err());
+        assert!(matches!(
+            parse_import_url("https://open.spotify.com/playlist/x"),
+            Ok(ImportLink::Named(Service::Spotify, _))
+        ));
+        assert!(matches!(
+            parse_import_url("soundcloud.com/artist/sets/mix"),
+            Ok(ImportLink::SoundCloud(_))
+        ));
+        assert!(parse_import_url("https://soundcloud.com/").is_err());
+        assert!(parse_import_url("https://open.spotify.com/album/x").is_err());
         assert!(parse_import_url("https://youtube.com/feed").is_err());
     }
 
@@ -463,13 +600,14 @@ mod tests {
     #[test]
     fn matched_tracks_finalize_and_uncertain_ones_wait() {
         let mut import = running();
-        assert!(import.matched(vec![Track::default()], Vec::new()));
+        assert!(import.matched(vec![(0, Track::default())], Vec::new()));
         let mut import = running();
         let review = ImportReview {
             id: "r".into(),
             source_title: "t".into(),
             source_artists: "a".into(),
             proposed_track: Some(Track::default()),
+            likely: true,
             position: 0,
         };
         assert!(!import.matched(Vec::new(), vec![review]));

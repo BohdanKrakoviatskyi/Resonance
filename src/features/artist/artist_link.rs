@@ -4,7 +4,7 @@
 use std::{rc::Rc, time::Duration};
 
 use gpui::{
-    Animation, AnimationExt as _, App, Bounds, ElementId, Hsla, InteractiveElement as _,
+    Animation, AnimationExt as _, App, Bounds, ElementId, EntityId, Hsla, InteractiveElement as _,
     IntoElement, MouseButton, ParentElement as _, Pixels, RenderOnce, SharedString,
     StatefulInteractiveElement as _, Styled as _, Window, canvas, div, linear_color_stop,
     linear_gradient, prelude::FluentBuilder as _, px,
@@ -76,6 +76,7 @@ fn open(
     id: Option<String>,
     name: String,
     on_navigate: Option<OnNavigate>,
+    view: EntityId,
     window: &mut Window,
     cx: &mut App,
 ) {
@@ -90,7 +91,6 @@ fn open(
         return;
     }
     let request = runtime::io(resolve_artist_id(name));
-    let view = window.current_view();
     window
         .spawn(cx, async move |cx| {
             let found = request.await.ok().flatten();
@@ -112,6 +112,8 @@ fn open(
 impl RenderOnce for ArtistLink {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let state = window.use_keyed_state(self.id.clone(), cx, |_, _| Marquee::default());
+        // known only while drawing: asking for it in the click handler panics
+        let view = window.current_view();
         let (overflow, hovered, generation) = {
             let marquee = state.read(cx);
             (marquee.overflow, marquee.hovered, marquee.generation)
@@ -160,6 +162,7 @@ impl RenderOnce for ArtistLink {
                             id.clone(),
                             plain_name.clone(),
                             on_navigate.clone(),
+                            view,
                             window,
                             cx,
                         );

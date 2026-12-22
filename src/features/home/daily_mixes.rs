@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::taste::ArtistTaste;
-use crate::{innertube::catalog, models::Track, storage};
+use crate::{models::Track, sources, storage};
 
 const STORAGE_KEY: &str = "liner_daily_mixes_v1";
 const MIX_LIMIT: usize = 6;
@@ -110,7 +110,7 @@ pub async fn build(artists: Vec<ArtistTaste>) -> Vec<DailyMix> {
         })
         .collect();
     let answers =
-        futures::future::join_all(seeds.iter().map(|(_, seed)| catalog::radio(seed))).await;
+        futures::future::join_all(seeds.iter().map(|(_, seed)| sources::radio(seed))).await;
     let mut mixes: Vec<DailyMix> = Vec::new();
     for ((artist, _), answer) in seeds.iter().zip(answers) {
         let tracks: Vec<Track> = match answer {

@@ -10,23 +10,28 @@ mod innertube;
 mod models;
 mod platform;
 mod player;
+mod playlist_import;
 mod router;
 mod runtime;
 mod shell;
+mod sign_in_window;
 #[cfg(test)]
 mod snapshot;
+mod soundcloud;
+mod sources;
 mod state;
 mod storage;
 mod theme;
 mod ui;
 mod util;
-mod window_state;
 #[cfg(test)]
 mod walkthrough;
+mod window_state;
 
 fn main() -> anyhow::Result<()> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn,liner=info"))
         .init();
+    sign_in_window::run_if_asked();
     runtime::init()?;
     app::run()
 }

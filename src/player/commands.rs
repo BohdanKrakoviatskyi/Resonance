@@ -11,7 +11,7 @@ use super::{
     },
     volume,
 };
-use crate::{innertube, models::Track, runtime};
+use crate::{innertube, models::Track, runtime, sources};
 use std::time::Duration;
 
 impl Player {
@@ -106,7 +106,7 @@ impl Player {
         let session = self.core.session;
         self.core.state.status = PlayerStatus::Loading;
         self.load_task = Some(cx.spawn(async move |this, cx| {
-            let result = runtime::io(async move { innertube::catalog::radio(&seed).await }).await;
+            let result = runtime::io(async move { sources::radio(&seed).await }).await;
             let _ = this.update(cx, |this, cx| {
                 this.load_task = None;
                 if this.core.session != session {

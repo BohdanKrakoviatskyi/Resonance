@@ -11,11 +11,15 @@ use serde_json::{Map, Value, json};
 
 use super::{
     Error, Result, auth,
+    json::list,
     profiles::{Profile, WEB_REMIX},
-    visitor_data,
+    visitor_data, web_session,
 };
 
 const TIMEOUT: Duration = Duration::from_secs(12);
+
+/// The browser requests with cookies come from; the profile itself names none.
+const BROWSER: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
 
 static HTTP: LazyLock<Client> = LazyLock::new(|| {
     Client::builder()
@@ -131,7 +135,9 @@ pub async fn post_as(
     options: RequestOptions<'_>,
 ) -> Result<Value> {
     let Value::Object(body) = body else {
-        return Err(Error::Parse(format!("{endpoint}: the body must be an object")));
+        return Err(Error::Parse(format!(
+            "{endpoint}: the body must be an object"
+        )));
     };
     let bearer = if profile.accepts_oauth {
         Some(auth::access_token().await?)
@@ -139,19 +145,78 @@ pub async fn post_as(
         None
     };
     let mut response = send(profile, endpoint, &body, options, bearer.as_deref()).await?;
-    if matches!(response.status(), StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN) {
+    if matches!(
+        response.status(),
+        StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN
+    ) {
         visitor_data::reset();
         response = send(profile, endpoint, &body, options, bearer.as_deref()).await?;
     }
     let status = response.status();
     if !status.is_success() {
-        return Err(if profile.accepts_oauth && status == StatusCode::UNAUTHORIZED {
-            Error::SignInRequired
-        } else {
-            Error::http(endpoint, status.as_u16())
-        });
+        return Err(
+            if profile.accepts_oauth && status == StatusCode::UNAUTHORIZED {
+                Error::SignInRequired
+            } else {
+                Error::http(endpoint, status.as_u16())
+            },
+        );
     }
     Ok(response.json().await?)
+}
+
+/// Whether an answer was given to nobody: refused cookies get public pages, not an error.
+fn is_signed_out(body: &Value) -> bool {
+    list(body, "/responseContext/serviceTrackingParams")
+        .iter()
+        .flat_map(|service| list(service, "/params"))
+        .any(|param| param["key"] == "logged_in" && param["value"] == "0")
+}
+
+/// One request as the account of a web page's `cookies`; [`Error::SignInRequired`] when they
+/// are refused. The anonymous visitor data stays out of it: the cookies name their own visitor.
+pub(super) async fn post_with_cookies(
+    profile: &Profile,
+    endpoint: &str,
+    body: &Value,
+    query: &str,
+    cookies: &str,
+) -> Result<Value> {
+    let authorization = web_session::authorization(cookies).ok_or(Error::SignInRequired)?;
+    let mut payload = body.clone();
+    payload["context"] = json!({
+        "client": client_context(profile, ""),
+        "user": { "lockedSafetyMode": false },
+    });
+    let response = http()
+        .post(format!(
+            "{}/youtubei/v1/{endpoint}?prettyPrint=false{query}",
+            profile.origin
+        ))
+        .timeout(TIMEOUT)
+        .header(header::ACCEPT, "application/json")
+        .header(header::ORIGIN, profile.origin)
+        .header(header::REFERER, format!("{}/", profile.origin))
+        .header(header::USER_AGENT, profile.user_agent.unwrap_or(BROWSER))
+        .header(header::AUTHORIZATION, authorization)
+        .header(header::COOKIE, cookies)
+        .header("x-goog-authuser", "0")
+        .header("x-origin", profile.origin)
+        .header("x-youtube-client-name", profile.id)
+        .header("x-youtube-client-version", profile.version)
+        .json(&payload)
+        .send()
+        .await?;
+    match response.status() {
+        StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => return Err(Error::SignInRequired),
+        status if !status.is_success() => return Err(Error::http(endpoint, status.as_u16())),
+        _ => {}
+    }
+    let answer = response.json().await?;
+    if is_signed_out(&answer) {
+        return Err(Error::SignInRequired);
+    }
+    Ok(answer)
 }
 
 /// One request to YouTube Music as [`WEB_REMIX`].

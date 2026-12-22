@@ -1,4 +1,4 @@
-//! `ImportLikesModal.tsx`, importing the signed-in YouTube account's likes.
+//! `ImportLikesModal.tsx`, importing the likes of a signed-in account.
 
 use std::time::Duration;
 
@@ -13,8 +13,10 @@ use crate::{
     i18n::{t, t_with},
     innertube::{self, account},
     models::Track,
-    runtime,
-    state::{Library, YoutubeAuth, youtube_sign_in_store::SignInReason},
+    runtime, soundcloud,
+    state::{
+        Library, SoundCloudAuth, YoutubeAuth, YoutubeStatus, youtube_sign_in_store::SignInReason,
+    },
     theme::{ActiveTheme as _, text},
     ui::{Dialog, DialogActions, DialogButton, DialogHeader, ToastVariant},
 };
@@ -30,8 +32,44 @@ enum Step {
     Adding { done: usize, total: usize },
 }
 
+/// Whose likes are imported.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LikesSource {
+    #[default]
+    Youtube,
+    SoundCloud,
+}
+
+impl LikesSource {
+    /// The name of the signed-in account.
+    fn account(self, cx: &App) -> Option<String> {
+        match self {
+            Self::Youtube => match &YoutubeAuth::global(cx).read(cx).status {
+                YoutubeStatus::SignedIn(info) => Some(info.name.clone()),
+                _ => None,
+            },
+            Self::SoundCloud => {
+                let auth = SoundCloudAuth::global(cx).read(cx);
+                auth.profile().map(|profile| profile.username.clone())
+            }
+        }
+    }
+
+    fn sign_in(self, cx: &mut App) {
+        match self {
+            Self::Youtube => {
+                YoutubeAuth::global(cx).update(cx, |auth, cx| auth.show(SignInReason::Manual, cx))
+            }
+            Self::SoundCloud => {
+                SoundCloudAuth::global(cx).update(cx, |auth, cx| auth.sign_in(cx));
+            }
+        }
+    }
+}
+
 /// The dialog's state; it outlives the dialog so a running import finishes.
 pub(super) struct ImportLikes {
+    source: LikesSource,
     open: bool,
     step: Step,
     error: Option<&'static str>,
@@ -48,6 +86,7 @@ pub(super) fn state(cx: &mut App) -> Entity<ImportLikes> {
         return handle.0.clone();
     }
     let entity = cx.new(|_| ImportLikes {
+        source: LikesSource::default(),
         open: false,
         step: Step::Ready,
         error: None,
@@ -57,21 +96,27 @@ pub(super) fn state(cx: &mut App) -> Entity<ImportLikes> {
     entity
 }
 
-/// Opens the dialog; signed out, the YouTube sign-in opens instead.
-pub fn open_import_likes(cx: &mut App) {
-    let auth = YoutubeAuth::global(cx);
-    if !auth.read(cx).is_signed_in() {
-        auth.update(cx, |auth, cx| auth.show(SignInReason::Manual, cx));
+/// Opens the dialog; signed out, the sign-in opens instead.
+pub fn open_import_likes(source: LikesSource, cx: &mut App) {
+    if source.account(cx).is_none() {
+        source.sign_in(cx);
         return;
     }
     state(cx).update(cx, |this, cx| {
+        // a running import is shown, whoever's it is
+        if this.step == Step::Ready {
+            this.source = source;
+        }
         this.open = true;
         this.error = None;
         cx.notify();
     });
 }
 
-async fn all_likes() -> innertube::Result<Vec<Track>> {
+async fn all_likes(source: LikesSource) -> innertube::Result<Vec<Track>> {
+    if source == LikesSource::SoundCloud {
+        return soundcloud::account::liked().await;
+    }
     let mut tracks = Vec::new();
     let mut continuation = None;
     for _ in 0..MAX_PAGES {
@@ -102,8 +147,9 @@ impl ImportLikes {
         }
         self.step = Step::Reading;
         self.error = None;
+        let source = self.source;
         self.task = Some(cx.spawn(async move |this, cx| {
-            let answer = runtime::io(all_likes()).await;
+            let answer = runtime::io(all_likes(source)).await;
             let tracks = match answer {
                 Ok(Ok(tracks)) => tracks,
                 failed => {
@@ -173,10 +219,7 @@ impl Render for ImportLikes {
         } else {
             t("common.import_likes")
         };
-        let account = match &YoutubeAuth::global(cx).read(cx).status {
-            crate::state::YoutubeStatus::SignedIn(info) => info.name.clone(),
-            _ => String::new(),
-        };
+        let account = self.source.account(cx).unwrap_or_default();
         let progress = match self.step {
             Step::Adding { done, total } => Some(t_with(
                 "common.importing_likes",

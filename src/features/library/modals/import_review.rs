@@ -73,7 +73,7 @@ impl ImportReviewDialog {
         if *self.items != items {
             self.skipped = items
                 .iter()
-                .filter(|item| item.proposed_track.is_none())
+                .filter(|item| item.proposed_track.is_none() || !item.likely)
                 .map(|item| item.id.clone())
                 .collect();
             self.list.reset(items.len());
@@ -82,15 +82,15 @@ impl ImportReviewDialog {
         cx.notify();
     }
 
-    fn approved(&self) -> Vec<Track> {
+    fn approved(&self) -> Vec<(usize, Track)> {
         self.items
             .iter()
             .filter(|item| !self.skipped.contains(&item.id))
-            .filter_map(|item| item.proposed_track.clone())
+            .filter_map(|item| Some((item.position, item.proposed_track.clone()?)))
             .collect()
     }
 
-    fn finish(&mut self, decided: Vec<Track>, cx: &mut Context<Self>) {
+    fn finish(&mut self, decided: Vec<(usize, Track)>, cx: &mut Context<Self>) {
         let import = Import::global(cx);
         if self.job_matches(import.read(cx)) {
             import.update(cx, |import, cx| import.finalize(decided, cx));

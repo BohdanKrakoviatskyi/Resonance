@@ -17,6 +17,7 @@ mod player_js;
 pub mod playlist;
 pub mod profiles;
 pub mod visitor_data;
+pub mod web_session;
 
 #[allow(unused_imports)]
 pub use client::{RequestOptions, http, post, post_as, send_v4};
