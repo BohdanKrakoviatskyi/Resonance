@@ -1,0 +1,150 @@
+//! The transport: one POST to `<origin>/youtubei/v1/<endpoint>` as a given profile (`client.ts`).
+
+use std::{sync::LazyLock, time::Duration};
+
+use reqwest::{Client, Response, StatusCode, header};
+use serde_json::{Map, Value, json};
+
+use super::{
+    Error, Result, auth,
+    profiles::{Profile, WEB_REMIX},
+    visitor_data,
+};
+
+const TIMEOUT: Duration = Duration::from_secs(12);
+
+static HTTP: LazyLock<Client> = LazyLock::new(|| {
+    Client::builder()
+        .connect_timeout(Duration::from_secs(8))
+        .build()
+        .unwrap_or_default()
+});
+
+/// The shared http client (connection pool) of everything that talks to YouTube.
+pub fn http() -> &'static Client {
+    &HTTP
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct RequestOptions<'a> {
+    /// Appended to the url, e.g. `&continuation=…`.
+    pub query: &'a str,
+}
+
+fn client_context(profile: &Profile, visitor: &str) -> Value {
+    let mut client = Map::new();
+    let mut put = |key: &str, value: Value| {
+        client.insert(key.to_owned(), value);
+    };
+    put("clientName", profile.name.into());
+    put("clientVersion", profile.version.into());
+    // the mappers read English texts ("1.6B plays"), so the language is fixed
+    put("hl", "en".into());
+    put("gl", "US".into());
+    if !visitor.is_empty() {
+        put("visitorData", visitor.into());
+    }
+    if let Some(agent) = profile.user_agent {
+        put("userAgent", agent.into());
+    }
+    for (key, value) in profile.context {
+        put(key, (*value).into());
+    }
+    if let Some(sdk) = profile.android_sdk {
+        put("androidSdkVersion", sdk.into());
+    }
+    client.into()
+}
+
+async fn send(
+    profile: &Profile,
+    endpoint: &str,
+    body: &Map<String, Value>,
+    options: RequestOptions<'_>,
+    bearer: Option<&str>,
+) -> Result<Response> {
+    let visitor = visitor_data::get().await.unwrap_or_default();
+    let mut payload = body.clone();
+    let mut user = json!({ "lockedSafetyMode": false });
+    if let Some(page_id) = bearer.and_then(|_| auth::page_id()) {
+        user["onBehalfOfUser"] = page_id.into();
+    }
+    payload.insert(
+        "context".into(),
+        json!({
+            "client": client_context(profile, &visitor),
+            "user": user,
+        }),
+    );
+    let mut request = http()
+        .post(format!(
+            "{}/youtubei/v1/{endpoint}?prettyPrint=false{}",
+            profile.origin, options.query
+        ))
+        .timeout(TIMEOUT)
+        .header(header::ACCEPT, "application/json")
+        .header("x-youtube-client-name", profile.id)
+        .header("x-youtube-client-version", profile.version)
+        .header("x-origin", profile.origin)
+        .json(&payload);
+    if !visitor.is_empty() {
+        request = request.header("x-goog-visitor-id", visitor);
+    }
+    if let Some(agent) = profile.user_agent {
+        request = request.header(header::USER_AGENT, agent);
+    }
+    if let Some(token) = bearer {
+        request = request.bearer_auth(token);
+    }
+    Ok(request.send().await?)
+}
+
+/// One request as `profile`. A 401/403 forgets the visitor data and is sent once more.
+pub async fn post_as(
+    profile: &Profile,
+    endpoint: &str,
+    body: Value,
+    options: RequestOptions<'_>,
+) -> Result<Value> {
+    let Value::Object(body) = body else {
+        return Err(Error::Parse(format!("{endpoint}: the body must be an object")));
+    };
+    let bearer = if profile.accepts_oauth {
+        Some(auth::access_token().await?)
+    } else {
+        None
+    };
+    let mut response = send(profile, endpoint, &body, options, bearer.as_deref()).await?;
+    if matches!(response.status(), StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN) {
+        visitor_data::reset();
+        response = send(profile, endpoint, &body, options, bearer.as_deref()).await?;
+    }
+    let status = response.status();
+    if !status.is_success() {
+        return Err(if profile.accepts_oauth && status == StatusCode::UNAUTHORIZED {
+            Error::SignInRequired
+        } else {
+            Error::http(endpoint, status.as_u16())
+        });
+    }
+    Ok(response.json().await?)
+}
+
+/// One request to YouTube Music as [`WEB_REMIX`].
+pub async fn post(endpoint: &str, body: Value) -> Result<Value> {
+    post_as(&WEB_REMIX, endpoint, body, RequestOptions::default()).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn context_carries_profile_fields() {
+        let context = client_context(&super::super::profiles::ANDROID_VR, "v");
+        assert_eq!(context["clientName"], "ANDROID_VR");
+        assert_eq!(context["androidSdkVersion"], 32);
+        assert_eq!(context["visitorData"], "v");
+        assert_eq!(context["hl"], "en");
+    }
+}

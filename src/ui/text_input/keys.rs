@@ -1,0 +1,123 @@
+//! Actions and key bindings of the text field.
+
+use gpui::{App, KeyBinding, actions};
+
+pub(super) const CONTEXT: &str = "LinerTextInput";
+
+actions!(
+    liner_text_input,
+    [
+        Backspace,
+        Delete,
+        DeleteWordLeft,
+        DeleteWordRight,
+        DeleteToLineStart,
+        DeleteToLineEnd,
+        Left,
+        Right,
+        Up,
+        Down,
+        SelectLeft,
+        SelectRight,
+        SelectUp,
+        SelectDown,
+        WordLeft,
+        WordRight,
+        SelectWordLeft,
+        SelectWordRight,
+        LineStart,
+        LineEnd,
+        SelectLineStart,
+        SelectLineEnd,
+        DocStart,
+        DocEnd,
+        SelectDocStart,
+        SelectDocEnd,
+        SelectAll,
+        Copy,
+        Cut,
+        Paste,
+        Undo,
+        Redo,
+        Enter,
+        Newline,
+        Submit,
+        Escape,
+        CharacterPalette,
+    ]
+);
+
+/// Binds the editor's keys in its own key context.
+pub fn init(cx: &mut App) {
+    let c = Some(CONTEXT);
+    cx.bind_keys([
+        KeyBinding::new("backspace", Backspace, c),
+        KeyBinding::new("shift-backspace", Backspace, c),
+        KeyBinding::new("delete", Delete, c),
+        KeyBinding::new("left", Left, c),
+        KeyBinding::new("right", Right, c),
+        KeyBinding::new("up", Up, c),
+        KeyBinding::new("down", Down, c),
+        KeyBinding::new("shift-left", SelectLeft, c),
+        KeyBinding::new("shift-right", SelectRight, c),
+        KeyBinding::new("shift-up", SelectUp, c),
+        KeyBinding::new("shift-down", SelectDown, c),
+        KeyBinding::new("home", LineStart, c),
+        KeyBinding::new("end", LineEnd, c),
+        KeyBinding::new("shift-home", SelectLineStart, c),
+        KeyBinding::new("shift-end", SelectLineEnd, c),
+        KeyBinding::new("enter", Enter, c),
+        KeyBinding::new("shift-enter", Newline, c),
+        KeyBinding::new("escape", Escape, c),
+    ]);
+    #[cfg(target_os = "macos")]
+    cx.bind_keys([
+        KeyBinding::new("cmd-a", SelectAll, c),
+        KeyBinding::new("cmd-c", Copy, c),
+        KeyBinding::new("cmd-x", Cut, c),
+        KeyBinding::new("cmd-v", Paste, c),
+        KeyBinding::new("cmd-z", Undo, c),
+        KeyBinding::new("cmd-shift-z", Redo, c),
+        KeyBinding::new("cmd-enter", Submit, c),
+        KeyBinding::new("alt-backspace", DeleteWordLeft, c),
+        KeyBinding::new("alt-delete", DeleteWordRight, c),
+        KeyBinding::new("cmd-backspace", DeleteToLineStart, c),
+        KeyBinding::new("ctrl-k", DeleteToLineEnd, c),
+        KeyBinding::new("alt-left", WordLeft, c),
+        KeyBinding::new("alt-right", WordRight, c),
+        KeyBinding::new("alt-shift-left", SelectWordLeft, c),
+        KeyBinding::new("alt-shift-right", SelectWordRight, c),
+        KeyBinding::new("cmd-left", LineStart, c),
+        KeyBinding::new("cmd-right", LineEnd, c),
+        KeyBinding::new("ctrl-a", LineStart, c),
+        KeyBinding::new("ctrl-e", LineEnd, c),
+        KeyBinding::new("cmd-shift-left", SelectLineStart, c),
+        KeyBinding::new("cmd-shift-right", SelectLineEnd, c),
+        KeyBinding::new("cmd-up", DocStart, c),
+        KeyBinding::new("cmd-down", DocEnd, c),
+        KeyBinding::new("cmd-shift-up", SelectDocStart, c),
+        KeyBinding::new("cmd-shift-down", SelectDocEnd, c),
+        KeyBinding::new("ctrl-cmd-space", CharacterPalette, c),
+    ]);
+    #[cfg(not(target_os = "macos"))]
+    cx.bind_keys([
+        KeyBinding::new("ctrl-a", SelectAll, c),
+        KeyBinding::new("ctrl-c", Copy, c),
+        KeyBinding::new("ctrl-x", Cut, c),
+        KeyBinding::new("ctrl-v", Paste, c),
+        KeyBinding::new("ctrl-z", Undo, c),
+        KeyBinding::new("ctrl-shift-z", Redo, c),
+        KeyBinding::new("ctrl-enter", Submit, c),
+        KeyBinding::new("ctrl-backspace", DeleteWordLeft, c),
+        KeyBinding::new("ctrl-delete", DeleteWordRight, c),
+        KeyBinding::new("ctrl-left", WordLeft, c),
+        KeyBinding::new("ctrl-right", WordRight, c),
+        KeyBinding::new("ctrl-shift-left", SelectWordLeft, c),
+        KeyBinding::new("ctrl-shift-right", SelectWordRight, c),
+        KeyBinding::new("ctrl-home", DocStart, c),
+        KeyBinding::new("ctrl-end", DocEnd, c),
+        KeyBinding::new("ctrl-shift-home", SelectDocStart, c),
+        KeyBinding::new("ctrl-shift-end", SelectDocEnd, c),
+        KeyBinding::new("ctrl-y", Redo, c),
+    ]);
+}

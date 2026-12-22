@@ -1,0 +1,217 @@
+//! Drives the whole interface without a window: real clicks, real requests, silent playback.
+
+use std::time::Duration;
+
+use gpui::{AppContext as _, MouseButton};
+
+use crate::{
+    player::{Player, PlayerStatus},
+    router::{Route, Router},
+    shell::AppFrame,
+    snapshot::Snapshot,
+    state::{History, Library},
+    theme::ThemeMode,
+};
+
+fn seconds(value: f32) -> Duration {
+    Duration::from_secs_f32(value)
+}
+
+fn open(mode: ThemeMode) -> Snapshot {
+    let _ = env_logger::builder().is_test(true).try_init();
+    let mut shot = Snapshot::open(1200., 780., mode, |window, cx| {
+        crate::features::shortcuts::init(cx);
+        Player::global(cx).update(cx, |player, cx| player.set_volume(0., cx));
+        cx.new(|cx| AppFrame::new(window, cx))
+    });
+    shot.settle(seconds(4.));
+    shot
+}
+
+fn status(shot: &mut Snapshot) -> (PlayerStatus, u64, String) {
+    shot.update(|_, cx| {
+        let player = Player::global(cx).read(cx);
+        let title = player.current_track().map(|track| track.title.to_string());
+        (player.state().status, player.position_now(), title.unwrap_or_default())
+    })
+}
+
+fn route(shot: &mut Snapshot) -> Route {
+    shot.update(|_, cx| Router::global(cx).read(cx).current().clone())
+}
+
+/// Search, play, pause.
+#[test]
+#[ignore = "network"]
+fn walk_search_and_playback() {
+    let mut shot = open(ThemeMode::Dark);
+    shot.save("walk-1-home");
+    shot.click(34., 122.);
+    shot.settle(seconds(0.5));
+    shot.type_text("daft punk");
+    shot.settle(seconds(4.));
+    shot.save("walk-2-search");
+    // the second row is the first song
+    shot.click(600., 281.);
+    shot.settle(seconds(7.));
+    shot.save("walk-3-playing");
+    let playing = status(&mut shot);
+    println!("after click: {playing:?}");
+    shot.key("escape");
+    shot.settle(seconds(0.6));
+    shot.save("walk-4-player");
+    shot.settle(seconds(1.5));
+    let later = status(&mut shot);
+    println!("later: {later:?}");
+    assert_eq!(later.0, PlayerStatus::Playing);
+    assert!(later.1 > playing.1);
+    shot.key("space");
+    shot.settle(seconds(0.6));
+    println!("space: {:?}", status(&mut shot));
+    assert_eq!(status(&mut shot).0, PlayerStatus::Paused);
+    let heard = shot.update(|_, cx| History::global(cx).read(cx).items().len());
+    println!("history: {heard}, likes: {}", shot.update(|_, cx| Library::global(cx).read(cx).liked().len()));
+    assert_eq!(heard, 1);
+}
+
+/// Every page from the sidebar and an album from the home page.
+#[test]
+#[ignore = "network"]
+fn walk_pages() {
+    let mut shot = open(ThemeMode::Dark);
+    shot.settle(seconds(3.));
+    shot.click(180., 425.);
+    shot.settle(seconds(5.));
+    shot.save("walk-mix");
+    println!("mix route: {:?}", route(&mut shot));
+    assert!(matches!(route(&mut shot), Route::Collection { .. }));
+    shot.click(89., 20.);
+    shot.settle(seconds(1.));
+    shot.click(180., 700.);
+    shot.settle(seconds(5.));
+    shot.save("walk-album");
+    shot.click_with(600., 420., MouseButton::Right, 1);
+    shot.settle(seconds(0.5));
+    shot.save("walk-album-menu");
+    shot.key("escape");
+    for (name, y) in [("library", 166.), ("settings", 210.)] {
+        shot.click(34., y);
+        shot.settle(seconds(1.5));
+        shot.save(&format!("walk-{name}"));
+    }
+    shot.key("escape");
+    shot.settle(seconds(0.5));
+    for (name, y) in [("likes", 275.), ("cached", 321.), ("local", 367.), ("profile", 749.)] {
+        shot.click(34., y);
+        shot.settle(seconds(1.5));
+        shot.save(&format!("walk-{name}"));
+    }
+}
+
+fn play_radio(shot: &mut Snapshot) {
+    let tracks = futures::executor::block_on(crate::runtime::io(async {
+        crate::innertube::catalog::radio("fJ9rUzIMcZQ").await
+    }));
+    let tracks = tracks.expect("the task runs").expect("a radio");
+    shot.update(|_, cx| {
+        Player::global(cx).update(cx, |player, cx| player.play_queue(tracks, 0, None, None, cx));
+    });
+    shot.settle(seconds(5.));
+}
+
+/// The bottom player: like, seek, next, popups, queue, fullscreen.
+#[test]
+#[ignore = "network"]
+fn walk_player() {
+    let mut shot = open(ThemeMode::Dark);
+    play_radio(&mut shot);
+    let first = status(&mut shot);
+    println!("start: {first:?}");
+    assert_eq!(first.0, PlayerStatus::Playing);
+    shot.click(321., 741.);
+    let liked = shot.update(|_, cx| Library::global(cx).read(cx).liked().len());
+    println!("liked: {liked}");
+    assert_eq!(liked, 1);
+    // the middle of the timeline
+    shot.click(630., 759.);
+    shot.settle(seconds(3.));
+    let seeked = status(&mut shot);
+    println!("seek: {seeked:?}");
+    assert!(seeked.1 > 120_000);
+    // the next track
+    shot.click(672., 733.);
+    shot.settle(seconds(4.));
+    let next = status(&mut shot);
+    println!("next: {next:?}");
+    assert_ne!(next.2, first.2);
+    for (name, x) in [("equalizer", 949.), ("speed", 983.)] {
+        shot.click(x, 741.);
+        shot.settle(seconds(0.8));
+        shot.save(&format!("walk-{name}"));
+        shot.key("escape");
+        shot.settle(seconds(0.4));
+    }
+    shot.click(1017., 741.);
+    shot.settle(seconds(1.2));
+    shot.save("walk-queue");
+    // the fourth row below the second one
+    shot.drag(&[(950., 330.), (950., 300.), (950., 250.), (950., 200.), (950., 190.)]);
+    shot.settle(seconds(1.));
+    shot.save("walk-queue-moved");
+    shot.click(1167., 741.);
+    shot.settle(seconds(4.));
+    shot.save("walk-fullscreen");
+    shot.key("escape");
+    shot.settle(seconds(1.));
+    let open = shot.update(|_, cx| Player::global(cx).read(cx).state().fullscreen);
+    assert!(!open, "escape closes the fullscreen player");
+}
+
+/// Creating a playlist, adding to it, every settings tab, the light theme.
+#[test]
+#[ignore = "network"]
+fn walk_library_and_settings() {
+    let mut shot = open(ThemeMode::Light);
+    shot.click(34., 166.);
+    shot.settle(seconds(1.));
+    shot.click(1095., 78.);
+    shot.settle(seconds(0.8));
+    shot.type_text("road trip");
+    shot.settle(seconds(0.4));
+    shot.save("walk-create");
+    shot.key("enter");
+    shot.settle(seconds(1.5));
+    let playlists = shot.update(|_, cx| Library::global(cx).read(cx).playlists().len());
+    println!("playlists: {playlists}, route: {:?}", route(&mut shot));
+    assert_eq!(playlists, 1);
+    shot.save("walk-created");
+    shot.key("escape");
+    shot.click(34., 210.);
+    shot.settle(seconds(1.));
+    for (name, y) in [
+        ("account", 142.), ("playback", 215.), ("shortcuts", 248.), ("appearance", 321.),
+        ("overlay", 354.), ("youtube", 427.), ("discord", 460.), ("storage", 533.), ("about", 566.),
+    ] {
+        shot.click(210., y);
+        shot.settle(seconds(0.9));
+        shot.save(&format!("walk-settings-{name}"));
+    }
+}
+
+/// What the listener sees when YouTube gives no audio.
+#[test]
+#[ignore = "network"]
+fn walk_refused() {
+    let mut shot = open(ThemeMode::Dark);
+    let track = crate::models::Track {
+        id: "AAAAAAAAAAA".into(),
+        title: "Missing".into(),
+        ..Default::default()
+    };
+    shot.update(|_, cx| {
+        Player::global(cx).update(cx, |player, cx| player.play_queue(vec![track], 0, None, None, cx));
+    });
+    shot.settle(seconds(2.5));
+    println!("refused: {:?}", status(&mut shot));
+    shot.save("walk-refused");
+}
