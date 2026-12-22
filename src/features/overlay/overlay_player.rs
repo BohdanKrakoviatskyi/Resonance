@@ -20,17 +20,17 @@ use super::{
     pixel_mascot::{self, Pose},
 };
 use crate::{
+    features::lyrics::LyricsState,
     i18n,
     models::{LyricLine, Track},
     player::{Player, PlayerStatus, volume},
-    runtime,
     state::{
-        Library, LyricsPrefs, OverlaySettings, Shortcuts, lyrics_library,
+        Library, LyricsPrefs, OverlaySettings, Shortcuts,
         shortcut_matching::matches_shortcut, shortcuts_store::ShortcutScope,
     },
     theme::{self, ActiveTheme as _, font},
     ui::{CoverImage, ScrollableText},
-    util::{blur, ease::cubic_bezier},
+    util::ease::cubic_bezier,
 };
 
 const CARD_HEIGHT: f32 = 48.;
@@ -65,8 +65,8 @@ pub struct OverlayPlayer {
     focus: FocusHandle,
     hovered: bool,
     lyrics: Option<(String, Arc<Vec<LyricLine>>)>,
-    lyrics_track: Option<String>,
-    lyrics_task: Option<Task<()>>,
+    /// The state of `LyricsState` that `lyrics` was taken from.
+    lyrics_version: Option<u64>,
     backdrop: Option<Arc<RenderImage>>,
     backdrop_url: String,
     backdrop_task: Option<Task<()>>,
@@ -92,6 +92,7 @@ pub struct OverlayPlayer {
 
 impl OverlayPlayer {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let lyrics_state = LyricsState::global(cx);
         let subscriptions = vec![
             cx.observe(&Player::global(cx), |this, _, cx| {
                 this.load(cx);
@@ -104,6 +105,10 @@ impl OverlayPlayer {
             cx.observe(&Library::global(cx), |_, _, cx| cx.notify()),
             cx.observe(&crate::state::AccountLikes::global(cx), |_, _, cx| cx.notify()),
             cx.observe(&LyricsPrefs::global(cx), |_, _, cx| cx.notify()),
+            cx.observe(&lyrics_state, |this, _, cx| {
+                this.load(cx);
+                cx.notify();
+            }),
         ];
         let tick = cx.spawn(async move |this, cx| {
             loop {
@@ -119,8 +124,7 @@ impl OverlayPlayer {
             focus,
             hovered: false,
             lyrics: None,
-            lyrics_track: None,
-            lyrics_task: None,
+            lyrics_version: None,
             backdrop: None,
             backdrop_url: String::new(),
             backdrop_task: None,
@@ -169,7 +173,7 @@ impl OverlayPlayer {
         }
     }
 
-    /// Fetches the artwork backdrop and the lyrics of a new track.
+    /// Fetches the artwork backdrop of a new track and takes over its lyrics.
     fn load(&mut self, cx: &mut Context<Self>) {
         let track = self.model(cx).track;
         let url = track
@@ -196,25 +200,16 @@ impl OverlayPlayer {
             }
         }
 
-        let wanted = track
-            .filter(|track| !track.is_local())
-            .filter(|_| OverlaySettings::global(cx).read(cx).values().show_lyrics)
-            .map(|track| track.id);
-        if wanted == self.lyrics_track {
-            return;
+        let state = LyricsState::global(cx);
+        let state = state.read(cx);
+        if self.lyrics_version != Some(state.version()) {
+            self.lyrics_version = Some(state.version());
+            // plain lyrics have no place in the tray
+            self.lyrics = state
+                .track()
+                .zip(state.lyrics().filter(|lyrics| lyrics.synced))
+                .map(|(track, lyrics)| (track.id.clone(), Arc::new(lyrics.lines.clone())));
         }
-        self.lyrics_track = wanted.clone();
-        self.lyrics_task = wanted.map(|id| {
-            cx.spawn(async move |this, cx| {
-                let found = fetch_lyrics(id.clone()).await;
-                let _ = this.update(cx, |this, cx| {
-                    if let Some(lines) = found {
-                        this.lyrics = Some((id, Arc::new(lines)));
-                        cx.notify();
-                    }
-                });
-            })
-        });
     }
 
     /// The synced lines of the track on screen.
@@ -559,36 +554,6 @@ impl OverlayPlayer {
             .child(art)
             .child(div().flex_1().min_w_0().overflow_hidden().child(text))
     }
-}
-
-async fn fetch_lyrics(id: String) -> Option<Vec<LyricLine>> {
-    let held = {
-        let id = id.clone();
-        blur::blocking(move || lyrics_library::read(&id))
-            .await
-            .ok()?
-    };
-    let now = chrono::Utc::now().timestamp_millis();
-    let fresh = held
-        .as_ref()
-        .is_some_and(|held| !lyrics_library::needs_check(held, now));
-    let lyrics = if fresh {
-        held.map(|held| held.lyrics)
-    } else {
-        let asked = id.clone();
-        match runtime::io(async move { crate::innertube::lyrics::fetch(asked).await }).await {
-            Ok(Ok(lyrics)) => {
-                let kept = lyrics.clone();
-                let _ = blur::blocking(move || lyrics_library::store(&id, &kept)).await;
-                Some(lyrics)
-            }
-            _ => held.map(|held| held.lyrics),
-        }
-    };
-    // plain lyrics have no place in the tray
-    lyrics
-        .filter(|lyrics| lyrics.synced && !lyrics.lines.is_empty())
-        .map(|lyrics| lyrics.lines)
 }
 
 impl Render for OverlayPlayer {

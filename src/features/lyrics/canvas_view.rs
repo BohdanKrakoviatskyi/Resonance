@@ -352,6 +352,16 @@ impl Render for LyricsView {
                     }
                 })
                 .items([
+                    MenuItem::new("search-lyrics", t("lyrics_search.title"))
+                        .icon("icons/mingcute/search2-line.svg")
+                        .on_click({
+                            let track = track.clone();
+                            move |_, cx| {
+                                Modals::global(cx).update(cx, |modals, cx| {
+                                    modals.show(Modal::LyricsSearch(track.clone()), cx)
+                                });
+                            }
+                        }),
                     MenuItem::new("report-lyrics", t("player.report_lyrics.title"))
                         .icon("icons/mingcute/flag1-line.svg")
                         .on_click(move |_, cx| {

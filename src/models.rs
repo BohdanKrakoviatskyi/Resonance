@@ -201,7 +201,7 @@ pub struct LyricLine {
     pub start_ms: u64,
     pub end_ms: u64,
     pub text: String,
-    /// Empty when only the line is timed; InnerTube never answers words.
+    /// Empty when only the line is timed. A word keeps the space that follows it.
     pub words: Vec<LyricWord>,
 }
 
@@ -209,6 +209,35 @@ pub struct LyricLine {
 pub struct Lyrics {
     pub lines: Vec<LyricLine>,
     pub synced: bool,
-    /// e.g. "Source: Musixmatch"
+    /// Who has the text, e.g. "Source: Musixmatch" or "LRCLIB"
     pub source: Option<String>,
+}
+
+impl Lyrics {
+    /// Whether single words are timed, not only lines.
+    pub fn has_words(&self) -> bool {
+        self.synced && self.lines.iter().any(|line| !line.words.is_empty())
+    }
+
+    /// Plain, timed by lines, timed by words.
+    pub fn quality(&self) -> u8 {
+        u8::from(self.synced) + u8::from(self.has_words())
+    }
+
+    /// Every time multiplied by `scale`, for a slowed or sped-up copy.
+    pub fn scaled(mut self, scale: f64) -> Self {
+        if (scale - 1.).abs() < 0.005 {
+            return self;
+        }
+        let stretch = |ms: &mut u64| *ms = (*ms as f64 * scale).round() as u64;
+        for line in &mut self.lines {
+            stretch(&mut line.start_ms);
+            stretch(&mut line.end_ms);
+            for word in &mut line.words {
+                stretch(&mut word.start_ms);
+                stretch(&mut word.end_ms);
+            }
+        }
+        self
+    }
 }

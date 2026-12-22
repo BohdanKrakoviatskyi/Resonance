@@ -8,12 +8,17 @@ use gpui::{
     canvas, deferred, div, prelude::FluentBuilder as _, px, svg,
 };
 
-use super::store::LyricsState;
+use super::{
+    recognition::Recognition,
+    recognition_panel,
+    store::{LyricsState, Phase},
+};
 use crate::{
     i18n::t,
+    models::Track,
     state::{Modal, Modals},
     theme::{self, black, radius, white},
-    ui::{sync_layer, tooltip, use_layer},
+    ui::{Spinner, sync_layer, tooltip, use_layer},
 };
 
 const GENIUS: &str = "M0 6.827c0 2.164.79 4.133 2.167 5.51.393.393.786.59 1.18.983h.195c.197 0 .196-.196.196-.196-.393-.787-.588-1.77-.588-2.754 0-2.164.982-4.329 2.36-5.706V1.518c0-.197-.197-.196-.197-.196h-2.95C.789 2.896 0 4.664 0 6.827zm2.559 12.59c2.36 2.164 5.31 3.343 8.851 3.343 7.082 0 12.59-5.702 12.59-12.586 0-3.344-1.378-6.492-3.542-8.656h-.196c0-.197-.196 0-.196 0 .59 1.574.983 3.147.983 4.918 0 7.278-5.902 13.373-13.377 13.373-1.77 0-3.344-.393-4.917-.983-.197 0-.196.199-.196.395zm5.9-11.998c0 .59.395 1.178.788 1.571h.392c3.54 1.18 4.722-.193 4.722-1.767V5.056c0-.196.196-.196.196-.196h.787c.197 0 .196-.196.196-.196-.196-1.18-.784-2.358-1.571-3.342h-2.363c0-.197-.196 0-.196.196v2.95c0 1.574-1.18 2.754-2.754 2.951 0-.197-.196 0-.196 0z";
@@ -126,7 +131,11 @@ pub struct LyricsNotchControls {
 impl LyricsNotchControls {
     pub fn new(_window: &mut Window, cx: &mut Context<Self>) -> Self {
         let state = LyricsState::global(cx);
-        let subscriptions = vec![cx.observe(&state, |_, _, cx| cx.notify())];
+        let recognition = Recognition::global(cx);
+        let subscriptions = vec![
+            cx.observe(&state, |_, _, cx| cx.notify()),
+            cx.observe(&recognition, |_, _, cx| cx.notify()),
+        ];
         Self {
             open: false,
             seconds: false,
@@ -392,11 +401,12 @@ impl LyricsNotchControls {
 impl Render for LyricsNotchControls {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let state = LyricsState::global(cx);
-        let (track, lyrics, offset) = {
+        let (track, lyrics, missing, offset) = {
             let state = state.read(cx);
             (
                 state.track().cloned(),
                 state.lyrics().cloned(),
+                *state.phase() == Phase::Missing,
                 state.offset_ms(cx),
             )
         };
@@ -449,6 +459,8 @@ impl Render for LyricsNotchControls {
             );
         }
         if let Some(track) = track.as_ref().filter(|t| !t.title.is_empty()) {
+            groups.push(search_button(track));
+            groups.extend(recognition_control(track, missing, cx));
             let artists = track.artists_line();
             let query = format!(
                 "!ducky site:genius.com {} {}",
@@ -571,6 +583,75 @@ impl Render for LyricsNotchControls {
         }
         row
     }
+}
+
+/// Opens the dialog with other texts, a file and recognition.
+fn search_button(track: &Track) -> AnyElement {
+    let track = track.clone();
+    square("lyrics-search")
+        .tooltip(tooltip(t("lyrics_search.title")))
+        .on_click(move |_, _, cx| {
+            let modal = Modal::LyricsSearch(track.clone());
+            Modals::global(cx).update(cx, |modals, cx| modals.show(modal, cx));
+        })
+        .child(icon("icons/mingcute/search2-line.svg", 13., white(0.7)))
+        .into_any_element()
+}
+
+/// How far recognition is, a press stops it; without a text, the button that starts it.
+fn recognition_control(track: &Track, missing: bool, cx: &mut App) -> Option<AnyElement> {
+    let progress = Recognition::global(cx).read(cx).progress(&track.id);
+    if progress.is_none() && !missing {
+        return None;
+    }
+    let button = div()
+        .id("lyrics-recognition")
+        .flex()
+        .items_center()
+        .h(px(26.))
+        .gap(px(6.))
+        .px(px(8.))
+        .rounded(radius::CONTROL)
+        .cursor_pointer()
+        .hover(|s| s.bg(white(0.1)))
+        .whitespace_nowrap()
+        .text_size(theme::text::CAPTION)
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(white(0.8));
+    let track = track.clone();
+    Some(match progress {
+        Some(progress) => button
+            .tooltip(tooltip(t("common.cancel")))
+            .on_click(move |_, _, cx| {
+                Recognition::global(cx).update(cx, |this, cx| this.cancel(&track.id, cx));
+            })
+            .child(
+                Spinner::new()
+                    .size(px(12.))
+                    .thickness(px(1.5))
+                    .color(white(0.7))
+                    .track(gpui::transparent_black()),
+            )
+            .child(progress.label())
+            .into_any_element(),
+        None => button
+            // the first time the dialog says what is downloaded
+            .on_click(move |_, _, cx| {
+                let ready = {
+                    let recognition = Recognition::global(cx).read(cx);
+                    recognition.is_installed(recognition.prefs().model)
+                };
+                if ready {
+                    recognition_panel::recognize(track.clone(), cx);
+                } else {
+                    let modal = Modal::LyricsSearch(track.clone());
+                    Modals::global(cx).update(cx, |modals, cx| modals.show(modal, cx));
+                }
+            })
+            .child(icon("icons/mingcute/mic-line.svg", 13., white(0.7)))
+            .child(t("recognition.recognize"))
+            .into_any_element(),
+    })
 }
 
 /// `encodeURIComponent`.

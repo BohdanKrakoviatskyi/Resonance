@@ -39,7 +39,7 @@ pub struct SettingsModal {
     /// The page of the active tab; dropped on a switch, so tabs start fresh.
     page: Option<AnyView>,
     switches: usize,
-    scroll: [ScrollHandle; 9],
+    scroll: [ScrollHandle; 10],
     nav_scroll: ScrollHandle,
     search: Entity<TextInput>,
     query: String,
@@ -155,6 +155,7 @@ impl SettingsModal {
         self.page = Some(match tab {
             TabId::Account => cx.new(|cx| tabs::AccountTab::new(window, cx)).into(),
             TabId::Playback => cx.new(|cx| tabs::PlaybackTab::new(window, cx)).into(),
+            TabId::Lyrics => cx.new(|cx| tabs::LyricsTab::new(window, cx)).into(),
             TabId::Shortcuts => cx.new(|cx| tabs::ShortcutsTab::new(window, cx)).into(),
             TabId::Overlay => cx.new(|cx| tabs::OverlayTab::new(window, cx)).into(),
             TabId::Discord => cx.new(|cx| tabs::DiscordTab::new(window, cx)).into(),

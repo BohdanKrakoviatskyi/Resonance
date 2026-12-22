@@ -6,8 +6,15 @@ use gpui::{App, AppContext as _, Context, Entity, Global, Subscription, Task};
 
 use super::model::{self, is_instrumental_text};
 use crate::{
-    innertube, models::Lyrics, models::Track, player::Player, runtime, state::LyricsPrefs,
-    state::SavedTracks, state::lyrics_library,
+    innertube, lyrics,
+    models::{Lyrics, Track},
+    player::Player,
+    runtime,
+    state::{
+        LyricsPrefs, SavedTracks,
+        chosen_lyrics::{self, ChosenLyrics, Origin},
+        lyrics_library,
+    },
 };
 
 /// What there is to show for the track.
@@ -29,6 +36,8 @@ pub enum Phase {
 pub struct LyricsState {
     track: Option<Track>,
     phase: Phase,
+    /// Set while the text was chosen by the user, not found.
+    chosen: Option<Origin>,
     /// Bumped whenever the text or its offset changes.
     version: u64,
     load: Option<Task<()>>,
@@ -94,6 +103,56 @@ impl LyricsState {
         }
     }
 
+    /// How the shown text was chosen, `None` for one found by itself.
+    pub fn chosen(&self) -> Option<Origin> {
+        self.chosen
+    }
+
+    /// Keeps `chosen` as the lyrics of a track, and shows it if that is the current one.
+    pub fn choose(&mut self, track_id: &str, chosen: ChosenLyrics, cx: &mut Context<Self>) {
+        // the text has a timing of its own
+        LyricsPrefs::global(cx).update(cx, |prefs, cx| prefs.reset_offset(track_id, cx));
+        if self
+            .track
+            .as_ref()
+            .is_some_and(|track| track.id == track_id)
+        {
+            self.load = None;
+            self.chosen = Some(chosen.origin);
+            self.phase = classify(chosen.lyrics.clone());
+            self.changed(cx);
+        }
+        let id = track_id.to_owned();
+        cx.background_spawn(async move {
+            if let Err(error) = chosen_lyrics::store(&id, &chosen) {
+                log::error!("chosen lyrics of {id} not stored: {error}");
+            }
+        })
+        .detach();
+    }
+
+    /// Goes back to the text the sources have.
+    pub fn forget_choice(&mut self, track_id: &str, cx: &mut Context<Self>) {
+        LyricsPrefs::global(cx).update(cx, |prefs, cx| prefs.reset_offset(track_id, cx));
+        let id = track_id.to_owned();
+        cx.spawn(async move |this, cx| {
+            let key = id.clone();
+            let removed = cx
+                .background_spawn(async move { chosen_lyrics::remove(&key) })
+                .await;
+            if let Err(error) = removed {
+                log::error!("chosen lyrics of {id} not removed: {error}");
+            }
+            this.update(cx, |this, cx| {
+                if this.track.as_ref().is_some_and(|track| track.id == id) {
+                    this.load(cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     pub fn version(&self) -> u64 {
         self.version
     }
@@ -149,30 +208,49 @@ impl LyricsState {
         }
     }
 
-    /// Downloaded copy, then the stored one, then YouTube. Replacing the task cancels the
+    /// The chosen text, else the downloaded copy, the stored one and then the sources. Replacing the task cancels the
     /// request of the previous track.
     fn load(&mut self, cx: &mut Context<Self>) {
         self.load = None;
+        self.chosen = None;
         let Some(track) = self.track.clone() else {
             self.show(Phase::Idle, cx);
             return;
         };
         let read_saved = SavedTracks::global(cx).read(cx).lyrics_reader(&track.id);
         self.show(Phase::Loading, cx);
-        let local = track.is_local();
-        let id = track.id;
+        // a file without tags has only its name to search for
+        let nameless = track.is_local() && track.artists_line().is_empty();
+        let id = track.id.clone();
         self.load = Some(cx.spawn(async move |this, cx| {
             let key = id.clone();
-            let (saved, stored) = cx
+            let (chosen, saved, stored) = cx
                 .background_executor()
-                .spawn(async move { (read_saved(), lyrics_library::read(&key)) })
+                .spawn(async move {
+                    let chosen = chosen_lyrics::read(&key);
+                    (chosen, read_saved(), lyrics_library::read(&key))
+                })
                 .await;
+            if let Some(chosen) = chosen {
+                this.update(cx, |this, cx| {
+                    this.chosen = Some(chosen.origin);
+                    this.show(classify(chosen.lyrics), cx);
+                })
+                .ok();
+                return;
+            }
             let fresh = stored.as_ref().is_some_and(|held| {
                 !lyrics_library::needs_check(held, chrono::Utc::now().timestamp_millis())
             });
             let held = match stored {
                 Some(stored) if fresh => Some(stored.lyrics),
-                stored => saved.or(stored.map(|held| held.lyrics)),
+                stored => {
+                    let stored = stored.map(|held| held.lyrics);
+                    match (saved, stored) {
+                        (Some(a), Some(b)) if b.quality() > a.quality() => Some(b),
+                        (saved, stored) => saved.or(stored),
+                    }
+                }
             };
             let has_held = held.is_some();
             if let Some(lyrics) = held
@@ -182,7 +260,7 @@ impl LyricsState {
             {
                 return;
             }
-            if fresh || local {
+            if fresh || nameless {
                 if !has_held {
                     this.update(cx, |this, cx| this.show(Phase::Missing, cx))
                         .ok();
@@ -191,11 +269,8 @@ impl LyricsState {
             }
             let key = id.clone();
             let answer = runtime::io(async move {
-                let answer = innertube::lyrics::fetch(&key).await;
-                if let Ok(lyrics) = &answer {
-                    lyrics_library::store(&key, lyrics);
-                }
-                answer
+                let found = lyrics::find(&track).await?;
+                Ok(lyrics_library::store(&key, found))
             })
             .await;
             let phase = match answer {

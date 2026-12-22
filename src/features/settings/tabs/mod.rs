@@ -2,6 +2,7 @@ mod about;
 mod account;
 mod appearance;
 mod discord;
+mod lyrics;
 mod overlay;
 mod playback;
 mod shortcuts;
@@ -10,6 +11,6 @@ mod youtube;
 
 pub use {
     about::AboutTab, account::AccountTab, appearance::AppearanceTab, discord::DiscordTab,
-    overlay::OverlayTab, playback::PlaybackTab, shortcuts::ShortcutsTab, storage::StorageTab,
+    lyrics::LyricsTab, overlay::OverlayTab, playback::PlaybackTab, shortcuts::ShortcutsTab, storage::StorageTab,
     youtube::YoutubeTab,
 };

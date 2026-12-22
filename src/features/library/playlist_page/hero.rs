@@ -10,7 +10,10 @@ use gpui::{
 
 use super::{PlaylistPage, edit::Field, tracks::TrackSort};
 use crate::{
-    features::library::{plural::count_text, search_field::search_field},
+    features::{
+        library::{plural::count_text, search_field::search_field},
+        lyrics::batch_button,
+    },
     i18n::{t, t_with},
     player::Player,
     state::{Profile, SavedTracks, Services},
@@ -414,6 +417,11 @@ impl PlaylistPage {
             .label(t("playlist.add_to_queue"))
             .disabled(empty)
             .on_click(cx.listener(|this, _, _, cx| this.add_to_queue(cx)));
+        let recognize = batch_button(
+            self.sorted.clone(),
+            glass_square("playlist-recognize", "icons/mingcute/mic-line.svg", cx),
+            cx,
+        );
         let mut banner = CoverBanner::new("playlist-banner")
             .color_source(color_source)
             .artwork(self.artwork(cx))
@@ -423,6 +431,7 @@ impl PlaylistPage {
             .action(shuffle)
             .trailing(search)
             .trailing(queue)
+            .trailing(recognize)
             .trailing(self.sort_menu(cx));
         if let Some(subtitle) = self.subtitle(cx) {
             banner = banner.subtitle(subtitle);

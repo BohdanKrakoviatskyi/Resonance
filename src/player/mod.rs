@@ -2,6 +2,7 @@
 #![allow(unused_imports)]
 
 pub mod audio;
+pub mod analysis;
 mod commands;
 pub mod equalizer;
 mod hooks;

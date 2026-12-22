@@ -16,7 +16,7 @@ use gpui::{
 
 use self::{edit::Editing, list::Drag, tracks::TrackSort};
 use crate::{
-    features::library::page::file_url,
+    features::{library::page::file_url, lyrics::Recognition},
     i18n::t,
     models::Track,
     player::Player,
@@ -73,6 +73,7 @@ impl PlaylistPage {
         });
         let library = Library::global(cx);
         let player = Player::global(cx);
+        let recognition = Recognition::global(cx);
         let subscriptions = vec![
             cx.observe(&library, |this: &mut Self, _, cx| this.refresh(cx)),
             cx.observe(&AccountLikes::global(cx), Self::on_accounts),
@@ -81,6 +82,7 @@ impl PlaylistPage {
             cx.observe(&SoundCloudAuth::global(cx), Self::on_accounts),
             cx.observe(&SavedTracks::global(cx), |_, _, cx| cx.notify()),
             cx.observe(&Profile::global(cx), |_, _, cx| cx.notify()),
+            cx.observe(&recognition, |_, _, cx| cx.notify()),
             cx.observe(&player, |this: &mut Self, player, cx| {
                 let current = player
                     .read(cx)
