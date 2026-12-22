@@ -1,5 +1,7 @@
 //! The YouTube clients we talk as: `client.ts` and `playbackProfiles.ts`.
 //!
+//! Audio is asked as the clients of [`super::clients`].
+//!
 //! None of them needs cookies. Only [`TV_ACCOUNT`] carries authorization (an OAuth bearer).
 
 /// A client InnerTube knows: its name, version and the origin it talks to.
@@ -43,44 +45,6 @@ pub static WEB: Profile = Profile {
     user_agent: None,
     context: &[],
     android_sdk: None,
-    accepts_oauth: false,
-};
-
-/// `player`: direct audio urls without a JS player or PoToken. No authorization.
-pub static VISIONOS: Profile = Profile {
-    name: "VISIONOS",
-    version: "1.02",
-    id: "101",
-    origin: YOUTUBE,
-    user_agent: Some(
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
-    ),
-    context: &[
-        ("osName", "visionOS"),
-        ("osVersion", "26.5.23O471"),
-        ("deviceMake", "Apple"),
-        ("deviceModel", "RealityDevice17,1"),
-    ],
-    android_sdk: None,
-    accepts_oauth: false,
-};
-
-/// `player`: direct audio urls, the fallback of [`VISIONOS`]. No authorization.
-pub static ANDROID_VR: Profile = Profile {
-    name: "ANDROID_VR",
-    version: "1.65.10",
-    id: "28",
-    origin: YOUTUBE,
-    user_agent: Some(
-        "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
-    ),
-    context: &[
-        ("osName", "Android"),
-        ("osVersion", "12L"),
-        ("deviceMake", "Oculus"),
-        ("deviceModel", "Quest 3"),
-    ],
-    android_sdk: Some(32),
     accepts_oauth: false,
 };
 

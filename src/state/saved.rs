@@ -15,21 +15,20 @@ use super::{
 use crate::{
     innertube,
     models::{Lyrics, Track},
+    sources,
 };
 
 const FOLDERS: [&str; 3] = ["audio", "covers", "lyrics"];
 
-/// The whole audio of a video.
-pub async fn download_audio(video_id: &str) -> innertube::Result<Vec<u8>> {
-    let stream = innertube::audio::resolve(video_id).await?;
-    let audio =
-        innertube::audio::download_all(&stream.url, stream.content_length, |_, _| {}).await?;
+/// The whole audio of a track.
+pub async fn download_audio(track_id: &str) -> innertube::Result<Vec<u8>> {
+    let audio = sources::download(track_id).await?;
     if audio_extension(&audio).is_none() {
         return Err(innertube::Error::Parse(
             "not a standalone audio file".into(),
         ));
     }
-    Ok(audio.to_vec())
+    Ok(audio)
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

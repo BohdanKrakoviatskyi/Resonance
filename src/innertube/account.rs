@@ -1,5 +1,8 @@
 //! The signed-in account's info, liked songs and playlists through the TV client: the port of
-//! `src/shared/youtube/account` and `youtubeAccount.ts`. Everything here **needs OAuth**.
+//! `src/shared/youtube/account` and `youtubeAccount.ts`. Everything here **needs an account**: the
+//! one of the sign-in window ([`web`]) or, through the TV client, the one of a device code.
+
+pub(super) mod web;
 
 use std::collections::{HashMap, HashSet};
 
@@ -11,6 +14,7 @@ use super::{
     json::{at, find, find_all, list, text},
     post_as,
     profiles::TV_ACCOUNT,
+    web_session,
 };
 use crate::models::{CollectionDetails, Cover, Release, Track, TrackArtist};
 
@@ -112,6 +116,9 @@ fn is_stale(accounts: &[AccountInfo], page_id: &str) -> bool {
 
 /// Every identity of the account (main and brand accounts).
 pub async fn accounts() -> Result<Vec<AccountInfo>> {
+    if web_session::is_signed_in() {
+        return Ok(vec![web::info().await?]);
+    }
     let page_id = auth::page_id();
     let body = post_as(
         &TV_ACCOUNT,
@@ -425,6 +432,9 @@ fn liked_page(page: &Value) -> (Vec<Track>, Option<String>) {
 
 /// One page of liked songs; pass the returned token back for the next one.
 pub async fn liked(continuation: Option<String>) -> Result<(Vec<Track>, Option<String>)> {
+    if web_session::is_signed_in() {
+        return web::liked(continuation).await;
+    }
     let body = match continuation {
         Some(token) => json!({ "continuation": token }),
         None => json!({ "browseId": LIKED_BROWSE_ID }),
@@ -434,6 +444,9 @@ pub async fn liked(continuation: Option<String>) -> Result<(Vec<Track>, Option<S
 
 /// The account's playlists; empty when signed out.
 pub async fn playlists() -> Result<Vec<Release>> {
+    if web_session::is_signed_in() {
+        return web::playlists().await;
+    }
     if !auth::is_signed_in() {
         return Ok(Vec::new());
     }
@@ -495,6 +508,9 @@ fn collection(playlist_id: &str, first: &Value, tiles: Vec<Tile>) -> Option<Coll
 /// One of the account's playlists with all its tracks.
 pub async fn playlist(playlist_id: impl AsRef<str>) -> Result<CollectionDetails> {
     let playlist_id = playlist_id.as_ref();
+    if web_session::is_signed_in() {
+        return web::playlist(playlist_id).await;
+    }
     let browse_id = if playlist_id.starts_with("VL") {
         playlist_id.to_owned()
     } else {

@@ -3,12 +3,9 @@
 mod add_to_playlist;
 mod confirm;
 mod create_playlist;
-mod import_likes;
 mod import_review;
 mod layer;
 
-#[cfg(test)]
-pub use import_likes::open_import_likes;
 pub use layer::LibraryModals;
 
 use gpui::{AnyElement, App, FontWeight, IntoElement, Pixels, SharedString, div, prelude::*, px};

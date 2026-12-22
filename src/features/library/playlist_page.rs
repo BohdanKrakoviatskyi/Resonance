@@ -2,6 +2,7 @@
 
 mod edit;
 mod hero;
+mod likes;
 mod list;
 mod tracks;
 
@@ -19,7 +20,7 @@ use crate::{
     i18n::t,
     models::Track,
     player::Player,
-    state::{Library, Modals, Profile, SavedTracks},
+    state::{AccountLikes, Library, MusicService, Modals, Profile, SavedTracks, Services, SoundCloudAuth, YoutubeAuth, liked_songs},
     theme::{ActiveTheme as _, font},
     ui::{OverlayScrollbar, TextInput, TextInputEvent},
 };
@@ -74,6 +75,10 @@ impl PlaylistPage {
         let player = Player::global(cx);
         let subscriptions = vec![
             cx.observe(&library, |this: &mut Self, _, cx| this.refresh(cx)),
+            cx.observe(&AccountLikes::global(cx), Self::on_accounts),
+            cx.observe(&Services::global(cx), Self::on_accounts),
+            cx.observe(&YoutubeAuth::global(cx), Self::on_accounts),
+            cx.observe(&SoundCloudAuth::global(cx), Self::on_accounts),
             cx.observe(&SavedTracks::global(cx), |_, _, cx| cx.notify()),
             cx.observe(&Profile::global(cx), |_, _, cx| cx.notify()),
             cx.observe(&player, |this: &mut Self, player, cx| {
@@ -144,8 +149,21 @@ impl PlaylistPage {
             scroll: ScrollHandle::new(),
             _subscriptions: subscriptions,
         };
+        if this.is_likes() {
+            AccountLikes::global(cx).update(cx, |likes, cx| {
+                for source in MusicService::ALL {
+                    likes.forgive(source, cx);
+                }
+            });
+        }
         this.refresh(cx);
         this
+    }
+
+    fn on_accounts<T>(&mut self, _: Entity<T>, cx: &mut Context<Self>) {
+        if self.is_likes() {
+            self.refresh(cx);
+        }
     }
 
     fn is_likes(&self) -> bool {
@@ -170,7 +188,7 @@ impl PlaylistPage {
         let library = library.read(cx);
         let total = |tracks: &[Track]| tracks.iter().map(|track| track.duration_ms).sum();
         if self.is_likes() {
-            let tracks = library.liked().to_vec();
+            let tracks = liked_songs(cx);
             return Some(View {
                 title: t("playlist.liked_songs"),
                 description: String::new(),
@@ -212,6 +230,7 @@ impl PlaylistPage {
 
     /// Reads the library again, and hands the new order to a queue playing from here.
     fn refresh(&mut self, cx: &mut Context<Self>) {
+        self.ensure_likes(cx);
         self.view = self.load_view(cx);
         self.drag = None;
         self.arrange(cx);

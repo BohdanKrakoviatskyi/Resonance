@@ -23,6 +23,7 @@ use crate::{
     player::Player,
     router::{self, CollectionKind, Preview, Route, Router},
     runtime,
+    soundcloud::account::is_soundcloud_id,
     state::{
         Library, Modal, Modals, SavedKind,
         library::is_personal_youtube_system_playlist,
@@ -478,7 +479,8 @@ impl CollectionPage {
                     }),
             );
         }
-        if !personal {
+        // a share link opens in YouTube Music
+        if !personal && !is_soundcloud_id(&self.id) {
             let shared = SharedItem {
                 kind: if album {
                     ShareKind::Album

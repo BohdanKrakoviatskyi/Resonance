@@ -298,7 +298,6 @@ impl PlaylistPage {
     }
 
     fn empty_state(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let colors = cx.colors();
         let column = |fraction: f32, gap: f32| {
             div()
                 .flex()
@@ -312,6 +311,12 @@ impl PlaylistPage {
         let glyph = |path: &'static str, size: f32, color| {
             svg().path(path).size(px(size)).text_color(color)
         };
+        if self.sorted.is_empty()
+            && let Some(notice) = self.likes_notice(cx)
+        {
+            return Some(column(0.5, 12.).child(notice).into_any_element());
+        }
+        let colors = cx.colors();
         if self.sorted.is_empty() {
             return Some(
                 column(0.5, 12.)

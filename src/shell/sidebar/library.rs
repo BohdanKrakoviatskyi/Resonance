@@ -10,7 +10,7 @@ use super::Sidebar;
 use crate::{
     i18n::t,
     router::{CollectionKind, Preview, Route, navigate},
-    state::{CachedTracks, Library, SavedKind, SidebarPrefs, sidebar_prefs_store::pinned_first},
+    state::{CachedTracks, Library, SavedKind, Services, SidebarPrefs, sidebar_prefs_store::pinned_first},
     theme::{ActiveTheme as _, radius},
     ui::{
         CoverCollage, CoverImage, DropdownMenu, LibraryCover, LibraryCoverKind, MenuItem,
@@ -70,6 +70,7 @@ impl Sidebar {
         let prefs = prefs.read(cx);
         let library = Library::global(cx);
         let library = library.read(cx);
+        let services = Services::global(cx).read(cx);
 
         let own = library.playlists().iter().map(|playlist| {
             let custom = playlist
@@ -100,7 +101,9 @@ impl Sidebar {
         let saved = library
             .saved(SavedKind::Playlist)
             .iter()
-            .filter(|saved| library.playlist(&saved.id).is_none())
+            .filter(|saved| {
+                library.playlist(&saved.id).is_none() && services.shows(&saved.id, cx)
+            })
             .map(|saved| {
                 let cover = (!saved.cover_url.is_empty()).then(|| saved.cover_url.clone());
                 let route = Route::Collection {

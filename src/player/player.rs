@@ -4,7 +4,7 @@
 use std::time::{Duration, Instant};
 
 use futures::{StreamExt as _, channel::mpsc::unbounded};
-use gpui::{App, AppContext as _, Context, Entity, EventEmitter, Global, SharedString, Task};
+use gpui::{App, AppContext as _, Context, Entity, EventEmitter, Global, SharedString, Subscription, Task};
 
 use super::{
     audio::{Engine, EngineEvent, decode::Input, dsp::DspParams, output},
@@ -18,7 +18,13 @@ use super::{
     stream::{Prepared, now_ms},
     volume,
 };
-use crate::{innertube, models::Track, runtime, storage};
+use crate::{
+    innertube,
+    models::Track,
+    runtime, sources,
+    state::{SignInReason, YoutubeAuth, YoutubeAuthEvent},
+    storage,
+};
 
 const TICK: Duration = Duration::from_millis(250);
 const DEVICE_POLL: Duration = Duration::from_millis(1500);
@@ -70,6 +76,8 @@ pub struct Player {
     pub(super) preload_task: Option<Task<()>>,
     pub(super) extend_task: Option<Task<()>>,
     save_task: Option<Task<()>>,
+    /// Waits for the answer to the sign-in dialog.
+    sign_in: Option<Subscription>,
     _background: Vec<Task<()>>,
 }
 
@@ -94,10 +102,20 @@ pub(super) fn dsp_params(state: &PlayerState) -> DspParams {
 fn failure_kind(error: &innertube::Error) -> FailureKind {
     match error {
         innertube::Error::Network(_) => FailureKind::Offline,
-        innertube::Error::Http {
+        innertube::Error::Refused(_)
+        | innertube::Error::Http {
             status: 403 | 429, ..
         } => FailureKind::Refused,
+        innertube::Error::Protected => FailureKind::Protected,
         _ => FailureKind::Unavailable,
+    }
+}
+
+/// The next resolve must not answer with the stream that just failed. A refused one is already
+/// replaced by the download.
+fn forget_stream(track_id: &str, error: Option<&innertube::Error>) {
+    if !error.is_some_and(innertube::audio::is_refusal) {
+        innertube::audio::forget(track_id);
     }
 }
 
@@ -207,6 +225,7 @@ impl Player {
             preload_task: None,
             extend_task: None,
             save_task: None,
+            sign_in: None,
             _background: vec![listen, tick, devices],
         }
     }
@@ -327,6 +346,14 @@ impl Player {
         self.engine.set_params(dsp_params(&self.core.state));
         self.engine.set_volume(self.core.state.volume);
 
+        if let Some(error) = self
+            .preloaded
+            .as_ref()
+            .filter(|p| p.meta.track_id == track.id)
+            .and_then(Prepared::error)
+        {
+            forget_stream(&track.id, Some(&error));
+        }
         let preloaded = self
             .preloaded
             .take_if(|p| p.meta.track_id == track.id && !bypass_cache && !p.expired());
@@ -353,7 +380,7 @@ impl Player {
             let requested = now_ms();
             let id = track.id.clone();
             self.load_task = Some(cx.spawn(async move |this, cx| {
-                let result = runtime::io(async move { innertube::audio::resolve(&id).await }).await;
+                let result = runtime::io(async move { sources::resolve(&id).await }).await;
                 let _ = this.update(cx, |this, cx| {
                     if this.load != load {
                         return;
@@ -364,6 +391,7 @@ impl Player {
                             this.attach(Prepared::from_stream(&track, stream, requested));
                             cx.notify();
                         }
+                        Err(error) if this.ask_to_sign_in(&error, cx) => {}
                         Err(innertube::Error::SignInRequired) => {
                             this.core.state.status = PlayerStatus::Paused;
                             cx.emit(PlayerEvent::Error(Failure {
@@ -392,6 +420,39 @@ impl Player {
             prepared,
             ready: false,
         });
+    }
+
+    /// Keeps a track YouTube refused and offers to sign in instead of skipping it. `false`: there
+    /// is nothing to offer.
+    pub(super) fn ask_to_sign_in(
+        &mut self,
+        error: &innertube::Error,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let (kind, message) = (failure_kind(error), error.to_string());
+        let helps = matches!(
+            error,
+            innertube::Error::Refused(_) | innertube::Error::SignInRequired
+        );
+        let youtube = YoutubeAuth::global(cx);
+        if !helps || !youtube.read(cx).may_prompt() {
+            return false;
+        }
+        let load = self.load;
+        self.sign_in = Some(cx.subscribe(&youtube, move |this, _, event, cx| {
+            // another track was chosen meanwhile
+            if this.load != load {
+                return;
+            }
+            match event {
+                YoutubeAuthEvent::Connected(_) => this.load(this.start_ms, false, cx),
+                YoutubeAuthEvent::Declined => this.failed(kind, message.clone(), cx),
+            }
+        }));
+        self.core.state.status = PlayerStatus::Paused;
+        self.commit(cx);
+        youtube.update(cx, |youtube, cx| youtube.show(SignInReason::Playback, cx));
+        true
     }
 
     fn failed(&mut self, kind: FailureKind, message: String, cx: &mut Context<Self>) {
@@ -442,16 +503,16 @@ impl Player {
                 self.advance(true, cx);
             }
             EngineEvent::Failed { message, .. } => {
-                let error = self.loaded.as_ref().and_then(|l| match &l.prepared.input {
-                    Input::Http(source) => source.error(),
-                    Input::File(_) => None,
-                });
+                let error = self.loaded.as_ref().and_then(|l| l.prepared.error());
                 let position = self.position_now();
                 if self.recovery_attempts < 1 {
                     self.recovery_attempts += 1;
                     self.recovery_hold_ms = Some(position + RECOVERY_HOLD_MS);
                     log::warn!("audio error, reloading at {position} ms: {message}");
                     let paused = self.core.state.status == PlayerStatus::Paused;
+                    if let Some(track) = self.current_track() {
+                        forget_stream(&track.id, error.as_ref());
+                    }
                     self.load(position, true, cx);
                     if paused {
                         self.pause(cx);
@@ -475,10 +536,7 @@ impl Player {
         let Some(loaded) = self.loaded.as_ref().filter(|l| l.ready) else {
             return;
         };
-        let buffered = match &loaded.prepared.input {
-            Input::Http(source) => source.buffered_fraction(),
-            Input::File(_) => 1.0,
-        };
+        let buffered = loaded.prepared.input.buffered_fraction();
         let position = self.position_now();
         let mut changed =
             buffered != self.core.state.buffered || position != self.core.state.position_ms;
@@ -581,7 +639,7 @@ impl Player {
         let requested = now_ms();
         let id = next.id.clone();
         self.preload_task = Some(cx.spawn(async move |this, cx| {
-            let result = runtime::io(async move { innertube::audio::resolve(&id).await }).await;
+            let result = runtime::io(async move { sources::resolve(&id).await }).await;
             let _ = this.update(cx, |this, _| {
                 this.preloading = None;
                 if let Ok(Ok(stream)) = result {
@@ -605,7 +663,7 @@ impl Player {
             });
             let Ok(Some(request)) = request else { return };
             let seed = request.seed.clone();
-            let result = runtime::io(async move { innertube::catalog::radio(&seed).await }).await;
+            let result = runtime::io(async move { sources::radio(&seed).await }).await;
             let _ = this.update(cx, |this, cx| {
                 this.fetching = false;
                 let added = match result.map_err(innertube::Error::from).and_then(|r| r) {
@@ -653,5 +711,29 @@ impl Player {
                 self.commit(cx);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_refused_session_is_not_an_unavailable_track() {
+        let http = |status| innertube::Error::http("videoplayback", status);
+        assert_eq!(
+            failure_kind(&innertube::Error::Refused(String::new())),
+            FailureKind::Refused
+        );
+        assert_eq!(failure_kind(&http(403)), FailureKind::Refused);
+        assert_eq!(
+            failure_kind(&innertube::Error::Protected),
+            FailureKind::Protected
+        );
+        assert_eq!(failure_kind(&http(404)), FailureKind::Unavailable);
+        assert_eq!(
+            failure_kind(&innertube::Error::Unplayable(String::new())),
+            FailureKind::Unavailable
+        );
     }
 }

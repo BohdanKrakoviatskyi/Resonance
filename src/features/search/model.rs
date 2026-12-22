@@ -4,8 +4,13 @@ use gpui::SharedString;
 
 use crate::{
     i18n::t,
+    innertube::{self, catalog},
     models::{Cover, SearchResult, SearchType, Track, TrackArtist},
-    state::search_history_store::{SearchHistoryItem, SearchHistoryKind},
+    soundcloud,
+    state::{
+        MusicService,
+        search_history_store::{SearchHistoryItem, SearchHistoryKind},
+    },
     util::format,
 };
 
@@ -22,14 +27,30 @@ pub(super) enum Filter {
 }
 
 impl Filter {
-    pub const ALL: [Self; 6] = [
-        Self::All,
-        Self::Tracks,
-        Self::Artists,
-        Self::Albums,
-        Self::Playlists,
-        Self::Users,
-    ];
+    /// The filters a service can answer.
+    pub fn of(service: MusicService) -> &'static [Self] {
+        match service {
+            MusicService::Youtube => &[
+                Self::All,
+                Self::Tracks,
+                Self::Artists,
+                Self::Albums,
+                Self::Playlists,
+                Self::Users,
+            ],
+            MusicService::SoundCloud => {
+                &[Self::Tracks, Self::Albums, Self::Playlists, Self::Users]
+            }
+        }
+    }
+
+    /// The first one.
+    pub fn default_of(service: MusicService) -> Self {
+        match service {
+            MusicService::Youtube => Self::All,
+            MusicService::SoundCloud => Self::Tracks,
+        }
+    }
 
     pub fn label(self) -> SharedString {
         t(match self {
@@ -53,15 +74,50 @@ impl Filter {
         }
     }
 
-    /// What InnerTube is asked for.
-    pub fn kind(self) -> Option<SearchType> {
-        match self {
-            Self::All => Some(SearchType::All),
-            Self::Tracks => Some(SearchType::Track),
-            Self::Artists => Some(SearchType::Artist),
-            Self::Albums => Some(SearchType::Album),
-            Self::Playlists => Some(SearchType::Playlist),
-            Self::Users => None,
+    /// `None` for what no service knows.
+    fn kind(self) -> Option<SearchType> {
+        Some(match self {
+            Self::All => SearchType::All,
+            Self::Tracks => SearchType::Track,
+            Self::Artists => SearchType::Artist,
+            Self::Albums => SearchType::Album,
+            Self::Playlists => SearchType::Playlist,
+            Self::Users => return None,
+        })
+    }
+
+    pub fn source(self, service: MusicService) -> Option<Source> {
+        self.kind().map(|kind| Source { service, kind })
+    }
+}
+
+/// Who is asked for the results of a filter, and for what.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Source {
+    service: MusicService,
+    kind: SearchType,
+}
+
+impl Source {
+    pub async fn search(self, query: &str) -> innertube::Result<Vec<SearchResult>> {
+        if self.service == MusicService::Youtube {
+            return catalog::search(query, self.kind).await;
+        }
+        match self.kind {
+            SearchType::Album | SearchType::Playlist => {
+                soundcloud::search_playlists(query, self.kind == SearchType::Album).await
+            }
+            _ => {
+                let tracks = soundcloud::search(query).await?;
+                Ok(tracks.into_iter().map(SearchResult::Track).collect())
+            }
+        }
+    }
+
+    pub async fn suggestions(self, query: &str) -> innertube::Result<Vec<String>> {
+        match self.service {
+            MusicService::Youtube => catalog::suggestions(query).await,
+            MusicService::SoundCloud => soundcloud::suggestions(query).await,
         }
     }
 }

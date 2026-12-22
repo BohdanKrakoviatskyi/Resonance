@@ -240,7 +240,7 @@ pub fn song_menu_items_with(
     ));
 
     if !local {
-        let liked = Library::global(cx).read(cx).is_liked(&track.id);
+        let liked = crate::state::is_liked(&track.id, cx);
         let like = if liked {
             item(
                 "unlike-track",
@@ -251,9 +251,7 @@ pub fn song_menu_items_with(
             item("like-track", "common.like", "icons/lu/lu-heart.svg")
         };
         items.push(with_track(like, |track, cx| {
-            Library::global(cx).update(cx, |library, cx| {
-                library.toggle_like(track.clone(), cx);
-            });
+            crate::features::player::controls::press_like(track.clone(), cx);
         }));
         items.push(with_track(
             item(
@@ -265,13 +263,25 @@ pub fn song_menu_items_with(
                 Modals::global(cx).update(cx, |m, cx| m.open_add_to_playlist(track.clone(), cx));
             },
         ));
-        items.push(share_item(
-            ShareKind::Track,
-            track.id.clone(),
-            track.title.clone(),
-            track.artists_line(),
-            track.cover_url().to_owned(),
-        ));
+        items.push(match track.permalink.clone() {
+            // the share dialog makes YouTube Music links only
+            Some(link) => item(
+                "share",
+                "common.share",
+                "icons/mingcute/share-forward-line.svg",
+            )
+            .on_click(move |_, cx| {
+                cx.write_to_clipboard(ClipboardItem::new_string(link.clone()));
+                checkmark(cx, "common.link_copied", link.clone().into());
+            }),
+            None => share_item(
+                ShareKind::Track,
+                track.id.clone(),
+                track.title.clone(),
+                track.artists_line(),
+                track.cover_url().to_owned(),
+            ),
+        });
         items.extend(hide_items(track, cx));
     }
 

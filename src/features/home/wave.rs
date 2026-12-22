@@ -6,7 +6,7 @@ use super::{feed, taste::Taste};
 use crate::{
     i18n::t,
     player::{Player, PlayerState, PlayerStatus, radio::is_wave_context},
-    state::WavePrefs,
+    state::{Services, WavePrefs},
     ui::{ToastOptions, ToastVariant, show_toast},
 };
 
@@ -24,7 +24,7 @@ pub fn playing(state: &PlayerState) -> bool {
 pub fn start(cx: &mut App) -> bool {
     let prefs = WavePrefs::global(cx);
     let prefs = prefs.read(cx);
-    let chart = feed::cached()
+    let chart = feed::cached(Services::global(cx).read(cx).current(cx))
         .map(|(feed, _)| feed.tracks.clone())
         .unwrap_or_default();
     let seeds = Taste::read(cx).wave_seeds(prefs.style_id(), prefs.discovery(), &chart);

@@ -141,18 +141,18 @@ fn a_late_refresh_does_not_undo_sign_out() {
 fn the_session_file_is_private_and_round_trips() {
     let dir = std::env::temp_dir().join(format!("liner-auth-test-{}", std::process::id()));
     let path = dir.join(SESSION_FILE);
-    write_private(&path, &some_tokens(7)).unwrap();
-    write_private(&path, &some_tokens(8)).unwrap();
-    assert_eq!(read_tokens(&path), Some(some_tokens(8)));
+    storage::write_private(&path, &some_tokens(7)).unwrap();
+    storage::write_private(&path, &some_tokens(8)).unwrap();
+    assert_eq!(storage::read_private(&path), Some(some_tokens(8)));
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         assert_eq!(
-            fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+            std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
             0o600
         );
     }
-    fs::remove_dir_all(dir).unwrap();
+    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]

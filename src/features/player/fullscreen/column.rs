@@ -18,7 +18,6 @@ use crate::{
     i18n::t,
     models::Track,
     player::{Player, PlayerStatus, Repeat},
-    state::Library,
     theme::{self, black, radius, white},
     ui::{CoverImage, ScrollableText, Spinner},
     util::{cover, ease::cubic_bezier, format},
@@ -240,7 +239,7 @@ impl FullscreenPlayer {
                     )),
             );
         let like = (!track.is_local()).then(|| {
-            let liked = Library::global(cx).read(cx).is_liked(&track.id);
+            let liked = crate::state::is_liked(&track.id, cx);
             let path = if liked {
                 "icons/mingcute/heart-fill.svg"
             } else {
@@ -284,10 +283,7 @@ impl FullscreenPlayer {
                 })))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.liked_at = Some(Instant::now());
-                    let track = track.clone();
-                    Library::global(cx).update(cx, |library, cx| {
-                        library.toggle_like(track, cx);
-                    });
+                    crate::features::player::controls::press_like(track.clone(), cx);
                     cx.notify();
                 }))
                 .child(heart)

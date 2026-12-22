@@ -10,7 +10,7 @@ use gpui::{
 };
 
 use super::{
-    activation_panel::activation_panel,
+    activation_panel::{activation_panel, window_panel},
     logo_pattern::{PatternCache, logo_pattern},
 };
 use crate::{
@@ -193,6 +193,12 @@ impl Render for YoutubeAuthDialog {
             return div();
         }
         let failed = youtube.error.is_some() && !youtube.requesting;
+        let waiting = youtube.requesting
+            || matches!(
+                youtube.status,
+                YoutubeStatus::Window | YoutubeStatus::Pending(_)
+            );
+        let by_code = youtube.by_code;
         let colors = cx.colors().clone();
         let dark = cx.theme().is_dark;
         let viewport = f32::from(window.viewport_size().width);
@@ -203,18 +209,20 @@ impl Render for YoutubeAuthDialog {
             "youtube-retry",
             i18n::t(if failed {
                 "youtube_auth.retry"
-            } else {
+            } else if waiting {
                 "youtube_auth.waiting"
+            } else {
+                "settings.youtube.sign_in"
             }),
         )
         .bg(colors.text_primary.opacity(0.75))
         .text_color(colors.bg_primary.opacity(0.8))
-        .when(failed, |button| {
+        .when(failed || !waiting, |button| {
             button
                 .cursor_pointer()
                 .hover(move |s| s.bg(primary_hover))
                 .on_click(|_, _, cx| {
-                    YoutubeAuth::global(cx).update(cx, |auth, cx| auth.start_sign_in(cx));
+                    YoutubeAuth::global(cx).update(cx, |auth, cx| auth.retry(cx));
                 })
         });
         let (quiet, quiet_hover) = if dark {
@@ -264,12 +272,17 @@ impl Render for YoutubeAuthDialog {
                     .child(not_now),
             );
 
-        let panel = activation_panel(
-            self.code.as_ref(),
-            self.copied.is_some(),
-            cx.listener(|this, _, _, cx| this.copy(cx)),
-            cx,
-        );
+        let panel = if by_code {
+            activation_panel(
+                self.code.as_ref(),
+                self.copied.is_some(),
+                cx.listener(|this, _, _, cx| this.copy(cx)),
+                cx,
+            )
+            .into_any_element()
+        } else {
+            window_panel(cx).into_any_element()
+        };
 
         let card = div()
             .id("youtube-sign-in")
@@ -347,6 +360,7 @@ mod tests {
                 shot.update(|_, cx| {
                     store.update(cx, |auth, cx| {
                         auth.open = true;
+                        auth.by_code = !matches!(status, YoutubeStatus::Window);
                         auth.requesting = requesting;
                         auth.error = error.map(Into::into);
                         auth.status = status;
@@ -356,6 +370,13 @@ mod tests {
                 shot.settle(Duration::from_millis(900));
                 shot.save(&format!("{name}-{suffix}"));
             };
+            set(
+                &mut shot,
+                YoutubeStatus::Window,
+                false,
+                None,
+                "youtube-window",
+            );
             set(
                 &mut shot,
                 YoutubeStatus::SignedOut,

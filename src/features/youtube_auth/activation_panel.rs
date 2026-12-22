@@ -12,6 +12,7 @@ use gpui::{
 use crate::{
     i18n,
     innertube::auth::DeviceCode,
+    state::YoutubeAuth,
     theme::{self, ActiveTheme as _},
     ui::{self, QrCode, Skeleton},
 };
@@ -104,6 +105,60 @@ fn activation_code(
                 ),
             None => button.child(Skeleton::new().h(px(10.)).w(px(86.)).rounded_full()),
         })
+}
+
+/// What stands in for the code while the sign-in window is used, with the way to a code.
+pub fn window_panel(cx: &App) -> impl IntoElement {
+    let colors = cx.colors();
+    let underline = colors.text_primary;
+    div()
+        .relative()
+        .flex()
+        .flex_col()
+        .flex_shrink_0()
+        .w(px(160.))
+        .items_center()
+        .justify_center()
+        .gap(px(12.))
+        .text_center()
+        .child(
+            div()
+                .flex()
+                .size(px(56.))
+                .items_center()
+                .justify_center()
+                .rounded(px(16.))
+                .bg(colors.fill_hover)
+                .child(
+                    svg()
+                        .path("icons/mingcute/youtube-fill.svg")
+                        .size(px(28.))
+                        .text_color(colors.text_primary),
+                ),
+        )
+        .child(
+            div()
+                .text_size(theme::text::CAPTION)
+                .line_height(px(17.))
+                .text_color(colors.text_secondary)
+                .child(i18n::t("sign_in_window.hint")),
+        )
+        .child(
+            div()
+                .id("youtube-use-code")
+                .text_size(theme::text::CAPTION)
+                .line_height(px(17.))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(colors.text_primary)
+                .underline()
+                .text_decoration_color(colors.text_tertiary)
+                .cursor_pointer()
+                .hover(move |s| s.text_decoration_color(underline))
+                .on_click(|_, _, cx| {
+                    YoutubeAuth::global(cx).update(cx, |auth, cx| auth.start_sign_in(cx));
+                })
+                .child(i18n::t("sign_in_window.use_code")),
+        )
 }
 
 /// QR code, the address to type it at and the code itself.

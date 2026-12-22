@@ -581,6 +581,7 @@
     "not_out_yet": "Ещё не вышел",
     "premium_only": "Только для Premium",
     "playback_stopped_too_many_errors": "Воспроизведение остановлено — слишком много треков не удалось загрузить.",
+    "soundcloud_protected_title": "SoundCloud защитил этот трек, пропускаем",
     "youtube_refused_title": "YouTube отклоняет это подключение",
     "youtube_refused_description": "Аудио YouTube заблокировано в этой сети. Отключите VPN или прокси либо попробуйте другое подключение.",
     "speed_pitch": "Скорость и тональность",
@@ -2156,5 +2157,15 @@
     "kind_playlist": "Плейлист",
     "kind_artist": "Артист",
     "kind_profile": "Профиль"
+  },
+  "sign_in_window": {
+    "service_title": "Музыкальный сервис",
+    "service_description": "Любимые треки, медиатека, поиск и главная показывают этот сервис",
+    "title": "Вход в {service}",
+    "hint": "Войдите в аккаунт в открывшемся окне",
+    "use_code": "Войти по коду",
+    "unavailable": "Не удалось открыть окно входа",
+    "expired": "SoundCloud завершил сессию. Войдите снова",
+    "account_like": "Лайк стоит в вашем аккаунте {service}. Снять его можно там"
   }
 }

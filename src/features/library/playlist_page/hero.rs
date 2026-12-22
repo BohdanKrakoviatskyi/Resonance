@@ -13,7 +13,7 @@ use crate::{
     features::library::{plural::count_text, search_field::search_field},
     i18n::{t, t_with},
     player::Player,
-    state::{Profile, SavedTracks},
+    state::{Profile, SavedTracks, Services},
     storage,
     theme::{ActiveTheme as _, black, font, text, white},
     ui::{
@@ -249,7 +249,7 @@ impl PlaylistPage {
             .text(format::total_duration(view.total_ms));
         let saved = SavedTracks::global(cx);
         let saved = saved.read(cx);
-        if !self.is_likes() || !saved.enabled() || view.tracks.is_empty() {
+        if !self.is_likes() || !Services::global(cx).read(cx).offered(cx).is_empty() || !saved.enabled() || view.tracks.is_empty() {
             return meta;
         }
         let done = view

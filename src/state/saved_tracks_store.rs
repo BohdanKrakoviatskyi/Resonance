@@ -438,13 +438,7 @@ impl SavedTracks {
                     self.paused_until = now_ms() + RATE_LIMIT_PAUSE_MS;
                     Duration::ZERO
                 }
-                innertube::Error::Unplayable(reason)
-                    if reason.starts_with(innertube::audio::STREAMS_REFUSED_MESSAGE) =>
-                {
-                    self.paused_until = now_ms() + BLOCKED_PAUSE_MS;
-                    Duration::ZERO
-                }
-                innertube::Error::SignInRequired => {
+                innertube::Error::Refused(_) | innertube::Error::SignInRequired => {
                     self.paused_until = now_ms() + BLOCKED_PAUSE_MS;
                     Duration::ZERO
                 }

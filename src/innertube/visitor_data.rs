@@ -7,15 +7,19 @@ use std::{
 
 use parking_lot::Mutex;
 use regex::Regex;
-use serde_json::Value;
+use serde_json::{Value, json};
 
-use super::{Error, Result, http};
+use super::{Error, Result, profiles::WEB_REMIX, send_v4};
 
 const URL: &str = "https://www.youtube.com/sw.js_data";
+const FALLBACK_URL: &str = "https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false";
 const FETCH_TIMEOUT: Duration = Duration::from_secs(8);
 const FAILURE_COOLDOWN: Duration = Duration::from_secs(60);
 // youtube ties visitor data to the ip; it stays good for about 6 hours
 const LIFETIME: Duration = Duration::from_secs(5 * 3600 + 1800);
+
+const RENEWAL_WINDOW: Duration = Duration::from_secs(6 * 3600);
+const RENEWALS: usize = 2;
 
 static PATTERN: LazyLock<Option<Regex>> =
     LazyLock::new(|| Regex::new(r"Cg[s-v][A-Za-z0-9_-]{20,}(?:%3D|=){0,2}").ok());
@@ -75,13 +79,29 @@ pub fn parse(sw_js_data: &str) -> Option<String> {
 }
 
 async fn fetch() -> Result<String> {
-    let response = http().get(URL).timeout(FETCH_TIMEOUT).send().await?;
-    let status = response.status();
-    if !status.is_success() {
-        return Err(Error::http("sw.js_data", status.as_u16()));
+    let page = send_v4(|http| http.get(URL).timeout(FETCH_TIMEOUT)).await?;
+    let status = page.status();
+    if status.is_success()
+        && let Some(value) = parse(&page.text().await?)
+    {
+        return Ok(value);
     }
-    parse(&response.text().await?)
-        .ok_or_else(|| Error::Parse("no visitor data in sw.js_data".into()))
+    log::warn!("no visitor data in sw.js_data (HTTP {status}), asking visitor_id");
+    let body = json!({ "context": { "client": {
+        "clientName": WEB_REMIX.name, "clientVersion": WEB_REMIX.version, "hl": "en", "gl": "US",
+    } } });
+    let answer = send_v4(|http| http.post(FALLBACK_URL).timeout(FETCH_TIMEOUT).json(&body)).await?;
+    let status = answer.status();
+    if !status.is_success() {
+        return Err(Error::http("visitor_id", status.as_u16()));
+    }
+    let answer: Value = answer.json().await?;
+    answer
+        .pointer("/responseContext/visitorData")
+        .and_then(Value::as_str)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned)
+        .ok_or_else(|| Error::Parse("no visitor data in visitor_id".into()))
 }
 
 /// The current visitor data, `""` when YouTube gives none (requests work without it).
@@ -116,6 +136,26 @@ pub fn reset() {
     state.failed_at = None;
 }
 
+/// [`reset`] for a session whose streams were refused, twice in 6 hours at most: a network YouTube
+/// distrusts gets no better from asking for one session after another.
+pub fn renew() -> bool {
+    static RENEWED: Mutex<Vec<Instant>> = Mutex::new(Vec::new());
+    let allowed = take_renewal(&mut RENEWED.lock(), Instant::now());
+    if allowed {
+        reset();
+    }
+    allowed
+}
+
+fn take_renewal(renewed: &mut Vec<Instant>, now: Instant) -> bool {
+    renewed.retain(|at| now.duration_since(*at) < RENEWAL_WINDOW);
+    let allowed = renewed.len() < RENEWALS;
+    if allowed {
+        renewed.push(now);
+    }
+    allowed
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -135,6 +175,14 @@ mod tests {
         ] {
             assert_eq!(parse(&response(value)).as_deref(), Some(value));
         }
+    }
+
+    #[test]
+    fn renews_twice_in_six_hours() {
+        let (mut renewed, now) = (Vec::new(), Instant::now());
+        assert!(take_renewal(&mut renewed, now) && take_renewal(&mut renewed, now));
+        assert!(!take_renewal(&mut renewed, now + RENEWAL_WINDOW / 2));
+        assert!(take_renewal(&mut renewed, now + RENEWAL_WINDOW));
     }
 
     #[test]

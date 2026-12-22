@@ -42,14 +42,14 @@ pub(super) struct InfoPane {
     lyrics_task: Option<Task<()>>,
     /// The background behind the pane.
     pub(super) surface: gpui::Hsla,
-    _subscriptions: [Subscription; 2],
+    _subscriptions: [Subscription; 3],
 }
 
 fn current(cx: &App) -> (Option<Track>, bool) {
     let track = Player::global(cx).read(cx).current_track().cloned();
     let liked = track
         .as_ref()
-        .is_some_and(|t| Library::global(cx).read(cx).is_liked(&t.id));
+        .is_some_and(|t| crate::state::is_liked(&t.id, cx));
     (track, liked)
 }
 
@@ -60,6 +60,7 @@ impl InfoPane {
         let _subscriptions = [
             cx.observe(&player, |this, _, cx| this.refresh(cx)),
             cx.observe(&library, |this, _, cx| this.refresh(cx)),
+            cx.observe(&crate::state::AccountLikes::global(cx), |this, _, cx| this.refresh(cx)),
         ];
         let (track, liked) = current(cx);
         Self {

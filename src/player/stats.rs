@@ -1,7 +1,6 @@
 //! `getNerdStats`.
 
 use super::{player::Player, state::PlayerStatus, stream::StreamSource};
-use crate::player::audio::decode::Input;
 
 /// A snapshot for "stats for nerds"; poll it while the dialog is open.
 #[derive(Clone, Debug, Default)]
@@ -9,7 +8,7 @@ pub struct NerdStats {
     pub track_id: Option<String>,
     pub video_id: Option<String>,
     pub source: Option<StreamSource>,
-    pub client_name: Option<&'static str>,
+    pub client_name: Option<String>,
     pub from_cache: bool,
     pub cache_bytes: Option<u64>,
     pub mime_type: Option<String>,
@@ -50,11 +49,10 @@ impl Player {
         let current = self.position_now() as f64 / 1000.0;
         let duration = state.duration_ms as f64 / 1000.0;
         let (received, fraction, downloading) = match loaded.map(|(p, _)| &p.input) {
-            Some(Input::Http(source)) => {
-                let fraction = f64::from(source.buffered_fraction());
-                (source.bytes_received(), fraction, fraction < 1.0)
+            Some(input) => {
+                let fraction = f64::from(input.buffered_fraction());
+                (input.bytes_received(), fraction, fraction < 1.0)
             }
-            Some(Input::File(_)) => (0, 1.0, false),
             None => (0, 0.0, false),
         };
         let buffered_end = duration * fraction;
@@ -64,7 +62,7 @@ impl Player {
             track_id: track.map(|t| t.id.clone()),
             video_id: track.filter(|t| !t.is_local()).map(|t| t.id.clone()),
             source: meta.map(|m| m.source),
-            client_name: meta.and_then(|m| m.client),
+            client_name: meta.and_then(|m| m.client.clone()),
             from_cache,
             cache_bytes: meta.filter(|_| from_cache).and_then(|m| m.content_length),
             mime_type: meta.and_then(|m| m.mime_type.clone()),

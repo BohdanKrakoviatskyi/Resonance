@@ -19,8 +19,8 @@ use crate::{
     i18n::t,
     router::{CollectionKind, Preview, Route, navigate},
     state::{
-        CachedTracks, Import, Library, LocalTracks, Modals, SavedKind, SidebarPrefs,
-        import_store::ImportStatus,
+        CachedTracks, Import, LocalTracks, Modals, SavedKind, SidebarPrefs,
+        import_store::ImportStatus, liked_songs,
         modal_store::{Modal, RemoveLibraryDetail},
     },
     theme::{ActiveTheme as _, radius, text, white},
@@ -251,7 +251,7 @@ fn with_menu(
 }
 
 fn item_menu(item: &Item, cx: &App) -> Vec<MenuItem> {
-    if item.origin == Origin::Youtube {
+    if item.origin.is_account() {
         return Vec::new();
     }
     let mut menu = Vec::new();
@@ -322,9 +322,17 @@ fn route_of(item: &Item) -> Route {
     }
 }
 
+fn source_badge(item: &Item) -> Option<SourceBadge> {
+    match item.origin {
+        Origin::Youtube => Some(SourceBadge::new()),
+        Origin::SoundCloud => Some(SourceBadge::soundcloud()),
+        Origin::Own | Origin::Saved => None,
+    }
+}
+
 fn badge(item: &Item, cx: &App) -> Option<AnyElement> {
-    if item.origin == Origin::Youtube {
-        return Some(SourceBadge::new().into_any_element());
+    if let Some(badge) = source_badge(item) {
+        return Some(badge.into_any_element());
     }
     (item.kind == Kind::Playlist && SidebarPrefs::global(cx).read(cx).is_pinned(&item.id)).then(
         || {
@@ -446,9 +454,7 @@ fn item_row(item: &Item, cx: &mut Context<LibraryPage>) -> AnyElement {
         .min_w_0()
         .items_center()
         .gap(px(6.))
-        .when(item.origin == Origin::Youtube, |line| {
-            line.child(SourceBadge::new().md())
-        })
+        .children(source_badge(item).map(SourceBadge::md))
         .child(truncated(item.subtitle.clone()))
         .into_any_element();
     let count = item.track_count.map(|count| {
@@ -530,7 +536,7 @@ impl LibraryPage {
             let prefs = prefs.read(cx);
             (prefs.show_cached(), prefs.show_local())
         };
-        let liked = Library::global(cx).read(cx).liked().len();
+        let liked = liked_songs(cx).len();
         let mut nodes = vec![
             builtin(
                 view,

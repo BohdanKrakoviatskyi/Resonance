@@ -20,10 +20,10 @@ use crate::{
     i18n::t,
     innertube::account,
     models::Release,
-    runtime,
+    runtime, soundcloud,
     state::{
-        CachedTracks, Import, Library, LocalTracks, Modals, SidebarPrefs, YoutubeAuth,
-        YoutubeStatus,
+        AccountLikes, CachedTracks, Import, Library, LocalTracks, Modals, MusicService, Services,
+        SidebarPrefs, SoundCloudAuth, YoutubeAuth, YoutubeStatus,
     },
     storage,
     theme::{ActiveTheme as _, font},
@@ -59,6 +59,10 @@ pub struct LibraryPage {
     youtube: Vec<Release>,
     youtube_session: Option<SharedString>,
     youtube_task: Option<Task<()>>,
+    soundcloud: Vec<Release>,
+    /// Whose playlists `soundcloud` are.
+    soundcloud_user: Option<u64>,
+    soundcloud_task: Option<Task<()>>,
     scroll: ScrollHandle,
     width: Pixels,
     _subscriptions: Vec<Subscription>,
@@ -89,12 +93,18 @@ impl LibraryPage {
         });
         let subscriptions = vec![
             cx.observe(&Library::global(cx), |_, _, cx| cx.notify()),
+            cx.observe(&AccountLikes::global(cx), |_, _, cx| cx.notify()),
+            cx.observe(&Services::global(cx), |_, _, cx| cx.notify()),
             cx.observe(&SidebarPrefs::global(cx), |_, _, cx| cx.notify()),
             cx.observe(&CachedTracks::global(cx), |_, _, cx| cx.notify()),
             cx.observe(&LocalTracks::global(cx), |_, _, cx| cx.notify()),
             cx.observe(&Import::global(cx), |_, _, cx| cx.notify()),
             cx.observe(&YoutubeAuth::global(cx), |this: &mut Self, _, cx| {
                 this.load_youtube(cx);
+                cx.notify();
+            }),
+            cx.observe(&SoundCloudAuth::global(cx), |this: &mut Self, _, cx| {
+                this.load_soundcloud(cx);
                 cx.notify();
             }),
             cx.subscribe(&search, |this: &mut Self, input, event, cx| match event {
@@ -118,11 +128,15 @@ impl LibraryPage {
             youtube: Vec::new(),
             youtube_session: None,
             youtube_task: None,
+            soundcloud: Vec::new(),
+            soundcloud_user: None,
+            soundcloud_task: None,
             scroll: ScrollHandle::new(),
             width: px(0.),
             _subscriptions: subscriptions,
         };
         page.load_youtube(cx);
+        page.load_soundcloud(cx);
         page
     }
 
@@ -132,6 +146,7 @@ impl LibraryPage {
         if session == self.youtube_session {
             return;
         }
+        AccountLikes::global(cx).update(cx, |likes, cx| likes.ensure(MusicService::Youtube, cx));
         self.youtube_session = session.clone();
         self.youtube.clear();
         self.youtube_task = session.map(|_| {
@@ -145,6 +160,44 @@ impl LibraryPage {
                     Ok(Err(error)) => log::warn!("account playlists: {error}"),
                     Err(error) => log::warn!("account playlists: {error}"),
                 });
+            })
+        });
+    }
+
+    /// The SoundCloud account's own and liked playlists.
+    fn load_soundcloud(&mut self, cx: &mut Context<Self>) {
+        let user = SoundCloudAuth::global(cx)
+            .read(cx)
+            .profile()
+            .map(|profile| profile.id);
+        if user == self.soundcloud_user {
+            return;
+        }
+        AccountLikes::global(cx).update(cx, |likes, cx| likes.ensure(MusicService::SoundCloud, cx));
+        self.soundcloud_user = user;
+        self.soundcloud.clear();
+        self.soundcloud_task = user.map(|_| {
+            cx.spawn(async move |this, cx| {
+                let mut playlists = match runtime::io(soundcloud::account::playlists()).await {
+                    Ok(Ok(playlists)) => playlists,
+                    Ok(Err(error)) => return log::warn!("soundcloud playlists: {error}"),
+                    Err(error) => return log::warn!("soundcloud playlists: {error}"),
+                };
+                let shown = playlists.clone();
+                let _ = this.update(cx, |this, cx| {
+                    this.soundcloud = shown;
+                    cx.notify();
+                });
+                let with_covers = runtime::io(async move {
+                    soundcloud::account::find_covers(&mut playlists).await;
+                    playlists
+                });
+                if let Ok(playlists) = with_covers.await {
+                    let _ = this.update(cx, |this, cx| {
+                        this.soundcloud = playlists;
+                        cx.notify();
+                    });
+                }
             })
         });
     }
@@ -309,13 +362,19 @@ impl LibraryPage {
 
 impl Render for LibraryPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let items = items::collect(
+        let services = Services::global(cx).read(cx);
+        let account = match services.current(cx) {
+            MusicService::Youtube => &self.youtube,
+            MusicService::SoundCloud => &self.soundcloud,
+        };
+        let mut items = items::collect(
             Library::global(cx).read(cx),
-            &self.youtube,
+            account,
             self.tab,
             &self.query,
             SidebarPrefs::global(cx).read(cx).pinned_playlist_ids(),
         );
+        items.retain(|item| item.origin == items::Origin::Own || services.shows(&item.id, cx));
         self.load_more(items.len(), window);
         let visible = &items[..items.len().min(self.visible[self.tab.index()])];
         let content = self.render_items(visible, cx);

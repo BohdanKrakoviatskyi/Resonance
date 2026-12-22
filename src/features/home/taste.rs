@@ -6,7 +6,7 @@ use gpui::App;
 
 use crate::{
     models::Track,
-    state::{History, Library, wave_prefs_store::WaveDiscovery},
+    state::{History, Library, Services, liked_songs, wave_prefs_store::WaveDiscovery},
 };
 
 const LIKE_WEIGHT: u32 = 3;
@@ -29,7 +29,7 @@ pub struct Style {
     pub share: f32,
 }
 
-/// Likes and history without local files and hidden tracks.
+/// Likes and history of the shown service, without local files and hidden tracks.
 #[derive(Default)]
 pub struct Taste {
     pub liked: Vec<Track>,
@@ -41,9 +41,12 @@ impl Taste {
     pub fn read(cx: &App) -> Self {
         let library = Library::global(cx);
         let library = library.read(cx);
-        let usable = |track: &&Track| !track.is_local() && !library.is_track_hidden(track);
+        let services = Services::global(cx).read(cx);
+        let usable = |track: &&Track| {
+            !track.is_local() && !library.is_track_hidden(track) && services.shows(&track.id, cx)
+        };
         Self {
-            liked: library.liked().iter().filter(usable).cloned().collect(),
+            liked: liked_songs(cx).iter().filter(usable).cloned().collect(),
             plays: History::global(cx)
                 .read(cx)
                 .items()

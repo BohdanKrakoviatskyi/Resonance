@@ -22,12 +22,14 @@ use symphonia::core::{
     units::Time,
 };
 
-use super::buffer::HttpSource;
+use super::{buffer::HttpSource, hls::HlsSource};
+use crate::innertube;
 
 /// Where the bytes of a track come from.
 #[derive(Clone)]
 pub enum Input {
     Http(Arc<HttpSource>),
+    Hls(Arc<HlsSource>),
     File(PathBuf),
 }
 
@@ -38,8 +40,35 @@ impl Input {
     fn open(&self, cancel: &Arc<AtomicBool>) -> io::Result<Box<dyn ReadSeek>> {
         Ok(match self {
             Self::Http(source) => Box::new(source.cursor(cancel.clone())),
+            Self::Hls(source) => Box::new(source.cursor(cancel.clone())),
             Self::File(path) => Box::new(File::open(path)?),
         })
+    }
+
+    /// Why the download gave up.
+    pub fn error(&self) -> Option<innertube::Error> {
+        match self {
+            Self::Http(source) => source.error(),
+            Self::Hls(source) => source.error(),
+            Self::File(_) => None,
+        }
+    }
+
+    /// How much of the track is there without a gap from the reader on, 0..1.
+    pub fn buffered_fraction(&self) -> f32 {
+        match self {
+            Self::Http(source) => source.buffered_fraction(),
+            Self::Hls(source) => source.buffered_fraction(),
+            Self::File(_) => 1.0,
+        }
+    }
+
+    pub fn bytes_received(&self) -> u64 {
+        match self {
+            Self::Http(source) => source.bytes_received(),
+            Self::Hls(source) => source.bytes_received(),
+            Self::File(_) => 0,
+        }
     }
 }
 
@@ -95,9 +124,16 @@ struct Index {
     /// `(start seconds, byte offset)` per fragment.
     fragments: Vec<(f64, u64)>,
     duration: f64,
+    /// Where the last indexed fragment ends.
+    end: u64,
 }
 
-fn parse_sidx(body: &[u8], end: u64) -> Option<(Vec<(f64, u64)>, f64)> {
+/// Fragments as in [`Index`], their duration in seconds and where the last one ends.
+type Sidx = (Vec<(f64, u64)>, f64, u64);
+
+const SIDX_LIMIT: u64 = 1 << 20;
+
+fn parse_sidx(body: &[u8], end: u64) -> Option<Sidx> {
     let be = |at: usize, len: usize| -> Option<u64> {
         Some(
             body.get(at..at + len)?
@@ -123,7 +159,68 @@ fn parse_sidx(body: &[u8], end: u64) -> Option<(Vec<(f64, u64)>, f64)> {
         offset += size;
         time += be(at + 4, 4)? as f64 / timescale;
     }
-    Some((fragments, time))
+    Some((fragments, time, offset))
+}
+
+/// The segments of an HLS stream as fragments; their offsets are segment numbers, which is what
+/// its reader seeks by.
+fn hls_index(source: &HlsSource) -> Index {
+    Index {
+        header_len: 0,
+        fragments: source.starts().zip(0..).collect(),
+        duration: source.duration(),
+        end: 0,
+    }
+}
+
+/// The whole index of a file. One saved from an HLS stream has a `sidx` in every segment, each
+/// for its own few seconds, so reading only the first would make the track that short.
+fn read_file_index(reader: &mut dyn ReadSeek) -> io::Result<Option<Index>> {
+    let Some(mut index) = read_index(reader)? else {
+        return Ok(None);
+    };
+    while let Some((fragments, duration, end)) = next_sidx(reader, index.end)? {
+        let start = index.duration;
+        let later = fragments
+            .into_iter()
+            .map(|(time, offset)| (start + time, offset));
+        index.fragments.extend(later);
+        index.duration += duration;
+        index.end = end;
+    }
+    Ok(Some(index))
+}
+
+/// The `sidx` of the segment at `at`, `None` at the end of the file.
+fn next_sidx(reader: &mut dyn ReadSeek, mut at: u64) -> io::Result<Option<Sidx>> {
+    for _ in 0..16 {
+        let Some((kind, size)) = box_at(reader, at)? else {
+            return Ok(None);
+        };
+        if &kind == b"sidx" && size < SIDX_LIMIT {
+            let mut body = vec![0; size as usize - 8];
+            reader.read_exact(&mut body)?;
+            // an index that covers nothing would be read forever
+            return Ok(parse_sidx(&body, at + size).filter(|(_, _, end)| *end > at + size));
+        }
+        if matches!(&kind, b"moof" | b"mdat") {
+            return Ok(None);
+        }
+        at += size;
+    }
+    Ok(None)
+}
+
+/// The kind and size of the box at `at`; the reader is left at its body.
+fn box_at(reader: &mut dyn ReadSeek, at: u64) -> io::Result<Option<([u8; 4], u64)>> {
+    reader.seek(SeekFrom::Start(at))?;
+    let mut header = [0; 8];
+    if reader.read_exact(&mut header).is_err() {
+        return Ok(None);
+    }
+    let [a, b, c, d, kind @ ..] = header;
+    let size = u64::from(u32::from_be_bytes([a, b, c, d]));
+    Ok((size >= 8).then_some((kind, size)))
 }
 
 /// Reads the top-level boxes up to the first fragment.
@@ -131,29 +228,25 @@ fn read_index(reader: &mut dyn ReadSeek) -> io::Result<Option<Index>> {
     let mut at = 0u64;
     let mut sidx = None;
     for _ in 0..16 {
-        reader.seek(SeekFrom::Start(at))?;
-        let mut header = [0; 8];
-        if reader.read_exact(&mut header).is_err() {
+        let Some((kind, size)) = box_at(reader, at)? else {
             break;
-        }
-        let size = u64::from(u32::from_be_bytes([
-            header[0], header[1], header[2], header[3],
-        ]));
-        let kind = &header[4..];
+        };
+        let kind = &kind;
         if at == 0 && kind != b"ftyp" {
             break;
         }
         if kind == b"moof" {
-            return Ok(sidx.map(|(fragments, duration)| Index {
+            return Ok(sidx.map(|(fragments, duration, end)| Index {
                 header_len: at,
                 fragments,
                 duration,
+                end,
             }));
         }
-        if size < 8 || kind == b"mdat" {
+        if kind == b"mdat" {
             break;
         }
-        if kind == b"sidx" && size < 1 << 20 {
+        if kind == b"sidx" && size < SIDX_LIMIT {
             let mut body = vec![0; size as usize - 8];
             reader.read_exact(&mut body)?;
             sidx = parse_sidx(&body, at + size);
@@ -191,6 +284,7 @@ fn open_reader(
     let mut inner = input.open(cancel)?;
     let len = match input {
         Input::Http(source) => source.len(),
+        Input::Hls(_) => None,
         Input::File(path) => std::fs::metadata(path).ok().map(|m| m.len()),
     };
     inner.seek(SeekFrom::Start(0))?;
@@ -230,7 +324,11 @@ fn open_reader(
 
 impl Decoder {
     pub fn open(input: Input, cancel: Arc<AtomicBool>) -> Result<Self, SymphoniaError> {
-        let index = read_index(input.open(&cancel)?.as_mut())?;
+        let index = match &input {
+            Input::Hls(source) => Some(hls_index(source)),
+            Input::File(_) => read_file_index(input.open(&cancel)?.as_mut())?,
+            Input::Http(_) => read_index(input.open(&cancel)?.as_mut())?,
+        };
         let splice = index
             .as_ref()
             .and_then(|i| Some((i.header_len, i.fragments.first()?.1)));
@@ -362,7 +460,7 @@ mod tests {
         }
         assert_eq!(
             parse_sidx(&body, 500),
-            Some((vec![(0.0, 516), (10.0, 616)], 15.0))
+            Some((vec![(0.0, 516), (10.0, 616)], 15.0, 816))
         );
     }
 }

@@ -107,6 +107,7 @@ fn test_data_dir() -> std::path::PathBuf {
 }
 
 pub mod accent_store;
+pub mod account_likes;
 pub mod audio_cache;
 pub mod cached_tracks_store;
 pub mod connectivity_store;
@@ -115,6 +116,7 @@ pub mod discord_settings_store;
 pub mod friends_store;
 pub mod hidden_store;
 pub mod history;
+pub mod import_match;
 pub mod import_store;
 pub mod library;
 pub mod local;
@@ -130,10 +132,12 @@ pub mod profile;
 pub mod saved;
 pub mod saved_tracks_store;
 pub mod search_history_store;
+pub mod services;
 pub mod share_store;
 pub mod shortcut_matching;
 pub mod shortcuts_store;
 pub mod sidebar_prefs_store;
+pub mod soundcloud_store;
 pub mod updater_store;
 pub mod wave_prefs_store;
 pub mod youtube_sign_in_store;
@@ -141,6 +145,7 @@ pub mod youtube_sign_in_store;
 #[allow(unused_imports)]
 pub use self::{
     accent_store::{Accent, accented},
+    account_likes::AccountLikes,
     cached_tracks_store::{CachedTrack, CachedTracks},
     connectivity_store::{ConnectionIssue, Connectivity},
     discord_link_store::DiscordLink,
@@ -160,12 +165,14 @@ pub use self::{
     profile::Profile,
     saved_tracks_store::SavedTracks,
     search_history_store::{SearchHistory, SearchHistoryItem},
+    services::{MusicService, Services, is_liked, liked_songs},
     share_store::Share,
     shortcuts_store::Shortcuts,
     sidebar_prefs_store::SidebarPrefs,
+    soundcloud_store::{SoundCloudAuth, SoundCloudStatus},
     updater_store::Updater,
     wave_prefs_store::WavePrefs,
-    youtube_sign_in_store::{YoutubeAuth, YoutubeStatus},
+    youtube_sign_in_store::{SignInReason, YoutubeAuth, YoutubeAuthEvent, YoutubeStatus},
 };
 
 pub fn stored_theme_mode() -> ThemeMode {
@@ -208,6 +215,9 @@ pub fn init(cx: &mut App) {
 
     connectivity_store::init(cx);
     youtube_sign_in_store::init(cx);
+    soundcloud_store::init(cx);
+    account_likes::init(cx);
+    services::init(cx);
     local_library_store::init(cx);
     cached_tracks_store::init(cx);
     saved_tracks_store::init(cx);

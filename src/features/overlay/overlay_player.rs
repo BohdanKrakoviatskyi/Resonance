@@ -102,6 +102,7 @@ impl OverlayPlayer {
                 cx.notify();
             }),
             cx.observe(&Library::global(cx), |_, _, cx| cx.notify()),
+            cx.observe(&crate::state::AccountLikes::global(cx), |_, _, cx| cx.notify()),
             cx.observe(&LyricsPrefs::global(cx), |_, _, cx| cx.notify()),
         ];
         let tick = cx.spawn(async move |this, cx| {
@@ -163,7 +164,7 @@ impl OverlayPlayer {
             duration_ms: duration_ms.max(1),
             liked: track
                 .as_ref()
-                .is_some_and(|track| Library::global(cx).read(cx).is_liked(&track.id)),
+                .is_some_and(|track| crate::state::is_liked(&track.id, cx)),
             track,
         }
     }
@@ -300,9 +301,7 @@ impl OverlayPlayer {
         let Some(track) = self.model(cx).track.filter(|track| !track.is_local()) else {
             return;
         };
-        Library::global(cx).update(cx, |library, cx| {
-            library.toggle_like(track, cx);
-        });
+        crate::features::player::controls::press_like(track, cx);
     }
 
     /// The miniplayer's own shortcuts, while the overlay has the keyboard.

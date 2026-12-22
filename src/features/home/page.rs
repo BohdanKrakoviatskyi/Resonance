@@ -23,7 +23,7 @@ use crate::{
     i18n::t,
     innertube, runtime,
     state::{
-        Connectivity, History, Library, Modals, SavedKind, modal_store::LibraryItemDetail,
+        AccountLikes, Connectivity, History, Library, Modals, MusicService, SavedKind, Services, modal_store::LibraryItemDetail,
         share_store,
     },
     theme::{self, ActiveTheme as _},
@@ -46,6 +46,7 @@ impl From<Item> for MenuTarget {
 }
 
 pub struct HomePage {
+    service: MusicService,
     feed: Option<Arc<Feed>>,
     feed_loading: bool,
     mixes: Vec<DailyMix>,
@@ -59,7 +60,7 @@ pub struct HomePage {
     pub(super) playlist_task: Option<Task<()>>,
     feed_task: Option<Task<()>>,
     mix_task: Option<Task<()>>,
-    _subscriptions: [Subscription; 3],
+    _subscriptions: [Subscription; 5],
 }
 
 impl HomePage {
@@ -68,7 +69,9 @@ impl HomePage {
         let library = Library::global(cx);
         let connectivity = Connectivity::global(cx);
         let online = connectivity.read(cx).is_online();
+        let services = Services::global(cx);
         let mut this = Self {
+            service: services.read(cx).current(cx),
             feed: None,
             feed_loading: false,
             mixes: Vec::new(),
@@ -83,6 +86,23 @@ impl HomePage {
             feed_task: None,
             mix_task: None,
             _subscriptions: [
+                cx.observe(&services, |this, services, cx| {
+                    let service = services.read(cx).current(cx);
+                    if service != this.service {
+                        this.service = service;
+                        this.scroll.set_offset(Point::default());
+                        this.load(cx);
+                    }
+                    cx.notify();
+                }),
+                // the mixes wait for likes to go by
+                cx.observe(&AccountLikes::global(cx), |this, likes, cx| {
+                    let ready = !likes.read(cx).of(this.service).is_loading();
+                    if ready && this.mixes.is_empty() && !this.mixes_loading {
+                        this.load_mixes(cx);
+                        cx.notify();
+                    }
+                }),
                 cx.observe(&history, |_, _, cx| cx.notify()),
                 cx.observe(&library, |_, _, cx| cx.notify()),
                 cx.observe(&connectivity, |this, connectivity, cx| {
@@ -99,29 +119,39 @@ impl HomePage {
                 }),
             ],
         };
-        match feed::cached() {
+        this.load(cx);
+        this
+    }
+
+    /// Shows the rows of the service, asking for what is not kept.
+    fn load(&mut self, cx: &mut Context<Self>) {
+        (self.feed, self.feed_task, self.feed_loading) = (None, None, false);
+        (self.mixes, self.mix_task, self.mixes_loading) = (Vec::new(), None, false);
+        let service = self.service;
+        AccountLikes::global(cx).update(cx, |likes, cx| likes.ensure(service, cx));
+        match feed::cached(service) {
             Some((feed, fresh)) => {
-                this.feed = Some(feed);
+                self.feed = Some(feed);
                 if !fresh {
-                    this.load_feed(cx);
+                    self.load_feed(cx);
                 }
             }
-            None => this.load_feed(cx),
+            None => self.load_feed(cx),
         }
-        this.load_mixes(cx);
-        this
+        self.load_mixes(cx);
     }
 
     fn load_feed(&mut self, cx: &mut Context<Self>) {
         self.feed_loading = true;
+        let service = self.service;
         self.feed_task = Some(cx.spawn(async move |this, cx| {
-            let answer = runtime::io(feed::load()).await;
+            let answer = runtime::io(feed::load(service)).await;
             this.update(cx, |this, cx| {
                 this.feed_loading = false;
                 match answer.map_err(innertube::Error::from).and_then(|r| r) {
                     Ok((feed, complete)) => {
                         let feed = Arc::new(feed);
-                        feed::keep(feed.clone(), complete);
+                        feed::keep(service, feed.clone(), complete);
                         this.feed = Some(feed);
                     }
                     // what is on screen stays
@@ -141,7 +171,7 @@ impl HomePage {
 
     /// Today's mixes from storage, or built now when there is enough to go by.
     fn load_mixes(&mut self, cx: &mut Context<Self>) {
-        if let Some(mixes) = daily_mixes::stored() {
+        if let Some(mixes) = daily_mixes::stored(self.service) {
             self.mixes = mixes;
             return;
         }
@@ -151,8 +181,9 @@ impl HomePage {
         }
         self.mixes_loading = true;
         let artists = taste.artists();
+        let service = self.service;
         self.mix_task = Some(cx.spawn(async move |this, cx| {
-            let mixes = runtime::io(daily_mixes::build(artists)).await;
+            let mixes = runtime::io(daily_mixes::build(service, artists)).await;
             this.update(cx, |this, cx| {
                 this.mixes_loading = false;
                 this.mixes = mixes.unwrap_or_default();
@@ -207,12 +238,14 @@ impl HomePage {
     fn recent(&self, cx: &App) -> Vec<Item> {
         let library = Library::global(cx);
         let library = library.read(cx);
+        let services = Services::global(cx).read(cx);
         let mut seen = HashSet::new();
         History::global(cx)
             .read(cx)
             .items()
             .iter()
             .map(|item| &item.track)
+            .filter(|track| track.is_local() || services.shows(&track.id, cx))
             .filter(|track| !library.is_track_hidden(track) && seen.insert(track.id.as_str()))
             .take(RECENT_LIMIT)
             .cloned()
@@ -363,7 +396,11 @@ impl HomePage {
             cx,
         );
         let recent = self.shelf("home-recent", "home.jumpBackIn", recent, 22., cx);
-        let popular = self.shelf("home-popular", "home.mostListened", popular, 22., cx);
+        let title = match Services::global(cx).read(cx).current(cx) {
+            MusicService::Youtube => "home.mostListened",
+            MusicService::SoundCloud => "home.trendingBadge",
+        };
+        let popular = self.shelf("home-popular", title, popular, 22., cx);
 
         div()
             .relative()

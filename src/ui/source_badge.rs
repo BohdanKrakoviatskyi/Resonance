@@ -1,5 +1,5 @@
-//! `features/library/ui/SourceBadge.tsx`: marks items that come from YouTube Music.
-//! (`shared/ui/SourceBadge.tsx` marked SoundCloud tracks, which this port does not have.)
+//! Marks library items that come from YouTube Music (`features/library/ui/SourceBadge.tsx`) and
+//! tracks that come from SoundCloud (`shared/ui/SourceBadge.tsx`).
 
 use gpui::{App, IntoElement, RenderOnce, Window, px};
 
@@ -8,11 +8,19 @@ use crate::ui::IconBadge;
 #[derive(IntoElement, Default)]
 pub struct SourceBadge {
     medium: bool,
+    soundcloud: bool,
 }
 
 impl SourceBadge {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn soundcloud() -> Self {
+        Self {
+            soundcloud: true,
+            ..Self::default()
+        }
     }
 
     /// The 15px variant.
@@ -24,7 +32,11 @@ impl SourceBadge {
 
 impl RenderOnce for SourceBadge {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
-        let badge = IconBadge::new("icons/mingcute/youtube-fill.svg", "YouTube Music");
+        let badge = if self.soundcloud {
+            IconBadge::new("icons/player/soundcloud.svg", "SoundCloud")
+        } else {
+            IconBadge::new("icons/mingcute/youtube-fill.svg", "YouTube Music")
+        };
         if self.medium {
             badge.md().glyph(px(11.))
         } else {

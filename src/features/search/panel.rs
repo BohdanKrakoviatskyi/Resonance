@@ -12,10 +12,9 @@ use gpui::{
 use super::model::{Filter, Hit, query_item};
 use crate::{
     i18n::t,
-    innertube::catalog,
     router::Router,
     runtime,
-    state::{Modals, MotionPrefs, SearchHistory},
+    state::{Modals, MotionPrefs, MusicService, SearchHistory, Services},
     theme::{self, ActiveTheme as _, radius},
     ui::{Spinner, TextInput, TextInputEvent},
     util::ease,
@@ -40,6 +39,7 @@ const BUTTON: [f32; 4] = [12., 104., 44., 36.];
 pub struct SearchPanel {
     pub(super) input: Entity<TextInput>,
     pub(super) query: String,
+    pub(super) service: MusicService,
     pub(super) filter: Filter,
     /// The last answer per filter, with the query it answered.
     pub(super) answers: HashMap<Filter, (String, Rc<Vec<Hit>>)>,
@@ -65,6 +65,7 @@ impl SearchPanel {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let input = cx.new(|cx| TextInput::new(cx).bare().placeholder(t("common.search")));
         let modals = Modals::global(cx);
+        let services = Services::global(cx);
         let history = SearchHistory::global(cx);
         let router = Router::global(cx);
         let subscriptions = vec![
@@ -78,6 +79,15 @@ impl SearchPanel {
                 this.set_open(open, window, cx);
             }),
             cx.observe(&history, |_, _, cx| cx.notify()),
+            cx.observe(&services, |this, services, cx| {
+                let service = services.read(cx).current(cx);
+                if service != this.service {
+                    this.service = service;
+                    this.answers.clear();
+                    this.suggestions.clear();
+                    this.set_filter(Filter::default_of(service), cx);
+                }
+            }),
             // moving to another page dismisses a panel with nothing typed
             cx.observe(&router, |this, _, cx| {
                 if this.open && this.query.trim().is_empty() {
@@ -85,10 +95,12 @@ impl SearchPanel {
                 }
             }),
         ];
+        let service = services.read(cx).current(cx);
         Self {
+            service,
             input,
             query: String::new(),
-            filter: Filter::All,
+            filter: Filter::default_of(service),
             answers: HashMap::new(),
             suggestions: Vec::new(),
             error: None,
@@ -183,7 +195,9 @@ impl SearchPanel {
         let query = self.query.trim().to_owned();
         let filter = self.filter;
         let answered = self.answers.get(&filter).is_some_and(|a| a.0 == query);
-        let Some(kind) = filter.kind() else { return };
+        let Some(source) = filter.source(self.service) else {
+            return;
+        };
         if query.chars().count() < MIN_QUERY || answered {
             return;
         }
@@ -193,7 +207,7 @@ impl SearchPanel {
             let typed = query.clone();
             self.suggest = Some(cx.spawn(async move |this, cx| {
                 cx.background_executor().timer(delay).await;
-                let answer = runtime::io(async move { catalog::suggestions(&typed).await }).await;
+                let answer = runtime::io(async move { source.suggestions(&typed).await }).await;
                 // the panel works without them, so a failure shows nothing
                 if let Ok(Ok(suggestions)) = answer {
                     let _ = this.update(cx, |this, cx| {
@@ -206,7 +220,7 @@ impl SearchPanel {
         self.request = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(delay).await;
             let asked = query.clone();
-            let answer = runtime::io(async move { catalog::search(&asked, kind).await }).await;
+            let answer = runtime::io(async move { source.search(&asked).await }).await;
             let answer = answer
                 .map_err(crate::innertube::Error::from)
                 .and_then(|a| a);

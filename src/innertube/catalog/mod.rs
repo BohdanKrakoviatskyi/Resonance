@@ -25,13 +25,18 @@ pub mod version_tags;
 #[allow(unused_imports)]
 pub use catalog::{artist, artist_image, radio, radio_with, track, tracks};
 #[allow(unused_imports)]
-pub use collections::{album, is_album_playlist_id, more_tracks, playlist};
+pub use collections::{
+    album, is_album_playlist_id, more_tracks, more_tracks_with, playlist, playlist_with,
+};
+#[allow(unused_imports)]
+pub use continuation::extract_continuation_token;
 #[allow(unused_imports)]
 pub use same_recording::without_repeated_recordings;
 #[allow(unused_imports)]
 pub use search::{SearchFilter, search, search_raw};
 #[allow(unused_imports)]
 pub use shelves::{charts, home, suggestions};
+pub use transport::Transport;
 
 #[cfg(test)]
 mod tests;

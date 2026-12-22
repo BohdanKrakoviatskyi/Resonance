@@ -1,14 +1,13 @@
-use std::{sync::Arc, time::Duration};
+use std::time::Duration;
 
 use gpui::{App, AppContext as _};
 
-use super::{LibraryModals, open_import_likes};
+use super::LibraryModals;
 use crate::{
-    innertube::account::AccountInfo,
     models::{Cover, Track, TrackArtist},
     snapshot::Snapshot,
     state::{
-        Import, Library, Modal, Modals, SavedKind, YoutubeAuth, YoutubeStatus,
+        Import, Library, Modal, Modals, SavedKind,
         import_store::{ImportJob, ImportResult, ImportReview, ImportStatus},
         modal_store::{LibraryItemDetail, RemovePlaylistDetail},
     },
@@ -134,13 +133,14 @@ fn snapshot_confirm_dialogs() {
                 created_at: String::new(),
                 finished_at: None,
             });
-            import.approved_tracks = vec![track("a", "a"), track("b", "b")];
+            import.approved_tracks = vec![(3, track("a", "a")), (4, track("b", "b"))];
             import.review_items = (0..3)
                 .map(|i| ImportReview {
                     id: i.to_string(),
                     source_title: format!("Source song {i}"),
                     source_artists: "Someone".into(),
                     proposed_track: (i != 1).then(|| track("dQw4w9WgXcQ", "Proposed match")),
+                    likely: true,
                     position: i,
                 })
                 .collect();
@@ -154,18 +154,4 @@ fn snapshot_confirm_dialogs() {
             job_id: "job".into(),
         },
     );
-
-    shot.settle(Duration::from_secs(1));
-    shot.update(|_, cx| {
-        YoutubeAuth::global(cx).update(cx, |auth, cx| {
-            auth.status = YoutubeStatus::SignedIn(Arc::new(AccountInfo {
-                name: "Test Listener".into(),
-                ..Default::default()
-            }));
-            cx.notify();
-        });
-        open_import_likes(cx);
-    });
-    shot.settle(Duration::from_millis(600));
-    shot.save("modal-likes");
 }

@@ -577,6 +577,7 @@
     "not_out_yet": "Not out yet",
     "premium_only": "Premium only",
     "playback_stopped_too_many_errors": "Playback stopped — too many tracks failed to load.",
+    "soundcloud_protected_title": "SoundCloud protects this track, skipping it",
     "youtube_refused_title": "YouTube is refusing this connection",
     "youtube_refused_description": "Audio from YouTube is blocked on this network. Turn off your VPN or proxy, or try another connection.",
     "speed_pitch": "Speed & Pitch",
@@ -2050,5 +2051,15 @@
     "kind_playlist": "Playlist",
     "kind_artist": "Artist",
     "kind_profile": "Profile"
+  },
+  "sign_in_window": {
+    "service_title": "Music service",
+    "service_description": "Liked songs, library, search and home show this service",
+    "title": "Sign in to {service}",
+    "hint": "Sign in to your account in the window that opens",
+    "use_code": "Use a code instead",
+    "unavailable": "Couldn't open the sign-in window",
+    "expired": "SoundCloud ended the session. Sign in again",
+    "account_like": "Liked in your {service} account. Remove the like there"
   }
 }

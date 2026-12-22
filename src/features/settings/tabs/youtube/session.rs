@@ -56,7 +56,7 @@ impl YoutubeSession {
                     self.load(cx);
                 }
             }
-            YoutubeStatus::Pending(_) => self.forget(),
+            YoutubeStatus::Window | YoutubeStatus::Pending(_) => self.forget(),
             YoutubeStatus::SignedOut => {
                 if self.seen.is_some() {
                     self.forget();

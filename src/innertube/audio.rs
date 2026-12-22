@@ -1,36 +1,40 @@
-//! Direct AAC streams of a video and their download: the port of `src/shared/youtube/innertube`.
+//! Audio streams of a video and their download, resolved the way Resonance does it
+//! (`src-tauri/src/yt/{proxy,resolver}.rs`).
 //!
-//! `player` is asked as [`VISIONOS`], then [`ANDROID_VR`]; neither needs authorization, a JS
-//! player or a PoToken, so the WEB_REMIX and TV playback paths of the original are left out.
+//! The clients of `clients.json` are asked in turn: two at once, the rest, then the TV and the
+//! embedded player, whose urls need the player script, then YouTube Music with the listener's
+//! cookies. A client YouTube refuses rests for ten minutes.
 
 use std::{
     collections::HashMap,
     future::Future,
-    sync::LazyLock,
+    net::{IpAddr, Ipv4Addr, Ipv6Addr},
+    sync::{Arc, LazyLock, Once},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use futures::{StreamExt, TryStreamExt};
+use futures::{StreamExt, TryStreamExt, stream::FuturesUnordered};
 use parking_lot::Mutex;
 use reqwest::header;
 use serde_json::{Value, json};
 use url::Url;
 
 use super::{
-    Error, RequestOptions, Result, http,
+    Error, Result,
+    clients::{self, Client, Gates, Registry, TV_KEY},
+    cookies, http,
     json::{list, text},
-    post_as,
-    profiles::{ANDROID_VR, Profile, VISIONOS},
-    visitor_data,
+    player_js::PlayerJsSolver,
+    send_v4, visitor_data,
 };
 
 /// What [`download_range`] answers.
 pub type Bytes = Vec<u8>;
 
-/// Start of the message when googlevideo refused the stream of every profile.
-pub const STREAMS_REFUSED_MESSAGE: &str = "YouTube refused every audio stream from this network";
-
-const PROFILES: [&Profile; 2] = [&VISIONOS, &ANDROID_VR];
+const PLAYER_URL: &str = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false";
+const PLAYER_TIMEOUT: Duration = Duration::from_secs(12);
+/// How many clients are asked at the same time for every track; the others only when these fail.
+const RACED: usize = 2;
 const CHUNK_SIZE: u64 = 1024 * 1024;
 const CONCURRENCY: usize = 4;
 const CHUNK_ATTEMPTS: usize = 2;
@@ -50,15 +54,14 @@ pub struct AudioStream {
     /// 0 when YouTube does not say.
     pub content_length: u64,
     pub itag: u32,
-    /// The profile that answered, e.g. `VISIONOS`.
-    pub client: &'static str,
+    /// The key of the client that answered, e.g. `VISIONOS`.
+    pub client: String,
     /// `None` when the url carries no `expire`; such a stream is not cached.
     pub expires_at: Option<SystemTime>,
 }
 
 #[derive(Default)]
 struct State {
-    last_working: Option<&'static Profile>,
     streams: HashMap<String, AudioStream>,
 }
 
@@ -78,6 +81,8 @@ pub fn to_video_id(track_id: &str) -> Option<&str> {
 struct Format {
     itag: u32,
     url: String,
+    /// The ciphered signature and the parameter its solution goes into.
+    cipher: Option<(String, String)>,
     mime_type: String,
     bitrate: u32,
     content_length: u64,
@@ -90,26 +95,42 @@ fn number(value: Option<&Value>) -> Option<u64> {
     value.as_u64().or_else(|| value.as_str()?.parse().ok())
 }
 
+fn query_param(url: &str, name: &str) -> Option<String> {
+    let url = Url::parse(url).ok()?;
+    let (_, value) = url.query_pairs().find(|(key, _)| key == name)?;
+    (!value.is_empty()).then(|| value.into_owned())
+}
+
+/// The url of a format and, when it is ciphered, the signature and the name of its parameter.
+fn location(raw: &Value) -> Option<(String, Option<(String, String)>)> {
+    if let Some(url) = text(raw, "/url").filter(|url| !url.is_empty()) {
+        return Some((url.to_owned(), None));
+    }
+    let cipher = text(raw, "/signatureCipher")?;
+    let fields: HashMap<String, String> = url::form_urlencoded::parse(cipher.as_bytes())
+        .into_owned()
+        .collect();
+    let parameter = fields.get("sp").map_or("sig", String::as_str).to_owned();
+    Some((
+        fields.get("url")?.clone(),
+        Some((fields.get("s")?.clone(), parameter)),
+    ))
+}
+
 fn formats(player: &Value) -> Vec<Format> {
     list(player, "/streamingData/adaptiveFormats")
         .iter()
         .filter_map(|raw| {
-            let url = text(raw, "/url").filter(|url| !url.is_empty())?;
+            let (url, cipher) = location(raw)?;
             let mime_type = text(raw, "/mimeType").filter(|mime| mime.starts_with("audio/"))?;
             let bitrate = number(raw.get("bitrate")).or_else(|| number(raw.get("averageBitrate")));
             let content_length = number(raw.get("contentLength"))
                 .filter(|length| *length > 0)
-                .or_else(|| {
-                    let url = Url::parse(url).ok()?;
-                    url.query_pairs()
-                        .find(|(key, _)| key == "clen")?
-                        .1
-                        .parse()
-                        .ok()
-                });
+                .or_else(|| query_param(&url, "clen")?.parse().ok());
             Some(Format {
                 itag: u32::try_from(number(raw.get("itag"))?).ok()?,
-                url: url.to_owned(),
+                url,
+                cipher,
                 mime_type: mime_type.to_owned(),
                 bitrate: bitrate.and_then(|b| u32::try_from(b).ok()).unwrap_or(0),
                 content_length: content_length.unwrap_or(0),
@@ -134,16 +155,14 @@ fn select_format(formats: Vec<Format>) -> Option<Format> {
                 139 => 1,
                 _ => 0,
             };
-            (format.default_track, rank, !format.drc, format.bitrate)
+            // a url that plays as it is does not depend on the player script
+            let plain = format.cipher.is_none() && query_param(&format.url, "n").is_none();
+            (format.default_track, rank, !format.drc, plain, format.bitrate)
         })
 }
 
-fn requires_bot_check(player: &Value) -> bool {
-    text(player, "/playabilityStatus/status") == Some("LOGIN_REQUIRED")
-}
-
 fn playability_error(player: &Value) -> Option<String> {
-    let status = text(player, "/playabilityStatus/status")?;
+    let status = text(player, "/playabilityStatus/status").unwrap_or("UNKNOWN");
     if status == "OK" {
         return None;
     }
@@ -151,14 +170,33 @@ fn playability_error(player: &Value) -> Option<String> {
     Some(reason.map_or_else(|| format!("Playability status {status}"), str::to_owned))
 }
 
+/// YouTube distrusts the session. "Sign in to confirm your age" is about the video instead.
+fn is_bot_wall(reason: &str) -> bool {
+    let reason = reason.to_lowercase();
+    (reason.contains("sign in to confirm") || reason.contains("please sign in"))
+        && !reason.contains("your age")
+        || reason.contains("not a bot")
+}
+
+/// No client will play this video.
+fn is_permanent(reason: &str) -> bool {
+    let reason = reason.to_lowercase();
+    [
+        "video unavailable",
+        "video is not available",
+        "private video",
+        "has been removed",
+        "not available in your country",
+        "blocked it in your country",
+        "copyright",
+        "account associated with this video has been terminated",
+    ]
+    .iter()
+    .any(|needle| reason.contains(needle))
+}
+
 fn expiry_of(url: &str) -> Option<SystemTime> {
-    let url = Url::parse(url).ok()?;
-    let seconds: u64 = url
-        .query_pairs()
-        .find(|(key, _)| key == "expire")?
-        .1
-        .parse()
-        .ok()?;
+    let seconds: u64 = query_param(url, "expire")?.parse().ok()?;
     if seconds == 0 {
         return None;
     }
@@ -172,98 +210,244 @@ fn is_google_video(url: &str) -> bool {
     })
 }
 
-/// `url` with its `range` query parameter set.
-fn with_range(url: &str, start: u64, end: u64) -> Result<String> {
+/// `url` with the solved parameters in place of the ciphered ones.
+fn with_params(url: &str, solved: &[(&str, String)]) -> Result<String> {
     let mut parsed =
         Url::parse(url).map_err(|error| Error::Parse(format!("stream url: {error}")))?;
     let kept: Vec<(String, String)> = parsed
         .query_pairs()
-        .filter(|(key, _)| key != "range")
+        .filter(|(key, _)| solved.iter().all(|(name, _)| key != name))
         .map(|(key, value)| (key.into_owned(), value.into_owned()))
         .collect();
     parsed
         .query_pairs_mut()
         .clear()
         .extend_pairs(kept)
-        .append_pair("range", &format!("{start}-{end}"));
+        .extend_pairs(solved);
     Ok(parsed.into())
 }
 
+type Solved = (Option<String>, Option<String>);
+
 /// Where the answers come from; tests replace it.
 trait Backend {
-    fn player(
+    fn player(&self, client: &Client, video_id: &str) -> impl Future<Output = Result<Value>> + Send;
+    /// The plain values of a ciphered signature and of the `n` parameter.
+    fn solve(
         &self,
-        profile: &'static Profile,
-        video_id: &str,
-    ) -> impl Future<Output = Result<Value>> + Send;
-    fn reset_session(&self);
+        signature: Option<&str>,
+        n: Option<&str>,
+    ) -> impl Future<Output = Result<Solved>> + Send;
+    /// Starts a new anonymous session; `false` when it was done too often lately.
+    fn renew_session(&self) -> bool;
+    /// The solved parameters of a url were refused: the player script may be out of date.
+    fn drop_player(&self);
     /// Errors when `url` cannot be read at `offset`.
     fn probe(&self, url: &str, offset: u64) -> impl Future<Output = Result<()>> + Send;
 }
 
 struct YouTube;
 
+static SOLVER: LazyLock<Arc<PlayerJsSolver>> = LazyLock::new(|| Arc::new(PlayerJsSolver::new()));
+
 impl Backend for YouTube {
-    async fn player(&self, profile: &'static Profile, video_id: &str) -> Result<Value> {
-        let body = json!({ "videoId": video_id, "contentCheckOk": true, "racyCheckOk": true });
-        post_as(profile, "player", body, RequestOptions::default()).await
+    async fn player(&self, client: &Client, video_id: &str) -> Result<Value> {
+        let timestamp = if client.needs_player {
+            let (_, timestamp) = SOLVER.ensure_ready(http()).await.map_err(Error::Parse)?;
+            Some(timestamp)
+        } else if client.send_cookie || client.is_embedded {
+            SOLVER.current_sts()
+        } else {
+            None
+        };
+        let visitor = if client.send_visitor_data {
+            visitor_data::get().await.unwrap_or_default()
+        } else {
+            String::new()
+        };
+        let account = if client.send_cookie {
+            cookies::for_playback()
+        } else {
+            None
+        };
+        let mut body = json!({
+            "videoId": video_id,
+            "context": client.context(video_id, &visitor),
+            "contentCheckOk": true,
+            "racyCheckOk": true,
+        });
+        if let Some(timestamp) = timestamp {
+            body["playbackContext"] = json!({ "contentPlaybackContext": {
+                "html5Preference": "HTML5_PREF_WANTS",
+                "signatureTimestamp": timestamp,
+            } });
+        }
+        let origin = client.origin();
+        let answer = send_v4(|http| {
+            let mut request = http
+                .post(PLAYER_URL)
+                .timeout(PLAYER_TIMEOUT)
+                .header(header::USER_AGENT, &client.user_agent)
+                .header("x-youtube-client-name", &client.client_id)
+                .header("x-youtube-client-version", &client.client_version)
+                .header(header::ORIGIN, origin)
+                .header(header::REFERER, format!("{origin}/"))
+                .json(&body);
+            if !visitor.is_empty() {
+                request = request.header("x-goog-visitor-id", &visitor);
+            }
+            if let Some(account) = &account {
+                request = request
+                    .header(header::AUTHORIZATION, account.authorization(origin))
+                    .header(header::COOKIE, &account.cookie)
+                    .header("x-goog-authuser", &account.auth_user)
+                    .header("x-origin", origin);
+            }
+            request
+        });
+        let answer = answer.await?;
+        let status = answer.status();
+        if !status.is_success() {
+            return Err(Error::http("player", status.as_u16()));
+        }
+        Ok(answer.json().await?)
     }
 
-    fn reset_session(&self) {
-        visitor_data::reset();
+    async fn solve(&self, signature: Option<&str>, n: Option<&str>) -> Result<Solved> {
+        SOLVER
+            .solve_sig_and_n(http(), signature, n)
+            .await
+            .map_err(Error::Parse)
+    }
+
+    fn renew_session(&self) -> bool {
+        visitor_data::renew()
+    }
+
+    fn drop_player(&self) {
+        SOLVER.invalidate_player();
     }
 
     async fn probe(&self, url: &str, offset: u64) -> Result<()> {
-        let response = http()
-            .get(with_range(url, offset, offset)?)
+        let response = range_request(url, offset, offset)
             .timeout(PROBE_TIMEOUT)
             .send()
             .await?;
         let status = response.status();
         if !status.is_success() {
-            return Err(Error::Http {
-                endpoint: "videoplayback".into(),
-                status: status.as_u16(),
-            });
+            return Err(stream_error(status));
         }
         Ok(())
     }
 }
 
+fn stream_error(status: reqwest::StatusCode) -> Error {
+    Error::Http {
+        endpoint: "videoplayback".into(),
+        status: status.as_u16(),
+    }
+}
+
 enum Failure {
-    /// `player` itself failed.
-    Player(Error),
-    /// googlevideo would not serve the url.
+    /// The track, the network or the answer is at fault.
+    Other(Error),
+    /// `player` turned the session away.
+    Blocked(Error),
+    /// googlevideo answered 403 to the url.
     Refused(Error),
 }
 
-async fn resolve_with(
+impl Failure {
+    fn of_player(error: Error) -> Self {
+        match error {
+            Error::Http {
+                status: 403 | 429, ..
+            } => Self::Blocked(error),
+            _ => Self::Other(error),
+        }
+    }
+
+    fn of_probe(error: Error) -> Self {
+        if is_refusal(&error) {
+            Self::Refused(error)
+        } else {
+            Self::Other(error)
+        }
+    }
+
+    fn error(&self) -> &Error {
+        let (Self::Other(error) | Self::Blocked(error) | Self::Refused(error)) = self;
+        error
+    }
+
+    fn is_distrust(&self) -> bool {
+        matches!(self, Self::Blocked(_) | Self::Refused(_))
+    }
+}
+
+/// googlevideo will not serve this url, now or later.
+pub fn is_refusal(error: &Error) -> bool {
+    matches!(
+        error,
+        Error::Http {
+            status: 401 | 403,
+            ..
+        }
+    )
+}
+
+async fn ask(
     backend: &impl Backend,
-    profile: &'static Profile,
+    client: &Client,
     video_id: &str,
 ) -> std::result::Result<AudioStream, Failure> {
-    let ask = || backend.player(profile, video_id);
-    let mut response = ask().await.map_err(Failure::Player)?;
-    if requires_bot_check(&response) {
-        backend.reset_session();
-        response = ask().await.map_err(Failure::Player)?;
-    }
+    let response = backend
+        .player(client, video_id)
+        .await
+        .map_err(Failure::of_player)?;
     if let Some(reason) = playability_error(&response) {
-        return Err(Failure::Player(Error::Unplayable(reason)));
+        let blocked = is_bot_wall(&reason);
+        let error = Error::Unplayable(reason);
+        return Err(if blocked {
+            Failure::Blocked(error)
+        } else {
+            Failure::Other(error)
+        });
     }
     let Some(best) = select_format(formats(&response)) else {
-        return Err(Failure::Player(Error::Unplayable(
-            "no direct AAC audio format".into(),
+        return Err(Failure::Other(Error::Unplayable(
+            "no AAC audio format".into(),
         )));
     };
+    let mut url = best.url;
+    let n = query_param(&url, "n");
+    let solved = best.cipher.is_some() || n.is_some();
+    if solved {
+        let signature = best.cipher.as_ref().map(|(signature, _)| signature.as_str());
+        let (signature, n) = backend
+            .solve(signature, n.as_deref())
+            .await
+            .map_err(Failure::Other)?;
+        let mut params = Vec::new();
+        if let (Some((_, parameter)), Some(signature)) = (&best.cipher, signature) {
+            params.push((parameter.as_str(), signature));
+        }
+        if let Some(n) = n {
+            params.push(("n", n));
+        }
+        url = with_params(&url, &params).map_err(Failure::Other)?;
+    }
     // the last byte: some urls serve the first megabyte and refuse the rest
     let offset = best.content_length.saturating_sub(1);
-    backend
-        .probe(&best.url, offset)
-        .await
-        .map_err(Failure::Refused)?;
+    if let Err(error) = backend.probe(&url, offset).await {
+        let failure = Failure::of_probe(error);
+        if solved && matches!(failure, Failure::Refused(_)) {
+            backend.drop_player();
+        }
+        return Err(failure);
+    }
     Ok(AudioStream {
-        expires_at: expiry_of(&best.url),
+        expires_at: expiry_of(&url),
         mime_type: best
             .mime_type
             .split(';')
@@ -278,59 +462,137 @@ async fn resolve_with(
         },
         content_length: best.content_length,
         itag: best.itag,
-        client: profile.name,
-        url: best.url,
+        client: client.key.clone(),
+        url,
     })
+}
+
+/// Asks `clients` at the same time; the first stream wins, a refused client goes behind its gate.
+async fn race(
+    backend: &impl Backend,
+    gates: &Gates,
+    clients: &[Client],
+    video_id: &str,
+    failures: &mut Vec<(Client, Failure)>,
+) -> Option<AudioStream> {
+    let mut asked: FuturesUnordered<_> = clients
+        .iter()
+        .map(|client| async move { (client, ask(backend, client, video_id).await) })
+        .collect();
+    while let Some((client, answer)) = asked.next().await {
+        match answer {
+            Ok(stream) => return Some(stream),
+            Err(failure) => {
+                let error = failure.error();
+                log::warn!("{} gave no audio for {video_id}: {error}", client.key);
+                if failure.is_distrust() {
+                    gates.close(&client.key);
+                }
+                failures.push((client.clone(), failure));
+            }
+        }
+    }
+    None
 }
 
 async fn resolve_using(
     backend: &impl Backend,
-    preferred: Option<&'static Profile>,
+    registry: &Registry,
+    gates: &Gates,
+    signed_in: bool,
     video_id: &str,
-) -> Result<(AudioStream, &'static Profile)> {
-    let mut order = PROFILES.to_vec();
-    order.sort_by_key(|profile| preferred.is_none_or(|preferred| preferred.name != profile.name));
+) -> Result<AudioStream> {
+    let ladder = &registry.stream_ladder;
+    let open = |clients: &[Client]| -> Vec<Client> {
+        clients
+            .iter()
+            .filter(|client| gates.is_open(&client.key))
+            .cloned()
+            .collect()
+    };
     let mut failures = Vec::new();
-    for profile in order {
-        match resolve_with(backend, profile, video_id).await {
-            Ok(stream) => return Ok((stream, profile)),
-            Err(failure) => {
-                let (Failure::Player(error) | Failure::Refused(error)) = &failure;
-                log::warn!("{} gave no audio for {video_id}: {error}", profile.name);
-                failures.push((profile.name, failure));
-            }
+    let mut rest = open(ladder);
+    let resting = rest.len() < ladder.len();
+    let first: Vec<_> = rest.drain(..rest.len().min(RACED)).collect();
+    if let Some(stream) = race(backend, gates, &first, video_id, &mut failures).await {
+        return Ok(stream);
+    }
+    if failures.iter().any(|(_, failure)| failure.is_distrust()) && backend.renew_session() {
+        log::warn!("{video_id}: refused, asking again in a new session");
+        gates.open_all();
+        failures.clear();
+        rest = ladder.clone();
+    }
+    if let Some(stream) = race(backend, gates, &rest, video_id, &mut failures).await {
+        return Ok(stream);
+    }
+
+    let embedded = ladder
+        .iter()
+        .find(|client| client.is_embedded)
+        .map(|client| Client {
+            send_visitor_data: false,
+            needs_player: true,
+            ..client.clone()
+        });
+    let music = signed_in.then(|| Client {
+        needs_player: true,
+        ..registry.web_remix.clone()
+    });
+    let mut last = vec![Client::tv()];
+    last.retain(|client| gates.is_open(&client.key));
+    last.extend(embedded);
+    last.extend(music);
+    for client in last {
+        let client = std::slice::from_ref(&client);
+        if let Some(stream) = race(backend, gates, client, video_id, &mut failures).await {
+            return Ok(stream);
         }
     }
-    Err(summarize(failures))
+    // nothing is left to prefer, so the next attempt starts from the top again
+    gates.open_all();
+    Err(summarize(&failures, resting))
 }
 
-fn summarize(failures: Vec<(&str, Failure)>) -> Error {
-    let offline = failures.iter().find_map(|(_, failure)| match failure {
-        Failure::Player(error @ Error::Network(_)) => Some(error.clone()),
-        _ => None,
-    });
-    if let Some(error) = offline
+/// `resting`: some clients were not asked, because YouTube had refused them for an earlier track.
+fn summarize(failures: &[(Client, Failure)], resting: bool) -> Error {
+    if let Some((_, first)) = failures.first()
         && failures
             .iter()
-            .all(|(_, f)| matches!(f, Failure::Player(Error::Network(_))))
+            .all(|(_, failure)| matches!(failure.error(), Error::Network(_)))
     {
-        return error;
+        return first.error().clone();
     }
-    let refused = failures
-        .iter()
-        .all(|(_, f)| matches!(f, Failure::Refused(_)));
+    // the embedded player also says so about videos that only may not be embedded
+    let gone = failures.iter().any(|(client, failure)| {
+        !client.is_embedded
+            && matches!(failure.error(), Error::Unplayable(reason) if is_permanent(reason))
+    });
     let details = failures
         .iter()
-        .map(|(client, failure)| match failure {
-            Failure::Player(error) | Failure::Refused(error) => format!("{client}: {error}"),
-        })
+        .map(|(client, failure)| format!("{}: {}", client.key, failure.error()))
         .collect::<Vec<_>>()
         .join("; ");
-    Error::Unplayable(if refused {
-        format!("{STREAMS_REFUSED_MESSAGE} ({details}).")
+    if !gone && (resting || failures.iter().any(|(_, failure)| failure.is_distrust())) {
+        Error::Refused(details)
     } else {
-        format!("Direct audio resolution failed ({details}).")
-    })
+        Error::Unplayable(format!("No client gave audio ({details})."))
+    }
+}
+
+static GATES: LazyLock<Gates> = LazyLock::new(Gates::default);
+
+/// Gets ready what a later track may need, without holding up this one.
+fn warm_up() {
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        tokio::spawn(async {
+            clients::sync().await;
+            if let Err(error) = SOLVER.ensure_ready(http()).await {
+                log::warn!("player script: {error}");
+            }
+        });
+    });
 }
 
 fn fresh(stream: &AudioStream, now: SystemTime) -> bool {
@@ -344,26 +606,32 @@ pub async fn resolve(video_id: impl AsRef<str>) -> Result<AudioStream> {
     let track_id = video_id.as_ref();
     let video_id = to_video_id(track_id)
         .ok_or_else(|| Error::Unplayable(format!("Track {track_id} is not a YouTube video.")))?;
-    let preferred = {
-        let state = STATE.lock();
-        if let Some(stream) = state
-            .streams
-            .get(video_id)
-            .filter(|s| fresh(s, SystemTime::now()))
-        {
-            return Ok(stream.clone());
-        }
-        state.last_working
-    };
-    let (stream, profile) = resolve_using(&YouTube, preferred, video_id).await?;
+    if let Some(stream) = cached(video_id) {
+        return Ok(stream);
+    }
+    warm_up();
+    let signed_in = cookies::for_playback().is_some();
+    let registry = clients::registry();
+    let stream = resolve_using(&YouTube, &registry, &GATES, signed_in, video_id).await?;
     let now = SystemTime::now();
     let mut state = STATE.lock();
-    state.last_working = Some(profile);
     state.streams.retain(|_, cached| fresh(cached, now));
     if fresh(&stream, now) {
         state.streams.insert(video_id.to_owned(), stream.clone());
     }
     Ok(stream)
+}
+
+/// Makes `stream` the current one of the video.
+#[cfg(test)]
+pub fn remember(video_id: &str, stream: AudioStream) {
+    STATE.lock().streams.insert(video_id.to_owned(), stream);
+}
+
+fn cached(video_id: &str) -> Option<AudioStream> {
+    let state = STATE.lock();
+    let stream = state.streams.get(video_id)?;
+    fresh(stream, SystemTime::now()).then(|| stream.clone())
 }
 
 /// Drop the cached stream after its url stopped working.
@@ -373,21 +641,60 @@ pub fn forget(video_id: &str) {
     }
 }
 
+/// Another stream of the video after googlevideo refused `refused`; its client rests from now on.
+pub async fn replace(video_id: &str, refused: &AudioStream) -> Result<AudioStream> {
+    let known = to_video_id(video_id).and_then(cached);
+    // somebody else has replaced it already
+    if let Some(stream) = known.filter(|stream| stream.url != refused.url) {
+        return Ok(stream);
+    }
+    forget(video_id);
+    GATES.close(&refused.client);
+    if refused.client == TV_KEY {
+        SOLVER.invalidate_player();
+    }
+    resolve(video_id).await
+}
+
+/// googlevideo ties a url to the address and the client that asked for it.
+fn stream_http(url: &str) -> &'static reqwest::Client {
+    fn bound(address: IpAddr) -> reqwest::Client {
+        reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(8))
+            .local_address(address)
+            .build()
+            .unwrap_or_default()
+    }
+    static V4: LazyLock<reqwest::Client> = LazyLock::new(|| bound(Ipv4Addr::UNSPECIFIED.into()));
+    static V6: LazyLock<reqwest::Client> = LazyLock::new(|| bound(Ipv6Addr::UNSPECIFIED.into()));
+    match query_param(url, "ip").and_then(|ip| ip.parse().ok()) {
+        Some(IpAddr::V4(_)) => &V4,
+        Some(IpAddr::V6(_)) => &V6,
+        None => http(),
+    }
+}
+
+fn range_request(url: &str, start: u64, end: u64) -> reqwest::RequestBuilder {
+    let mut request = stream_http(url)
+        .get(url)
+        .header(header::RANGE, format!("bytes={start}-{end}"))
+        .header(header::ACCEPT_ENCODING, "identity");
+    if is_google_video(url)
+        && let Some(agent) = query_param(url, "c").and_then(|name| clients::user_agent_of(&name))
+    {
+        request = request.header(header::USER_AGENT, agent);
+    }
+    request
+}
+
 async fn fetch_range(url: &str, start: u64, end: u64) -> Result<Bytes> {
-    let request = if is_google_video(url) {
-        http().get(with_range(url, start, end)?)
-    } else {
-        http()
-            .get(url)
-            .header(header::RANGE, format!("bytes={start}-{end}"))
-    };
-    let response = request.timeout(CHUNK_TIMEOUT).send().await?;
+    let response = range_request(url, start, end)
+        .timeout(CHUNK_TIMEOUT)
+        .send()
+        .await?;
     let status = response.status();
     if !status.is_success() {
-        return Err(Error::Http {
-            endpoint: "videoplayback".into(),
-            status: status.as_u16(),
-        });
+        return Err(stream_error(status));
     }
     let bytes = response.bytes().await?;
     let expected = end - start + 1;
@@ -420,10 +727,7 @@ async fn download_whole(url: &str) -> Result<Bytes> {
     let response = http().get(url).timeout(WHOLE_TIMEOUT).send().await?;
     let status = response.status();
     if !status.is_success() {
-        return Err(Error::Http {
-            endpoint: "videoplayback".into(),
-            status: status.as_u16(),
-        });
+        return Err(stream_error(status));
     }
     let total = response
         .headers()
