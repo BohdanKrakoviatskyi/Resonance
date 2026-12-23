@@ -14,10 +14,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::{
+    account_likes::AccountLikes,
     cached_tracks_store::CachedTracks,
     connectivity_store::Connectivity,
     library::Library,
     saved::{SavedLibrary, SavedTrackRecord, download_audio},
+    services::{MusicService, Services},
 };
 use crate::{
     innertube, lyrics,
@@ -112,6 +114,7 @@ pub struct SavedTracks {
     worker: Option<Task<()>>,
     reconciling: Option<Task<()>>,
     _library: Subscription,
+    _account_likes: Subscription,
 }
 
 global_store!(SavedTracks);
@@ -120,12 +123,30 @@ fn now_ms() -> i64 {
     chrono::Utc::now().timestamp_millis()
 }
 
+/// What is liked: the player's own likes and those of the signed-in accounts.
+fn liked_for_download(cx: &App) -> Vec<Track> {
+    let library = Library::global(cx).read(cx);
+    let accounts = AccountLikes::global(cx).read(cx);
+    let mut seen = HashSet::new();
+    library
+        .liked()
+        .iter()
+        .chain(accounts.of(MusicService::Youtube).tracks.iter())
+        .chain(accounts.of(MusicService::SoundCloud).tracks.iter())
+        .filter(|track| seen.insert(track.id.as_str()))
+        .cloned()
+        .collect()
+}
+
 pub(super) fn init(cx: &mut App) {
     let library = Arc::new(Mutex::new(SavedLibrary::open(
         storage::data_dir().join("saved-tracks"),
     )));
     let entity = cx.new(|cx: &mut Context<SavedTracks>| {
         let observed = cx.observe(&Library::global(cx), |this: &mut SavedTracks, _, cx| {
+            this.schedule_reconcile(RECONCILE_DEBOUNCE, cx);
+        });
+        let observed_likes = cx.observe(&AccountLikes::global(cx), |this: &mut SavedTracks, _, cx| {
             this.schedule_reconcile(RECONCILE_DEBOUNCE, cx);
         });
         let mut store = SavedTracks {
@@ -148,6 +169,7 @@ pub(super) fn init(cx: &mut App) {
             worker: None,
             reconciling: None,
             _library: observed,
+            _account_likes: observed_likes,
         };
         store.refresh(cx);
         store.schedule_reconcile(Duration::ZERO, cx);
@@ -302,7 +324,7 @@ impl SavedTracks {
 
     /// Deletes what is no longer liked and queues what is missing.
     fn reconcile(&mut self, cx: &mut Context<Self>) {
-        let liked = Library::global(cx).read(cx).liked().to_vec();
+        let liked = liked_for_download(cx);
         let wanted: HashSet<&str> = liked.iter().map(|t| t.id.as_str()).collect();
         // an unreadable library file must not delete the downloads
         if storage::load::<Value>("resonance_library_v1").is_some() {
@@ -335,6 +357,13 @@ impl SavedTracks {
             self.set_status(SyncPhase::Disabled, None, cx);
             return;
         }
+        // the likes of the signed-in accounts arrive after their own sync
+        let offered = Services::global(cx).read(cx).offered(cx);
+        AccountLikes::global(cx).update(cx, |likes, cx| {
+            for service in offered {
+                likes.ensure(service, cx);
+            }
+        });
         self.start_worker(cx);
     }
 
@@ -582,4 +611,52 @@ async fn save(
             log::error!("download not written: {error}");
             SaveError::Disk
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use gpui::TestAppContext;
+
+    use super::*;
+    use crate::{
+        soundcloud::session::Profile,
+        state::{SoundCloudAuth, SoundCloudStatus, YoutubeAuth, YoutubeStatus},
+    };
+
+    fn track(id: &str) -> Track {
+        Track {
+            id: id.into(),
+            title: id.into(),
+            ..Track::default()
+        }
+    }
+
+    #[gpui::test]
+    fn liked_for_download_keeps_account_likes(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            crate::state::install(YoutubeAuth::default(), cx).update(cx, |auth, _| {
+                auth.status = YoutubeStatus::SignedIn(Arc::new(Default::default()));
+            });
+            crate::state::install(SoundCloudAuth::default(), cx).update(cx, |auth, _| {
+                auth.status = SoundCloudStatus::SignedIn(Arc::new(Profile {
+                    id: 1,
+                    username: "listener".into(),
+                    avatar_url: None,
+                }));
+            });
+            let library = crate::state::install(Library::default(), cx);
+            let accounts = crate::state::install(AccountLikes::default(), cx);
+            library.update(cx, |library, cx| {
+                library.set_liked(track("local"), true, cx);
+            });
+            accounts.update(cx, |likes, cx| {
+                likes.show(MusicService::Youtube, vec![track("yt")], cx);
+                likes.show(MusicService::SoundCloud, vec![track("sc:1")], cx);
+            });
+            let ids: Vec<String> = liked_for_download(cx).into_iter().map(|t| t.id).collect();
+            assert_eq!(ids, ["local", "yt", "sc:1"]);
+        });
+    }
 }
