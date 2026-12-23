@@ -177,7 +177,7 @@ impl Render for WaveGlyph {
                     },
                     move |bounds, dots, window, _| {
                         // the dots never overlap, so one layer spares GPUI ordering each of them
-                        window.paint_layer(bounds, |window| {
+                        window.paint_layer(|window| {
                             for dot in dots {
                                 let level = (dot.level as f32 + 0.5) / LEVELS as f32;
                                 let alpha = if light {
