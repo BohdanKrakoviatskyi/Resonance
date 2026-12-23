@@ -11,7 +11,7 @@ use super::{
 use crate::{
     innertube::{
         Error, Result,
-        catalog::{self, Transport, extract_continuation_token},
+        catalog::{self, Transport, collections, extract_continuation_token},
         client::post_with_cookies,
         json::{find, object, walk_records},
         mappers::{collection::track_count_from, shelf::map_two_row_item},
@@ -88,15 +88,22 @@ pub(super) async fn info() -> Result<AccountInfo> {
     Ok(info)
 }
 
-/// One page of liked songs and the token of the next.
-pub(super) async fn liked(continuation: Option<String>) -> Result<(Vec<Track>, Option<String>)> {
+async fn liked_with(
+    transport: &impl Transport,
+    continuation: Option<String>,
+) -> Result<(Vec<Track>, Option<String>)> {
     match continuation {
-        Some(token) => catalog::more_tracks_with(&Account, &token).await,
+        Some(token) => catalog::more_tracks_with(transport, &token).await,
         None => {
-            let page = catalog::playlist_with(&Account, LIKED).await?;
+            let page = catalog::playlist_with(transport, LIKED).await?;
             Ok((page.tracks, page.continuation))
         }
     }
+}
+
+/// One page of liked songs and the token of the next.
+pub(super) async fn liked(continuation: Option<String>) -> Result<(Vec<Track>, Option<String>)> {
+    liked_with(&Account, continuation).await
 }
 
 /// The playlist cards of a library page.
@@ -175,21 +182,194 @@ pub(super) async fn playlists() -> Result<Vec<Release>> {
     playlists_with(&Account).await
 }
 
-/// A playlist with all its tracks: only the account may read the further pages of a private one.
-pub(super) async fn playlist(playlist_id: &str) -> Result<CollectionDetails> {
-    let mut playlist = catalog::playlist_with(&Account, playlist_id).await?;
+async fn full_playlist_with(
+    transport: &impl Transport,
+    playlist_id: &str,
+) -> Result<CollectionDetails> {
+    let mut playlist = collections::playlist_with_occurrences(transport, playlist_id).await?;
     let mut next = playlist.continuation.take();
     for _ in 1..MAX_TRACK_PAGES {
         let Some(token) = next else { break };
-        let (tracks, after) = catalog::more_tracks_with(&Account, &token).await?;
+        let (tracks, after) = collections::more_tracks_with_occurrences(transport, &token).await?;
         playlist.tracks.extend(tracks);
         next = after;
     }
     Ok(playlist)
 }
 
+/// A playlist with all its tracks: only the account may read the further pages of a private one.
+pub(super) async fn playlist(playlist_id: &str) -> Result<CollectionDetails> {
+    full_playlist_with(&Account, playlist_id).await
+}
+
+fn is_valid_video_id(id: &str) -> bool {
+    id.len() == 11
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
+}
+
+fn require_like_success(data: &Value, action: &str) -> Result<()> {
+    if data.get("error").is_some() {
+        return Err(Error::Unplayable(format!(
+            "YouTube Music rejected the {action} request."
+        )));
+    }
+    match data.get("status").and_then(Value::as_str) {
+        Some(status) if status.contains("SUCCEEDED") => Ok(()),
+        Some(status) => Err(Error::Unplayable(format!(
+            "YouTube Music did not confirm the {action} request (status: {status})."
+        ))),
+        None if data.get("responseContext").is_some() => Ok(()),
+        None => Err(Error::Unplayable(format!(
+            "YouTube Music returned no confirmation for the {action} request."
+        ))),
+    }
+}
+
+fn require_mutation_success(data: &Value, operation: &str) -> Result<()> {
+    if let Some(status) = data.get("status").and_then(Value::as_str) {
+        if status.contains("SUCCEEDED") {
+            return Ok(());
+        }
+        return Err(Error::Unplayable(format!(
+            "YouTube Music did not confirm {operation} (status: {status})."
+        )));
+    }
+    let results = data
+        .get("playlistEditResults")
+        .and_then(Value::as_array)
+        .filter(|results| !results.is_empty());
+    if let Some(results) = results
+        && results.iter().all(|result| {
+            result.get("error").is_none()
+                && result.get("status").is_none_or(|s| {
+                    s.as_str()
+                        .is_some_and(|status| status.contains("SUCCEEDED"))
+                })
+        })
+    {
+        return Ok(());
+    }
+    Err(Error::Unplayable(format!(
+        "YouTube Music returned no confirmation for {operation}."
+    )))
+}
+
+pub(super) async fn set_song_liked_with(
+    transport: &impl Transport,
+    video_id: &str,
+    liked: bool,
+) -> Result<()> {
+    let video_id = video_id.trim();
+    if !is_valid_video_id(video_id) {
+        return Err(Error::Unplayable("Invalid YouTube video ID.".to_owned()));
+    }
+    let action = if liked { "like" } else { "removelike" };
+    let data = transport
+        .post(
+            &format!("like/{action}"),
+            json!({ "target": { "videoId": video_id } }),
+        )
+        .await?;
+    require_like_success(&data, action)
+}
+
+pub(super) async fn edit_playlist_with(
+    transport: &impl Transport,
+    playlist_id: &str,
+    video_id: &str,
+    set_video_id: Option<&str>,
+    add: bool,
+) -> Result<()> {
+    let playlist_id = playlist_id.trim();
+    let playlist_id = playlist_id.strip_prefix("VL").unwrap_or(playlist_id);
+    if playlist_id.is_empty()
+        || playlist_id.len() > 128
+        || !playlist_id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'))
+    {
+        return Err(Error::Unplayable(
+            "Invalid YouTube Music playlist ID.".to_owned(),
+        ));
+    }
+    let video_id = video_id.trim();
+    if !is_valid_video_id(video_id) {
+        return Err(Error::Unplayable("Invalid YouTube video ID.".to_owned()));
+    }
+    let action = if add {
+        let current = full_playlist_with(transport, playlist_id).await?;
+        if current.tracks.iter().any(|track| track.id == video_id) {
+            return Err(Error::Unplayable(
+                "This track is already in the YouTube Music playlist. The playlist was refreshed."
+                    .to_owned(),
+            ));
+        }
+        json!({ "action": "ACTION_ADD_VIDEO", "addedVideoId": video_id })
+    } else {
+        let set_video_id = set_video_id
+            .map(str::trim)
+            .filter(|id| !id.is_empty())
+            .ok_or_else(|| {
+                Error::Unplayable(
+                    "This playlist item is missing its YouTube Music entry ID; refresh the playlist and try again."
+                        .to_owned(),
+                )
+            })?;
+        let current = full_playlist_with(transport, playlist_id).await?;
+        if !current.tracks.iter().any(|track| {
+            track.id == video_id && track.set_video_id.as_deref() == Some(set_video_id)
+        }) {
+            return Err(Error::Unplayable(
+                "This YouTube Music playlist item changed. Refresh the playlist and try again."
+                    .to_owned(),
+            ));
+        }
+        json!({
+            "action": "ACTION_REMOVE_VIDEO",
+            "setVideoId": set_video_id,
+            "removedVideoId": video_id
+        })
+    };
+    let data = transport
+        .post(
+            "browse/edit_playlist",
+            json!({ "playlistId": playlist_id, "actions": [action] }),
+        )
+        .await?;
+    require_mutation_success(
+        &data,
+        if add {
+            "adding the track to the playlist"
+        } else {
+            "removing the track from the playlist"
+        },
+    )
+}
+
+pub async fn set_song_liked(video_id: &str, liked: bool) -> Result<()> {
+    if !web_session::is_signed_in() {
+        return Err(Error::SignInRequired);
+    }
+    set_song_liked_with(&Account, video_id, liked).await
+}
+
+pub async fn edit_playlist(
+    playlist_id: &str,
+    video_id: &str,
+    set_video_id: Option<&str>,
+    add: bool,
+) -> Result<()> {
+    if !web_session::is_signed_in() {
+        return Err(Error::SignInRequired);
+    }
+    edit_playlist_with(&Account, playlist_id, video_id, set_video_id, add).await
+}
+
 #[cfg(test)]
 mod tests {
+    use std::collections::VecDeque;
     use std::sync::Mutex;
 
     use super::*;
@@ -246,5 +426,113 @@ mod tests {
         let ids: Vec<_> = found.iter().map(|release| release.id.as_str()).collect();
         assert_eq!(ids, ["PL1", "PL2"]);
         assert_eq!(found[0].track_count, Some(12));
+    }
+
+    struct Mock {
+        calls: Mutex<Vec<(String, Value)>>,
+        answers: Mutex<VecDeque<Value>>,
+    }
+
+    impl Mock {
+        fn new(answers: impl IntoIterator<Item = Value>) -> Self {
+            Self {
+                calls: Mutex::new(Vec::new()),
+                answers: Mutex::new(answers.into_iter().collect()),
+            }
+        }
+    }
+
+    impl Transport for Mock {
+        async fn send(
+            &self,
+            _: &'static Profile,
+            endpoint: &str,
+            body: Value,
+            _: &str,
+        ) -> Result<Value> {
+            self.calls.lock().unwrap().push((endpoint.to_owned(), body));
+            self.answers
+                .lock()
+                .unwrap()
+                .pop_front()
+                .ok_or(Error::NotFound)
+        }
+    }
+
+    fn playlist_row(video_id: &str, set_video_id: &str) -> Value {
+        json!({ "musicResponsiveListItemRenderer": {
+            "playlistItemData": { "videoId": video_id, "setVideoId": set_video_id },
+            "flexColumns": [{ "musicResponsiveListItemFlexColumnRenderer": {
+                "text": { "runs": [{ "text": "Song" }] }
+            } }],
+        } })
+    }
+
+    fn playlist_body(rows: Vec<Value>) -> Value {
+        json!({
+            "header": { "musicResponsiveHeaderRenderer": { "title": { "runs": [{ "text": "Mix" }] } } },
+            "contents": { "musicPlaylistShelfRenderer": { "contents": rows } },
+        })
+    }
+
+    #[tokio::test]
+    async fn playlist_keeps_duplicate_videos_with_their_own_set_video_ids() {
+        let body = playlist_body(vec![
+            playlist_row("AAAAAAAAAAA", "ITEM_1"),
+            playlist_row("AAAAAAAAAAA", "ITEM_2"),
+        ]);
+        let mock = Mock::new([body]);
+        let playlist = full_playlist_with(&mock, "PLx").await.unwrap();
+        let entries: Vec<_> = playlist
+            .tracks
+            .iter()
+            .map(|track| (track.id.as_str(), track.set_video_id.as_deref()))
+            .collect();
+        assert_eq!(
+            entries,
+            [
+                ("AAAAAAAAAAA", Some("ITEM_1")),
+                ("AAAAAAAAAAA", Some("ITEM_2")),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn playlist_keeps_duplicates_across_pages() {
+        let first = json!({
+            "header": { "musicResponsiveHeaderRenderer": { "title": { "runs": [{ "text": "Mix" }] } } },
+            "contents": { "musicPlaylistShelfRenderer": {
+                "contents": [
+                    playlist_row("AAAAAAAAAAA", "ITEM_1"),
+                    { "continuationItemRenderer": { "continuationEndpoint": {
+                        "continuationCommand": { "token": "next" }
+                    } } },
+                ],
+            } },
+        });
+        let second = json!({ "continuationContents": { "musicPlaylistShelfContinuation": {
+            "contents": [playlist_row("AAAAAAAAAAA", "ITEM_2")],
+        } } });
+        let mock = Mock::new([first, second]);
+        let playlist = full_playlist_with(&mock, "PLx").await.unwrap();
+        let set_ids: Vec<_> = playlist
+            .tracks
+            .iter()
+            .map(|track| track.set_video_id.as_deref())
+            .collect();
+        assert_eq!(set_ids, [Some("ITEM_1"), Some("ITEM_2")]);
+    }
+
+    #[tokio::test]
+    async fn liked_keeps_one_row_per_video() {
+        let body = playlist_body(vec![
+            playlist_row("AAAAAAAAAAA", "ITEM_1"),
+            playlist_row("AAAAAAAAAAA", "ITEM_2"),
+        ]);
+        let mock = Mock::new([body]);
+        let (tracks, next) = liked_with(&mock, None).await.unwrap();
+        assert_eq!(tracks.len(), 1);
+        assert_eq!(tracks[0].set_video_id.as_deref(), Some("ITEM_1"));
+        assert_eq!(next, None);
     }
 }
