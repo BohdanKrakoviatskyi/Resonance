@@ -22,6 +22,7 @@ use crate::{
 };
 
 const LIKED: &str = "VLLM";
+const LIKED_FALLBACK: &str = "FEmusic_liked_videos";
 const PLAYLISTS: &str = "FEmusic_liked_playlists";
 
 /// YouTube Music as the signed-in account. Refused cookies are renewed once.
@@ -94,10 +95,10 @@ async fn liked_with(
 ) -> Result<(Vec<Track>, Option<String>)> {
     match continuation {
         Some(token) => catalog::more_tracks_with(transport, &token).await,
-        None => {
-            let page = catalog::playlist_with(transport, LIKED).await?;
-            Ok((page.tracks, page.continuation))
-        }
+        None => match catalog::playlist_with(transport, LIKED).await {
+            Ok(page) if !page.tracks.is_empty() => Ok((page.tracks, page.continuation)),
+            _ => catalog::browse_tracks_with(transport, LIKED_FALLBACK).await,
+        },
     }
 }
 
@@ -521,6 +522,24 @@ mod tests {
             .map(|track| track.set_video_id.as_deref())
             .collect();
         assert_eq!(set_ids, [Some("ITEM_1"), Some("ITEM_2")]);
+    }
+
+    #[tokio::test]
+    async fn liked_falls_back_to_liked_videos_when_vllm_is_empty() {
+        let empty = playlist_body(vec![]);
+        let fallback = json!({
+            "contents": { "musicShelfRenderer": {
+                "contents": [playlist_row("BBBBBBBBBBB", "ITEM_1")]
+            } }
+        });
+        let mock = Mock::new([empty, fallback]);
+        let (tracks, next) = liked_with(&mock, None).await.unwrap();
+        assert_eq!(tracks.len(), 1);
+        assert_eq!(tracks[0].id, "BBBBBBBBBBB");
+        assert_eq!(next, None);
+        let calls = mock.calls.lock().unwrap();
+        assert_eq!(calls[0].1["browseId"], "VLLM");
+        assert_eq!(calls[1].1["browseId"], "FEmusic_liked_videos");
     }
 
     #[tokio::test]

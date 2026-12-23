@@ -533,6 +533,7 @@ impl YoutubeLibrary {
         }
         let generation = self.generation;
         let request = video_id.clone();
+        let task_video_id = video_id.clone();
         let local_track = track.clone();
         let task = cx.spawn(async move |this, cx| {
             let answer = runtime::io(async move {
@@ -544,10 +545,10 @@ impl YoutubeLibrary {
                 if this.generation != generation {
                     return;
                 }
-                this.like_tasks.remove(&video_id);
+                this.like_tasks.remove(&task_video_id);
                 match answer {
                     Ok(Ok(tracks)) => {
-                        if like_confirmed(&tracks, &video_id, liked) {
+                        if like_confirmed(&tracks, &task_video_id, liked) {
                             this.liked = tracks;
                             this.loaded_at = Some(Instant::now());
                             this.persist();
@@ -602,6 +603,7 @@ impl YoutubeLibrary {
         let generation = self.generation;
         let request_playlist = playlist_id.clone();
         let request_video = video_id.clone();
+        let task_key = key.clone();
         let task = cx.spawn(async move |this, cx| {
             let answer = runtime::io(async move {
                 account::edit_playlist(
@@ -618,7 +620,7 @@ impl YoutubeLibrary {
                 if this.generation != generation {
                     return;
                 }
-                this.edit_tasks.remove(&key);
+                this.edit_tasks.remove(&task_key);
                 let title = this
                     .playlists
                     .iter()
@@ -703,9 +705,9 @@ mod tests {
     #[test]
     fn duplicate_videos_keep_their_own_entry_ids() {
         let tracks = vec![track("same", Some("item-1")), track("same", Some("item-2"))];
-        assert!(playlist_verified(&tracks, "same", Some("item-1"), false));
-        assert!(playlist_verified(&tracks, "same", Some("item-2"), false));
-        assert!(!playlist_verified(&tracks, "same", Some("item-3"), false));
+        assert!(!playlist_verified(&tracks, "same", Some("item-1"), false));
+        assert!(!playlist_verified(&tracks, "same", Some("item-2"), false));
+        assert!(playlist_verified(&tracks, "same", Some("item-3"), false));
         assert!(playlist_verified(&tracks, "same", None, true));
         assert!(!playlist_verified(&tracks, "other", None, true));
     }

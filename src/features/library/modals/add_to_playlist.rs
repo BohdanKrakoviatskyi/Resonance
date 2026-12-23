@@ -540,7 +540,8 @@ impl Render for AddToPlaylist {
                     let contains = youtube.playlist_contains(&playlist.id, track_id);
                     let checked = contains.unwrap_or(false);
                     let pending = youtube.is_editing_playlist(&playlist.id, track_id);
-                    let loading = youtube.is_playlist_loading(&playlist.id) || contains.is_none();
+                    let loading = youtube.is_playlist_loading(&playlist.id)
+                        || (contains.is_none() && youtube.playlist_error(&playlist.id).is_none());
                     YoutubeRow {
                         id: playlist.id.clone(),
                         title,

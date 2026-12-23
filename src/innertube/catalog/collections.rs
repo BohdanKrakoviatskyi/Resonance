@@ -6,7 +6,7 @@ use regex::Regex;
 use serde_json::{Value, json};
 
 use super::{
-    continuation::fetch_continuation,
+    continuation::{extract_continuation_token, fetch_continuation},
     transport::{Live, Transport},
 };
 use crate::{
@@ -84,8 +84,14 @@ fn shelf_token(shelf: &Value, rows: &[Value]) -> Option<String> {
 /// Where the track list of a playlist page goes on. The section list's own continuation
 /// (suggestions) is not part of the playlist.
 fn playlist_token(body: &Value) -> Option<String> {
-    let shelf = find_object(body, "musicPlaylistShelfRenderer")?;
-    shelf_token(shelf, items(shelf, "contents"))
+    for key in ["musicPlaylistShelfRenderer", "musicShelfRenderer"] {
+        if let Some(shelf) = find_object(body, key)
+            && let Some(token) = shelf_token(shelf, items(shelf, "contents"))
+        {
+            return Some(token);
+        }
+    }
+    extract_continuation_token(body)
 }
 
 async fn playlist_page(
@@ -125,6 +131,19 @@ pub async fn playlist_with_occurrences(
 /// A public playlist page: its first tracks and the token of the rest.
 pub async fn playlist(playlist_id: &str) -> Result<CollectionDetails> {
     playlist_with(&Live, playlist_id).await
+}
+
+/// A browse id that lists tracks without a playlist header, such as FEmusic_liked_videos.
+pub async fn browse_tracks_with(
+    transport: &impl Transport,
+    browse_id: &str,
+) -> Result<(Vec<Track>, Option<String>)> {
+    let body = browse(transport, browse_id).await?;
+    Ok((map_browse_tracks(&body, &[], false), playlist_token(&body)))
+}
+
+pub async fn browse_tracks(browse_id: &str) -> Result<(Vec<Track>, Option<String>)> {
+    browse_tracks_with(&Live, browse_id).await
 }
 
 /// The tracks and next token of a continuation answer, in either shape youtube uses.

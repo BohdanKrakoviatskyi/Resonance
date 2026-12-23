@@ -279,6 +279,7 @@ impl CollectionPage {
         if !is_account {
             return;
         }
+        self.load = None;
         if let Some(tracks) = tracks {
             let mut details = self.details_from_library(cx);
             details.tracks = tracks;
@@ -297,6 +298,7 @@ impl CollectionPage {
     }
 
     fn reload_youtube_playlist(&mut self, cx: &mut Context<Self>) {
+        self.load = None;
         let library = YoutubeLibrary::global(cx);
         let (tracks, error, loading) = {
             let lib = library.read(cx);
