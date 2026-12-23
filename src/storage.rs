@@ -99,7 +99,10 @@ fn legacy_auth_paths() -> Vec<PathBuf> {
 /// The current session file followed by the paths the Tauri app wrote it to.
 pub fn auth_paths(current: PathBuf) -> Vec<PathBuf> {
     let mut paths = vec![current];
-    paths.extend(legacy_auth_paths());
+    // tests must not read the listener's own Tauri session
+    if !cfg!(test) {
+        paths.extend(legacy_auth_paths());
+    }
     paths
 }
 
@@ -215,10 +218,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn auth_paths_try_the_current_session_then_the_legacy_locations() {
+    fn auth_paths_start_with_the_current_session() {
         let current = PathBuf::from("/current/ytmusic-auth.json");
-        let paths = auth_paths(current.clone());
-        assert_eq!(paths.first(), Some(&current));
+        assert_eq!(auth_paths(current.clone()), vec![current]);
+    }
+
+    #[test]
+    fn legacy_auth_paths_match_the_tauri_app_locations() {
+        let paths = legacy_auth_paths();
         if let Some(home) = std::env::var_os("HOME") {
             let home = PathBuf::from(home);
             assert!(paths.contains(

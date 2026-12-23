@@ -242,6 +242,7 @@ impl YoutubeLibrary {
 
     pub fn reload(&mut self, cx: &mut Context<Self>) {
         self.error = None;
+        self.warm_task = None;
         self.warmed.clear();
         self.sync(cx, true);
     }
@@ -621,11 +622,6 @@ impl YoutubeLibrary {
                     return;
                 }
                 this.edit_tasks.remove(&task_key);
-                let title = this
-                    .playlists
-                    .iter()
-                    .find(|playlist| playlist.id == playlist_id)
-                    .map(|playlist| playlist.title.clone());
                 match answer {
                     Ok(Ok(details)) => {
                         let verified = playlist_verified(
@@ -637,6 +633,11 @@ impl YoutubeLibrary {
                         if verified {
                             this.apply_playlist(&playlist_id, details);
                             this.persist();
+                            let title = this
+                                .playlists
+                                .iter()
+                                .find(|playlist| playlist.id == playlist_id)
+                                .map(|playlist| playlist.title.clone());
                             if add {
                                 cx.emit(YoutubeLibraryEvent::PlaylistTrackAdded {
                                     playlist_title: title,

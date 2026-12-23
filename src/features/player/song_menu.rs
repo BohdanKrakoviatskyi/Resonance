@@ -307,21 +307,23 @@ pub fn song_menu_items_with(
     match playlist {
         Some(playlist) if !local => {
             if YoutubeLibrary::global(cx).read(cx).is_account_playlist(&playlist.id) {
-                let playlist_id = playlist.id.to_string();
-                let track = track.clone();
-                items.push(
-                    item(
-                        "remove-from-playlist",
-                        "common.remove_from_playlist",
-                        "icons/lu/lu-trash2.svg",
-                    )
-                    .danger(true)
-                    .on_click(move |_, cx| {
-                        YoutubeLibrary::global(cx).update(cx, |library, cx| {
-                            library.edit_playlist_track(&playlist_id, track.clone(), false, cx);
-                        });
-                    }),
-                );
+                if YoutubeLibrary::can_mutate() {
+                    let playlist_id = playlist.id.to_string();
+                    let track = track.clone();
+                    items.push(
+                        item(
+                            "remove-from-playlist",
+                            "common.remove_from_playlist",
+                            "icons/lu/lu-trash2.svg",
+                        )
+                        .danger(true)
+                        .on_click(move |_, cx| {
+                            YoutubeLibrary::global(cx).update(cx, |library, cx| {
+                                library.edit_playlist_track(&playlist_id, track.clone(), false, cx);
+                            });
+                        }),
+                    );
+                }
             } else {
                 let detail = RemovePlaylistDetail {
                     track_id: track.id.clone(),

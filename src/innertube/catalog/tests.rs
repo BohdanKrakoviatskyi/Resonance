@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use super::{
     catalog::{artist_with, radio_from, track_with, tracks_with},
     channel_uploads::{channel_id_of_artist, map_channel_uploads},
-    collections::{more_tracks_with, playlist_with},
+    collections::{browse_tracks_with, more_tracks_with, playlist_with},
     continuation::extract_continuation_token,
     ranking::{is_junk_video, matches_query_well},
     search::search_catalog,
@@ -240,6 +240,34 @@ async fn prefixes_bare_playlist_ids_with_vl() {
     );
     assert_eq!(playlist.tracks[0].id, "aaaaaaaaaaa");
     assert_eq!(playlist.continuation, None);
+}
+
+#[tokio::test]
+async fn follows_a_generic_shelf_continuation() {
+    let transport = fake(|_, _| {
+        Ok(json!({
+            "header": { "musicResponsiveHeaderRenderer": { "title": { "runs": [{ "text": "Liked" }] } } },
+            "contents": { "musicShelfRenderer": {
+                "contents": [song("aaaaaaaaaaa", "One")],
+                "continuations": [{ "nextContinuationData": { "continuation": "after" } }]
+            } }
+        }))
+    });
+    let playlist = playlist_with(&transport, "FEmusic_liked_videos").await.unwrap();
+    assert_eq!(playlist.continuation.as_deref(), Some("after"));
+}
+
+#[tokio::test]
+async fn reads_tracks_from_a_headerless_browse_shelf() {
+    let transport = fake(|_, body| {
+        assert_eq!(body["browseId"], "FEmusic_liked_videos");
+        Ok(json!({ "contents": { "musicShelfRenderer": {
+            "contents": [song("aaaaaaaaaaa", "One")]
+        } } }))
+    });
+    let (tracks, next) = browse_tracks_with(&transport, "FEmusic_liked_videos").await.unwrap();
+    assert_eq!(titles(&tracks), ["One"]);
+    assert_eq!(next, None);
 }
 
 #[tokio::test]

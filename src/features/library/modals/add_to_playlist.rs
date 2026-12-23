@@ -132,7 +132,7 @@ impl AddToPlaylist {
     }
 
     fn ensure_youtube_tracks(&mut self, cx: &mut Context<Self>) {
-        if !self.is_youtube_track() {
+        if !self.is_youtube_track() || !YoutubeLibrary::can_mutate() {
             return;
         }
         let library = YoutubeLibrary::global(cx);
@@ -514,7 +514,7 @@ impl Render for AddToPlaylist {
             .collect();
         let youtube = YoutubeLibrary::global(cx);
         let youtube = youtube.read(cx);
-        let youtube_rows: Vec<YoutubeRow> = if self.is_youtube_track() {
+        let youtube_rows: Vec<YoutubeRow> = if self.is_youtube_track() && YoutubeLibrary::can_mutate() {
             let track_id = self
                 .track
                 .as_ref()
@@ -564,7 +564,7 @@ impl Render for AddToPlaylist {
         } else {
             Vec::new()
         };
-        let youtube_count = if self.is_youtube_track() {
+        let youtube_count = if self.is_youtube_track() && YoutubeLibrary::can_mutate() {
             youtube.playlists().len()
         } else {
             0
