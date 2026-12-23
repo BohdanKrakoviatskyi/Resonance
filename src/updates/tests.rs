@@ -218,6 +218,28 @@ fn names_the_file_of_this_system() {
 }
 
 #[test]
+fn offers_the_file_of_this_system_and_no_other() {
+    // every system's file in one release: the installer must take the one it can unpack
+    let assets: Vec<String> = [
+        "Resonance_2.1.0_macos-arm64.dmg",
+        "Resonance_2.1.0_x64.exe",
+        "Resonance_2.1.0_linux_x64.AppImage",
+    ]
+    .iter()
+    .flat_map(|file| [(*file).to_owned(), format!("{file}.sig")])
+    .collect();
+    let assets: Vec<&str> = assets.iter().map(String::as_str).collect();
+
+    let update =
+        newest_for_this_system(vec![release("resonance-v2.1.0", &assets)], &Version::new(2, 0, 0))
+            .expect("a newer release of this system");
+
+    let own = file_name("2.1.0").expect("this system has a release file");
+    assert_eq!(update.file, own);
+    assert!(update.url.ends_with(&format!("/{own}")));
+}
+
+#[test]
 fn a_newer_preview_is_offered_and_the_same_one_is_not() {
     let current = Version::parse("2.0.0-preview.3").unwrap();
     let newest_release = || vec![resonance("2.0.0-preview.4"), resonance("2.0.0-preview.3")];
@@ -307,13 +329,7 @@ async fn finds_the_preview_after_the_one_installed() {
         .await
         .unwrap();
     let current = Version::parse("2.0.0-preview.2").unwrap();
-    let found = newest(
-        releases,
-        &current,
-        |version| file_name(version).unwrap_or_default(),
-        legacy_windows_file_name,
-    )
-    .expect("the preview after this one");
+    let found = newest_for_this_system(releases, &current).expect("the preview after this one");
     assert_eq!(found.version, "2.0.0-preview.3");
     assert_eq!(found.file, file_name("2.0.0-preview.3").unwrap());
 }
