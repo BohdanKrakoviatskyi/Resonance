@@ -96,7 +96,7 @@ pub struct MiniPlayer {
     timeline: Entity<Timeline>,
     popup: Option<Popup>,
     bounds: Rc<Cell<Bounds<Pixels>>>,
-    _subscriptions: [Subscription; 5],
+    _subscriptions: [Subscription; 6],
 }
 
 impl MiniPlayer {
