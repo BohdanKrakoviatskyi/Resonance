@@ -88,7 +88,7 @@ impl Feed {
             }
         }
         feed.tracks
-            .sort_by(|a, b| b.plays.unwrap_or(0).cmp(&a.plays.unwrap_or(0)));
+            .sort_by_key(|track| std::cmp::Reverse(track.plays.unwrap_or(0)));
         feed.tracks.truncate(ROW_LIMIT);
         feed.albums.truncate(ROW_LIMIT);
         feed.playlists.truncate(PLAYLIST_LIMIT);

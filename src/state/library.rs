@@ -107,6 +107,8 @@ impl CoverError {
 }
 
 /// Answers to `set_playlist_cover`.
+// the `Cover*` prefix names the event source; renaming the public variants is not worth it
+#[allow(clippy::enum_variant_names)]
 #[derive(Clone, Debug, PartialEq)]
 pub enum LibraryEvent {
     CoverUpdated(String),

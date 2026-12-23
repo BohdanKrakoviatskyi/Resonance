@@ -49,11 +49,11 @@ pub fn data_dir() -> PathBuf {
     let base = dirs::data_dir().unwrap_or_else(std::env::temp_dir);
     let current = base.join("resonance-gpui");
     let legacy = base.join(LEGACY_DATA_DIR);
-    if legacy.is_dir() && !current.exists() {
-        if let Err(error) = migrate_legacy_data_dir(&legacy, &current) {
-            log::warn!("cannot migrate the previous data directory: {error}");
-            return legacy;
-        }
+    if legacy.is_dir() && !current.exists()
+        && let Err(error) = migrate_legacy_data_dir(&legacy, &current)
+    {
+        log::warn!("cannot migrate the previous data directory: {error}");
+        return legacy;
     }
     current
 }

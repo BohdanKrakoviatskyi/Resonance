@@ -35,7 +35,7 @@ const HEART_POP: Duration = Duration::from_millis(320);
 fn column_scale(width: f32, height: f32) -> f32 {
     let by_width = width * 0.32 / BASE_WIDTH;
     let by_height = (height - 80. - CONTROLS_HEIGHT) / BASE_WIDTH;
-    by_width.min(by_height).min(MAX_SCALE).max(1.)
+    by_width.min(by_height).clamp(1., MAX_SCALE)
 }
 
 /// Width of the column (vertical) or of the controls beside the cover (horizontal).

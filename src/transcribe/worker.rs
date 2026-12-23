@@ -152,7 +152,7 @@ fn load(model: Model) -> Result<WhisperContext, String> {
         },
         ..Default::default()
     });
-    WhisperContext::new_with_params(&model.path(), parameters).map_err(|error| error.to_string())
+    WhisperContext::new_with_params(model.path(), parameters).map_err(|error| error.to_string())
 }
 
 fn recognize(

@@ -10,9 +10,7 @@ pub fn guess(text: &str) -> &'static str {
     if cyrillic * 2 <= letters.len() {
         return "auto";
     }
-    let ukrainian = text
-        .to_lowercase()
-        .contains(|c| matches!(c, 'і' | 'ї' | 'є' | 'ґ'));
+    let ukrainian = text.to_lowercase().contains(['і', 'ї', 'є', 'ґ']);
     if ukrainian { "uk" } else { "ru" }
 }
 

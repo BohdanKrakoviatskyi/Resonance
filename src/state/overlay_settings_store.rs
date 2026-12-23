@@ -9,6 +9,8 @@ use crate::storage;
 const STORAGE_KEY: &str = "resonance_overlay_settings_v1";
 const DEFAULT_SHORTCUT: &str = "Alt+Shift+O";
 
+// the `Top*` prefix is the shared corner family; renaming the public variants is not worth it
+#[allow(clippy::enum_variant_names)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum OverlayPosition {

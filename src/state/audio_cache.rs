@@ -259,10 +259,11 @@ impl AudioCache {
             return;
         }
         let key = (video_id.to_owned(), itag);
-        if self.head_cache.len() >= HEAD_ENTRIES && !self.head_cache.contains_key(&key) {
-            if let Some(old) = self.head_cache.keys().next().cloned() {
-                self.head_cache.remove(&old);
-            }
+        if self.head_cache.len() >= HEAD_ENTRIES
+            && !self.head_cache.contains_key(&key)
+            && let Some(old) = self.head_cache.keys().next().cloned()
+        {
+            self.head_cache.remove(&old);
         }
         let cap = bytes
             .len()

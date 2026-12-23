@@ -34,6 +34,9 @@ use crate::{
     ui::{sync_layer, use_layer},
 };
 
+/// Runs when Escape is pressed over the popup.
+type CloseHandler = Rc<dyn Fn(&mut Window, &mut App)>;
+
 const HEIGHT: f32 = 66.;
 /// How far above the player's bottom edge a popup ends.
 const POPUP_BOTTOM: f32 = 76.;
@@ -192,7 +195,7 @@ impl MiniPlayer {
 
     fn popup(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let this = cx.weak_entity();
-        let close: Rc<dyn Fn(&mut Window, &mut App)> = Rc::new(move |_, cx| {
+        let close: CloseHandler = Rc::new(move |_, cx| {
             this.update(cx, |this, cx| this.close_popup(cx)).ok();
         });
         // Escape closes the popup, as it does a dialog

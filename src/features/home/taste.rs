@@ -90,7 +90,7 @@ impl Taste {
                 artist.tracks.push(track.clone());
             }
         }
-        order.sort_by(|a, b| b.weight.cmp(&a.weight));
+        order.sort_by_key(|artist| std::cmp::Reverse(artist.weight));
         order
     }
 

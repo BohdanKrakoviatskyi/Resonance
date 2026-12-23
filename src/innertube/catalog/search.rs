@@ -175,7 +175,7 @@ async fn typed(
     typed
         .unwrap_or_default()
         .into_iter()
-        .filter(|item| is_kind(item))
+        .filter(is_kind)
         .for_each(|item| collector.add(item));
     Ok(collector.results)
 }

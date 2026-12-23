@@ -174,7 +174,12 @@ pub fn read(source: &str) -> Option<Lyrics> {
 /// The text of a file somebody picked: UTF-8, UTF-16 with its mark, or Windows Cyrillic.
 pub fn decode(bytes: &[u8]) -> String {
     let wide = |rest: &[u8], unit: fn([u8; 2]) -> u16| {
-        let units: Vec<u16> = rest.chunks_exact(2).map(|b| unit([b[0], b[1]])).collect();
+        let units: Vec<u16> = rest
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|b| unit([b[0], b[1]]))
+            .collect();
         String::from_utf16_lossy(&units)
     };
     match bytes {

@@ -158,12 +158,15 @@ impl RenderOnce for TileRow {
     }
 }
 
+/// Runs when the pill is clicked.
+type ClickHandler = Rc<dyn Fn(&mut Window, &mut App)>;
+
 /// A grey pill that turns green and rolls its label under the pointer (`PlainPill`).
 #[derive(IntoElement)]
 pub struct PlainPill {
     id: &'static str,
     label: SharedString,
-    on_click: Rc<dyn Fn(&mut Window, &mut App)>,
+    on_click: ClickHandler,
 }
 
 impl PlainPill {

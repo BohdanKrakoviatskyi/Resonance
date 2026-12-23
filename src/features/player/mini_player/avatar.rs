@@ -18,6 +18,8 @@ impl Asset for ArtistPicture {
     type Source = String;
     type Output = Option<String>;
 
+    // the trait needs a `Send + 'static` future; an `async fn` would capture `&mut App`
+    #[allow(clippy::manual_async_fn)]
     fn load(id: String, _: &mut App) -> impl Future<Output = Self::Output> + Send + 'static {
         async move {
             let url =

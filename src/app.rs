@@ -59,7 +59,7 @@ pub fn run() -> anyhow::Result<()> {
     let application = gpui_platform::application()
         .with_assets(Assets)
         .with_http_client(http);
-    application.on_reopen(|cx| show_main_window(cx));
+    application.on_reopen(show_main_window);
     application.run(|cx: &mut App| {
         if let Err(error) = assets::load_fonts(cx) {
             log::error!("fonts: {error}");
@@ -144,7 +144,7 @@ impl Render for Root {
 
 #[cfg(test)]
 mod tests {
-    use gpui::{AppContext as _, TestAppContext};
+    use gpui::TestAppContext;
 
     use super::{Quit, bind_quit, keeps_running_without_windows};
     use crate::state::shortcut_matching::matches_shortcut;
@@ -158,7 +158,7 @@ mod tests {
 
     #[gpui::test]
     fn cmd_q_quits(cx: &mut TestAppContext) {
-        cx.update(|cx| bind_quit(cx));
+        cx.update(bind_quit);
         let keymap = cx.update(|cx| cx.key_bindings());
         let bound = keymap.borrow().bindings_for_action(&Quit).any(|binding| {
             binding

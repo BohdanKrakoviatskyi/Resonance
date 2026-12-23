@@ -1,7 +1,7 @@
 //! The menu of a track (`useSongMenuItems.tsx`).
-use std::slice;
+use std::{rc::Rc, slice};
 
-use gpui::{App, AppContext as _, ClipboardItem, SharedString, px};
+use gpui::{App, AppContext as _, ClipboardItem, SharedString, Window, px};
 
 use super::song_card::PlaylistRef;
 use crate::{
@@ -18,13 +18,16 @@ use crate::{
     ui::{MenuItem, ToastAction, ToastOptions, ToastVariant, show_toast},
 };
 
+/// Runs when the menu action of a row is picked.
+type RemoveHandler = Rc<dyn Fn(&mut Window, &mut App)>;
+
 /// What a row adds to the menu of its track.
 #[derive(Default)]
 pub struct MenuExtras {
     /// Play queue rows: adds "Remove from queue".
-    pub remove_from_queue: Option<std::rc::Rc<dyn Fn(&mut gpui::Window, &mut App)>>,
+    pub remove_from_queue: Option<RemoveHandler>,
     /// Local files: adds "Remove from device".
-    pub remove_from_device: Option<std::rc::Rc<dyn Fn(&mut gpui::Window, &mut App)>>,
+    pub remove_from_device: Option<RemoveHandler>,
     /// Lyrics of the track are on disk (read off the UI thread by the caller).
     pub lyrics_stored: bool,
 }

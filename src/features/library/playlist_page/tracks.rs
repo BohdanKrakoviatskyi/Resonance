@@ -52,7 +52,7 @@ impl TrackSort {
             Self::Added => sorted.sort_by(|a, b| b.added_at.cmp(&a.added_at)),
             Self::Title => sorted.sort_by_cached_key(|track| TitleKey(fold(&track.title))),
             Self::Duration => sorted.sort_by_key(|track| track.duration_ms),
-            Self::Popularity => sorted.sort_by(|a, b| b.plays.cmp(&a.plays)),
+            Self::Popularity => sorted.sort_by_key(|track| std::cmp::Reverse(track.plays)),
         }
         sorted
     }

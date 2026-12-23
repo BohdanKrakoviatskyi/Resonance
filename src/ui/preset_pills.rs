@@ -77,6 +77,8 @@ impl<T: Clone + PartialEq + 'static> PresetPills<T> {
     }
 
     /// Replaces equality as the test of which preset is picked: `(option, value)`.
+    // a consuming builder setter, like every other `on_*` of this builder
+    #[allow(clippy::wrong_self_convention)]
     pub fn is_active(mut self, matcher: impl Fn(&T, &T) -> bool + 'static) -> Self {
         self.is_active = Some(Rc::new(matcher));
         self

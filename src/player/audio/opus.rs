@@ -162,7 +162,7 @@ mod tests {
         let mut decoder = OpusDecoder::new(&params).unwrap();
         let packet = Packet::new_from_boxed_slice(0, 0, 0, packet[..len].into());
         let frames = decoder.decode(&packet).unwrap().frames();
-        assert_eq!(frames + pre_skip as usize, 960);
+        assert_eq!(frames + pre_skip, 960);
         assert_eq!(decoder.spec.channels.count(), 2);
     }
 }

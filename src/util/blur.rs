@@ -2,7 +2,6 @@
 
 use std::{
     collections::{HashMap, VecDeque},
-    future::Future,
     hash::Hash,
     sync::{Arc, LazyLock},
     time::Duration,
@@ -114,7 +113,7 @@ pub(crate) async fn load_image(url: String) -> anyhow::Result<DynamicImage> {
 
 /// Wraps decoded pixels for `img()`; GPUI wants BGRA.
 pub(crate) fn render_image(mut pixels: RgbaImage) -> Arc<RenderImage> {
-    for pixel in pixels.chunks_exact_mut(4) {
+    for pixel in pixels.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
     }
     Arc::new(RenderImage::new(vec![image::Frame::new(pixels)]))
@@ -127,22 +126,20 @@ static CACHE: LazyLock<Mutex<Lru<BlurKey, Arc<RenderImage>>>> =
 
 /// A blurred thumbnail of `url` (at most 64px a side), to be stretched over the surface.
 /// `sigma` is measured in thumbnail pixels: a CSS `blur(32px)` over 800px is about 2.5.
-pub fn blurred(url: String, sigma: f32) -> impl Future<Output = anyhow::Result<Arc<RenderImage>>> {
-    async move {
-        let key = (url.clone(), sigma.to_bits());
-        if let Some(found) = CACHE.lock().get(&key) {
-            return Ok(found);
-        }
-        let image = load_image(url).await?;
-        let blurred = blocking(move || {
-            let thumbnail = image.thumbnail(BLUR_SIDE, BLUR_SIDE).to_rgba8();
-            imageops::fast_blur(&thumbnail, sigma)
-        })
-        .await?;
-        let result = render_image(blurred);
-        CACHE.lock().insert(key, result.clone());
-        Ok(result)
+pub async fn blurred(url: String, sigma: f32) -> anyhow::Result<Arc<RenderImage>> {
+    let key = (url.clone(), sigma.to_bits());
+    if let Some(found) = CACHE.lock().get(&key) {
+        return Ok(found);
     }
+    let image = load_image(url).await?;
+    let blurred = blocking(move || {
+        let thumbnail = image.thumbnail(BLUR_SIDE, BLUR_SIDE).to_rgba8();
+        imageops::fast_blur(&thumbnail, sigma)
+    })
+    .await?;
+    let result = render_image(blurred);
+    CACHE.lock().insert(key, result.clone());
+    Ok(result)
 }
 
 #[cfg(test)]

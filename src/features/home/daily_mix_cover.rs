@@ -36,6 +36,8 @@ impl Asset for MixArt {
     type Source = SharedString;
     type Output = Option<Art>;
 
+    // the trait needs a `Send + 'static` future; an `async fn` would capture `&mut App`
+    #[allow(clippy::manual_async_fn)]
     fn load(url: SharedString, _: &mut App) -> impl Future<Output = Self::Output> + Send + 'static {
         async move {
             let source = cover::sized(&url, SIDE * SCALE);

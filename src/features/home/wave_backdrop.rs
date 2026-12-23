@@ -29,6 +29,8 @@ impl Asset for Shape {
     type Source = Key;
     type Output = Option<Arc<RenderImage>>;
 
+    // the trait needs a `Send + 'static` future; an `async fn` would capture `&mut App`
+    #[allow(clippy::manual_async_fn)]
     fn load(key: Key, _: &mut App) -> impl Future<Output = Self::Output> + Send + 'static {
         async move {
             let work = async {

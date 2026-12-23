@@ -42,7 +42,7 @@ pub struct MenuItem {
     danger: bool,
     disabled: bool,
     active: bool,
-    on_click: Option<Rc<dyn Fn(&mut Window, &mut App)>>,
+    on_click: Option<CloseHandler>,
 }
 
 impl MenuItem {
@@ -156,6 +156,7 @@ struct MenuState {
 }
 
 type OpenHandler = Rc<dyn Fn(bool, &mut Window, &mut App)>;
+type CloseHandler = Rc<dyn Fn(&mut Window, &mut App)>;
 
 /// A popup list of actions. Controlled with `open`/`on_open_change`, or left to itself.
 #[derive(IntoElement)]
@@ -295,7 +296,7 @@ impl RenderOnce for DropdownMenu {
             window,
             cx,
         );
-        let close: Rc<dyn Fn(&mut Window, &mut App)> = {
+        let close: CloseHandler = {
             let (state, handler) = (state.clone(), handler.clone());
             Rc::new(move |window, cx| set_open(&state, controlled, &handler, false, window, cx))
         };

@@ -376,12 +376,12 @@ impl Equalizer {
             }
             self.preamp += (preamp_target - self.preamp) * step;
             for frame in block {
-                for ch in 0..2 {
-                    let mut x = f64::from(frame[ch] * self.preamp);
+                for (ch, sample) in frame.iter_mut().enumerate() {
+                    let mut x = f64::from(*sample * self.preamp);
                     for band in &mut self.bands {
                         x = band.run(ch, x);
                     }
-                    frame[ch] = x as f32;
+                    *sample = x as f32;
                 }
             }
         }

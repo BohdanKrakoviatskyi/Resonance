@@ -613,6 +613,8 @@ fn forgetting_a_stream_removes_its_persisted_entry() {
 }
 
 #[tokio::test]
+// the guard deliberately spans the test so it runs alone; `tokio::join!` just waits on two futures
+#[allow(clippy::await_holding_lock)]
 async fn concurrent_resolves_of_one_video_share_one_resolution() {
     let _guard = TEST_LOCK.lock();
     clear_state();
