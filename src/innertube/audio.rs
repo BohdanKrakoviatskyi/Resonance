@@ -333,22 +333,29 @@ fn formats(player: &Value) -> Vec<Format> {
         .collect()
 }
 
-/// AAC only (there is no Opus decoder): the highest bitrate one, preferring the default audio
-/// track, a stream that is not DRC and one that plays without the player script.
-///
-/// The bitrate is what an entitled account is served: 141 (256 kbps) for Premium, 140 (128 kbps)
-/// otherwise. Ranking by itag would always stop at 140.
+/// The formats the player can decode: AAC in mp4, and Opus in WebM through its own decoder.
+fn playable(format: &Format) -> bool {
+    let mime = &format.mime_type;
+    (mime.starts_with("audio/mp4") && mime.contains("mp4a"))
+        || (mime.starts_with("audio/webm") && mime.contains("opus"))
+}
+
+/// The best stream of an answer: the default audio track, one that is not DRC, Opus before AAC
+/// (YouTube Music puts more of the music into 251/774 than into AAC), then the highest bitrate.
+/// An entitled account gets 774, everyone 251; ranking by itag would stop at 140.
 fn select_format(formats: Vec<Format>) -> Option<Format> {
-    formats
-        .into_iter()
-        .filter(|format| {
-            format.mime_type.starts_with("audio/mp4") && format.mime_type.contains("mp4a")
-        })
-        .max_by_key(|format| {
-            // a url that plays as it is does not depend on the player script
-            let plain = format.cipher.is_none() && query_param(&format.url, "n").is_none();
-            (format.default_track, !format.drc, format.bitrate, plain)
-        })
+    formats.into_iter().filter(playable).max_by_key(|format| {
+        // a url that plays as it is does not depend on the player script
+        let plain = format.cipher.is_none() && query_param(&format.url, "n").is_none();
+        let opus = format.mime_type.contains("opus");
+        (
+            format.default_track,
+            !format.drc,
+            opus,
+            format.bitrate,
+            plain,
+        )
+    })
 }
 
 fn playability_error(player: &Value) -> Option<String> {

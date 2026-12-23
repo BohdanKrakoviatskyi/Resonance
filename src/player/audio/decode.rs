@@ -3,6 +3,9 @@
 //! YouTube's itag 140 is fragmented mp4. Read as seekable, symphonia would walk every fragment
 //! before the first sample, so the fragment index (`sidx`) is read here and a seek opens a new
 //! reader on "header + fragments from the target on", which downloads only what it plays.
+//!
+//! Itag 251/774 are Opus in WebM: symphonia demuxes those, and [`super::opus`] decodes them, since
+//! symphonia 0.5 ships no Opus codec.
 
 use std::{
     fs::File,
@@ -13,7 +16,7 @@ use std::{
 
 use symphonia::core::{
     audio::SampleBuffer,
-    codecs::{CODEC_TYPE_NULL, Decoder as Codec, DecoderOptions},
+    codecs::{CODEC_TYPE_NULL, CODEC_TYPE_OPUS, Decoder as Codec, DecoderOptions},
     errors::Error as SymphoniaError,
     formats::{FormatOptions, FormatReader, SeekMode, SeekTo},
     io::{MediaSource, MediaSourceStream},
@@ -271,6 +274,8 @@ pub struct Decoder {
     samples: Option<(SampleBuffer<f32>, u64)>,
     /// Frames still to drop to land exactly on a seek target.
     skip: u64,
+    /// Frames per second of the packet timestamps; the sample rate for mp4, 1000 for WebM.
+    units: f64,
     pub sample_rate: u32,
     /// Seconds, 0 when the container does not say.
     pub duration: f64,
@@ -312,8 +317,11 @@ fn open_reader(
         .iter()
         .find(|t| t.codec_params.codec != CODEC_TYPE_NULL && t.codec_params.sample_rate.is_some())
         .ok_or(SymphoniaError::Unsupported("no audio track"))?;
-    let codec =
-        symphonia::default::get_codecs().make(&track.codec_params, &DecoderOptions::default())?;
+    let codec: Box<dyn Codec> = if track.codec_params.codec == CODEC_TYPE_OPUS {
+        Box::new(super::opus::OpusDecoder::new(&track.codec_params)?)
+    } else {
+        symphonia::default::get_codecs().make(&track.codec_params, &DecoderOptions::default())?
+    };
     let track = track.id;
     Ok(Reader {
         format,
@@ -345,6 +353,12 @@ impl Decoder {
             })
             .unwrap_or(0.0);
         let duration = index.as_ref().map_or(container, |i| i.duration);
+        // mp4 keeps its timestamps in samples, WebM in milliseconds
+        let units = params
+            .and_then(|t| t.codec_params.time_base)
+            .map_or(f64::from(sample_rate), |base| {
+                f64::from(base.denom) / f64::from(base.numer)
+            });
         Ok(Self {
             input,
             cancel,
@@ -352,6 +366,7 @@ impl Decoder {
             reader,
             samples: None,
             skip: 0,
+            units,
             sample_rate,
             duration,
         })
@@ -386,7 +401,8 @@ impl Decoder {
                 track_id: Some(self.reader.track),
             },
         )?;
-        self.skip = seeked.required_ts.saturating_sub(seeked.actual_ts);
+        let behind = seeked.required_ts.saturating_sub(seeked.actual_ts);
+        self.skip = (behind as f64 * f64::from(self.sample_rate) / self.units) as u64;
         self.reader.codec.reset();
         Ok(())
     }

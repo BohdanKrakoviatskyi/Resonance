@@ -34,30 +34,38 @@ fn format_choice() {
         format(140, AAC, 130_000),
         format(139, AAC, 50_000),
     );
-    assert_eq!(pick(vec![he.clone(), opus.clone(), aac.clone()]), Some(140));
-    // 141 is AAC 256 kbps: the best stream an account is served must not lose to 140 or 139
+    assert_eq!(pick(vec![he.clone(), opus.clone(), aac.clone()]), Some(251));
+    // 141 is AAC 256 kbps and beats 139, but Opus 251 is the stream YouTube Music plays by default
     assert_eq!(pick(vec![format(141, AAC, 260_000), he.clone()]), Some(141));
     assert_eq!(
         pick(vec![opus.clone(), format(141, AAC, 260_000)]),
-        Some(141)
+        Some(251)
     );
     // a ciphered 141 still beats the plain 140 it comes with
     let mut ciphered = format(141, AAC, 256_000);
     ciphered.as_object_mut().unwrap().remove("url");
     ciphered["signatureCipher"] = "s=abc&sp=sig&url=https%3A%2F%2Fr1.googlevideo.com%2Fv".into();
     assert_eq!(pick(vec![ciphered, format(140, AAC, 128_000)]), Some(141));
-    // premium answers with 774 (Opus hi-res), 251 (Opus) and 141; Opus has no decoder here
+    // an entitled answer also carries Opus: 141 is not preferred over 251
+    let mut ciphered_opus = format(251, OPUS, 136_000);
+    ciphered_opus.as_object_mut().unwrap().remove("url");
+    ciphered_opus["signatureCipher"] = "s=abc&sp=sig&url=https%3A%2F%2Fr1.googlevideo.com%2Fv".into();
+    assert_eq!(pick(vec![ciphered_opus, format(140, AAC, 128_000)]), Some(251));
     assert_eq!(
         pick(vec![
-            format(774, "audio/webm; codecs=\"opus\"", 256_000),
-            format(251, OPUS, 160_000),
+            format(774, OPUS, 256_000),
+            format(251, OPUS, 136_000),
             format(141, AAC, 256_000),
             format(140, AAC, 128_000),
         ]),
-        Some(141)
+        Some(774)
     );
+    // a codec the player has no decoder for is never chosen
     assert_eq!(
-        pick(vec![opus, format(380, "audio/mp4; codecs=\"ec-3\"", 1)]),
+        pick(vec![
+            format(380, "audio/mp4; codecs=\"ec-3\"", 1),
+            format(351, "audio/webm; codecs=\"vorbis\"", 1),
+        ]),
         None
     );
     assert_eq!(pick(vec![]), None);
