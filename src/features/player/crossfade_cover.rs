@@ -7,11 +7,7 @@ use gpui::{
     Window, div, prelude::*,
 };
 
-use crate::{
-    theme::ActiveTheme,
-    ui::{CoverImage, pulse},
-    util::ease,
-};
+use crate::{theme::ActiveTheme, ui::CoverImage, util::ease};
 
 #[derive(Default)]
 struct Layers {
@@ -70,12 +66,9 @@ impl RenderOnce for CrossfadeCover {
         let cover = |url: SharedString| CoverImage::new(url).display_size(side).radius(radius);
         let stacked = div().absolute().top_0().left_0().size(side);
         let holder = div().relative().size(side);
-        let holder = if under.is_empty() {
-            // nothing to hold on screen: the pulsing tile until the picture is there
-            holder.child(stacked.child(pulse(
-                "cover-loading",
-                div().size(side).rounded(radius).bg(colors.bg_elevated),
-            )))
+        let first = under.is_empty();
+        let holder = if first {
+            holder
         } else {
             holder.child(
                 div()
@@ -86,12 +79,21 @@ impl RenderOnce for CrossfadeCover {
                     .child(stacked.child(cover(under).placeholder(gpui::transparent_black()))),
             )
         };
-        let layer = div()
-            .absolute()
-            .top_0()
-            .left_0()
-            .size(side)
-            .child(cover(top).placeholder(gpui::transparent_black()));
+        // nothing to hold on screen: the pulsing tile until the picture is there. It must go
+        // once the picture is, or it redraws the window from under it for as long as the track
+        let top = if first {
+            let empty = colors.bg_elevated;
+            cover(top).placeholder(empty).pulse().fallback(move |_, _| {
+                div()
+                    .size(side)
+                    .rounded(radius)
+                    .bg(empty)
+                    .into_any_element()
+            })
+        } else {
+            cover(top).placeholder(gpui::transparent_black())
+        };
+        let layer = div().absolute().top_0().left_0().size(side).child(top);
         if generation == 0 {
             holder.child(layer).into_any_element()
         } else {
