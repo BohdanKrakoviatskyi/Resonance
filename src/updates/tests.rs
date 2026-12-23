@@ -271,6 +271,20 @@ fn finds_the_app_bundle_of_the_executable() {
 
 #[cfg(target_os = "macos")]
 #[test]
+fn restarts_the_app_bundle_and_not_the_bare_executable() {
+    let executable = PathBuf::from("/Applications/Resonance.app/Contents/MacOS/resonance");
+    assert_eq!(
+        restart_path(&executable),
+        PathBuf::from("/Applications/Resonance.app")
+    );
+    assert_eq!(
+        restart_path(Path::new("/tmp/target/debug/resonance")),
+        PathBuf::from("/tmp/target/debug/resonance")
+    );
+}
+
+#[cfg(target_os = "macos")]
+#[test]
 fn unpacks_the_app_out_of_the_image_and_swaps_it_in() {
     let dir = folder("image");
     let current = dir.join("Resonance.app");

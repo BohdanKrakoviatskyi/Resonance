@@ -221,7 +221,7 @@ impl Updater {
             Ok(()) => {
                 self.status = UpdaterStatus::Idle;
                 storage::flush();
-                cx.set_restart_path(executable);
+                cx.set_restart_path(updates::restart_path(&executable));
                 cx.restart();
             }
             Err(error) => self.fail(&error),

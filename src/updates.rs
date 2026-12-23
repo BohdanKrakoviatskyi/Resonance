@@ -339,6 +339,19 @@ pub fn install(downloaded: &Path, executable: &Path) -> Result<(), UpdateError> 
     }
 }
 
+/// The path that starts the app again: the `.app` bundle on macOS so that it opens as an app and
+/// not as a bare executable in a terminal, the running file elsewhere.
+pub fn restart_path(executable: &Path) -> PathBuf {
+    #[cfg(target_os = "macos")]
+    {
+        app_bundle(executable).unwrap_or_else(|_| executable.to_path_buf())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        running_file(executable)
+    }
+}
+
 /// The file a restart would run: the AppImage when there is one, the executable otherwise.
 #[cfg(not(target_os = "macos"))]
 fn running_file(executable: &Path) -> PathBuf {
