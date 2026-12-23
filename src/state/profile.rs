@@ -38,6 +38,11 @@ pub struct ProfileDraft {
     pub bio: String,
 }
 
+/// Whether a bio fits, for a profile whose name and handle come from a YouTube account.
+pub fn bio_fits(bio: &str) -> bool {
+    bio.trim().chars().count() <= BIO_MAX
+}
+
 pub fn validate_draft(draft: &ProfileDraft) -> Vec<ProfileDraftError> {
     let mut errors = Vec::new();
     let name = draft.display_name.trim().chars().count();
@@ -129,6 +134,12 @@ impl Profile {
         Ok(())
     }
 
+    /// The bio alone, for a profile whose name and handle belong to a YouTube account.
+    pub fn set_bio(&mut self, bio: &str, cx: &mut impl Notify) {
+        self.bio = bio.trim().to_owned();
+        self.save(cx);
+    }
+
     /// Stores picture bytes in the data directory, or removes the picture with `None`.
     /// Writes a file: pass already downscaled bytes.
     pub fn set_image(
@@ -216,5 +227,12 @@ mod tests {
             bio: String::new(),
         };
         assert!(validate_draft(&draft).is_empty());
+    }
+
+    #[test]
+    fn a_bio_stays_within_its_length() {
+        assert!(bio_fits(""));
+        assert!(bio_fits(&"x".repeat(BIO_MAX)));
+        assert!(!bio_fits(&"x".repeat(BIO_MAX + 1)));
     }
 }

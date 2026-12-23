@@ -1353,6 +1353,8 @@
     "stat_status": "Stato",
     "stat_active": "Online",
     "stat_playing": "In ascolto",
+    "stat_played": "Brani riprodotti",
+    "open_on_youtube": "Apri in YouTube Music",
     "listening_to": "Sta ascoltando",
     "settings": "Impostazioni",
     "sign_out": "Esci",

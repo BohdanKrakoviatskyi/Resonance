@@ -889,6 +889,21 @@ impl YoutubeLibrary {
 }
 
 #[cfg(test)]
+impl YoutubeLibrary {
+    /// The account a signed-in person would have, without the network.
+    pub fn with_account_for_tests(
+        &mut self,
+        profile: account::AccountInfo,
+        playlists: Vec<Release>,
+        liked: Vec<Track>,
+    ) {
+        self.profile = Some(profile);
+        self.playlists = playlists;
+        self.liked = liked;
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

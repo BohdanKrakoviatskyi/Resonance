@@ -1367,6 +1367,8 @@
     "stat_status": "Status",
     "stat_active": "Online",
     "stat_playing": "Ouvindo",
+    "stat_played": "Músicas reproduzidas",
+    "open_on_youtube": "Abrir no YouTube Music",
     "listening_to": "Ouvindo",
     "settings": "Configurações",
     "sign_out": "Sair",

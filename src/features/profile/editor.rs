@@ -19,7 +19,7 @@ use crate::{
     state::{
         Profile,
         profile::{
-            BIO_MAX, DISPLAY_NAME_MAX, ProfileDraft, ProfileDraftError, ProfileImage,
+            BIO_MAX, DISPLAY_NAME_MAX, ProfileDraft, ProfileDraftError, ProfileImage, bio_fits,
             validate_draft,
         },
     },
@@ -55,6 +55,8 @@ pub(super) struct Editor {
     font: Option<String>,
     avatar: ImageEdit,
     banner: ImageEdit,
+    /// The name, handle and picture belong to the signed-in YouTube Music account.
+    connected: bool,
     /// A picture being cropped.
     preparing: Option<Task<()>>,
     _changes: [Subscription; 3],
@@ -79,23 +81,24 @@ impl Editor {
     /// The profile as it will look once saved.
     pub(super) fn preview(&self, shown: &mut Shown, cx: &App) {
         let draft = self.draft(cx);
-        if !draft.display_name.trim().is_empty() {
-            shown.name = draft.display_name.trim().to_owned();
-        }
-        if !draft.username.trim().is_empty() {
-            shown.username = draft.username.trim().to_lowercase();
-        }
-        shown.bio = draft.bio.trim().to_owned();
-        for (edit, slot) in [
-            (&self.avatar, &mut shown.avatar),
-            (&self.banner, &mut shown.banner),
-        ] {
-            match edit {
-                ImageEdit::Keep => {}
-                ImageEdit::Remove => *slot = None,
-                ImageEdit::New(path) => *slot = Some(file_url(path)),
+        if !self.connected {
+            if !draft.display_name.trim().is_empty() {
+                shown.name = draft.display_name.trim().to_owned();
+            }
+            if !draft.username.trim().is_empty() {
+                shown.username = draft.username.trim().to_lowercase();
             }
         }
+        shown.bio = draft.bio.trim().to_owned();
+        let apply = |edit: &ImageEdit, slot: &mut Option<SharedString>| match edit {
+            ImageEdit::Keep => {}
+            ImageEdit::Remove => *slot = None,
+            ImageEdit::New(path) => *slot = Some(file_url(path)),
+        };
+        if !self.connected {
+            apply(&self.avatar, &mut shown.avatar);
+        }
+        apply(&self.banner, &mut shown.banner);
         shown.font = name_family(self.font.as_deref());
     }
 }
@@ -332,7 +335,13 @@ impl ProfileModal {
             cx.subscribe(&username, changed),
             cx.subscribe(&bio, changed),
         ];
-        let focus = name.focus_handle(cx);
+        // the account's own name and handle cannot be edited here, so the cursor starts in the bio
+        let connected = self.shown(cx).on_youtube;
+        let focus = if connected {
+            bio.focus_handle(cx)
+        } else {
+            name.focus_handle(cx)
+        };
         window.focus(&focus, cx);
         self.card_menu = None;
         self.editor = Some(Editor {
@@ -344,6 +353,7 @@ impl ProfileModal {
             font,
             avatar: ImageEdit::Keep,
             banner: ImageEdit::Keep,
+            connected,
             preparing: None,
             _changes: changes,
         });
@@ -362,9 +372,13 @@ impl ProfileModal {
 
     fn can_save(&self, cx: &App) -> bool {
         self.editor.as_ref().is_some_and(|editor| {
-            editor.preparing.is_none()
-                && editor.dirty(cx)
-                && validate_draft(&editor.draft(cx)).is_empty()
+            let draft = editor.draft(cx);
+            let valid = if editor.connected {
+                bio_fits(&draft.bio)
+            } else {
+                validate_draft(&draft).is_empty()
+            };
+            editor.preparing.is_none() && editor.dirty(cx) && valid
         })
     }
 
@@ -377,6 +391,7 @@ impl ProfileModal {
         };
         let draft = editor.draft(cx);
         let font = editor.font.clone();
+        let connected = editor.connected;
         let images = [
             (ProfileImage::Avatar, editor.avatar.clone()),
             (ProfileImage::Banner, editor.banner.clone()),
@@ -397,8 +412,10 @@ impl ProfileModal {
                 }
             }
             profile.set_name_font(font, cx);
-            // checked by `can_save`
-            if profile.save_draft(&draft, cx).is_err() {
+            if connected {
+                profile.set_bio(&draft.bio, cx);
+            } else if profile.save_draft(&draft, cx).is_err() {
+                // checked by `can_save`
                 log::warn!("the profile draft stopped being valid");
             }
             std::io::Result::Ok(())
@@ -511,8 +528,10 @@ impl ProfileModal {
                     .borderless()
                     .background(colors.bg_panel),
             )
-            .child(camera_overlay("editor-avatar", 20., cx));
-        let remove = shown.avatar.is_some().then(|| {
+            .when(!shown.on_youtube, |avatar| {
+                avatar.child(camera_overlay("editor-avatar", 20., cx))
+            });
+        let remove = (shown.avatar.is_some() && !shown.on_youtube).then(|| {
             press("remove-avatar", cx)
                 .w(px(28.))
                 .px(px(0.))
@@ -520,7 +539,25 @@ impl ProfileModal {
                 .on_click(cx.listener(|this, _, _, cx| this.remove_image(ProfileImage::Avatar, cx)))
                 .child(icon("icons/mingcute/delete2-line.svg", 14., cx))
         });
-        surface(cx).flex_row().items_end().child(avatar).child(
+        let beside = if shown.on_youtube {
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w_0()
+                .gap(px(6.))
+                .pb(px(2.))
+                .child(
+                    div()
+                        .line_clamp(2)
+                        .text_size(text::LABEL)
+                        .line_height(px(18.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(colors.text_tertiary)
+                        .child(t("profile.edit.avatar_from_youtube")),
+                )
+                .into_any_element()
+        } else {
             div()
                 .flex()
                 .flex_col()
@@ -548,8 +585,14 @@ impl ProfileModal {
                         .text_size(text::CAPTION)
                         .text_color(colors.text_tertiary)
                         .child(t("profile.edit.image_hint")),
-                ),
-        )
+                )
+                .into_any_element()
+        };
+        surface(cx)
+            .flex_row()
+            .items_end()
+            .child(avatar)
+            .child(beside)
     }
 
     /// The banner and the font of the name.
@@ -651,30 +694,35 @@ impl ProfileModal {
                 .text_color(colors.text_primary)
                 .child(input)
         };
+        let name_field = field(
+            t("profile.edit.display_name"),
+            Some(format!("{}/{DISPLAY_NAME_MAX}", units(&draft.display_name))),
+            name_error,
+            value(name).into_any_element(),
+            cx,
+        );
+        let username_field = field(
+            t("profile.edit.username"),
+            None,
+            username_error,
+            div()
+                .flex()
+                .items_center()
+                .gap(px(2.))
+                .text_size(text::LABEL)
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(div().text_color(colors.text_tertiary).child("@"))
+                .child(value(username).flex_1().min_w_0())
+                .into_any_element(),
+            cx,
+        );
+        let connected = editor.connected;
         let about = surface(cx)
             .child(heading(t("profile.edit.section_about"), None, None, cx))
-            .child(field(
-                t("profile.edit.display_name"),
-                Some(format!("{}/{DISPLAY_NAME_MAX}", units(&draft.display_name))),
-                name_error,
-                value(name).into_any_element(),
-                cx,
-            ))
-            .child(field(
-                t("profile.edit.username"),
-                None,
-                username_error,
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(2.))
-                    .text_size(text::LABEL)
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(div().text_color(colors.text_tertiary).child("@"))
-                    .child(value(username).flex_1().min_w_0())
-                    .into_any_element(),
-                cx,
-            ))
+            // the account owns its name and handle
+            .when(!connected, |card| {
+                card.child(name_field).child(username_field)
+            })
             .child(field(
                 t("profile.edit.bio"),
                 Some(format!("{}/{BIO_MAX}", units(&draft.bio))),

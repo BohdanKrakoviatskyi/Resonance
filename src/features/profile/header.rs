@@ -6,13 +6,22 @@ use gpui::{
     prelude::FluentBuilder as _, px, rgb, svg,
 };
 
-use super::modal::{ProfileModal, card_surface};
+use super::{
+    data::Identity,
+    modal::{ProfileModal, card_surface},
+};
 use crate::{
     i18n::t,
-    state::{Connectivity, Profile},
+    state::{Connectivity, Profile, Services, YoutubeLibrary},
     theme::{self, ActiveTheme as _, font, radius, text},
-    ui::{CoverImage, Dialog, ScrollableText, UserAvatar},
+    ui::{CoverImage, Dialog, IconBadge, ScrollableText, UserAvatar},
 };
+
+/// Where the account behind the profile lives.
+const ACCOUNT_URL: &str = "https://music.youtube.com";
+
+/// The words beside the account badge.
+const ACCOUNT_NAME: &str = "YouTube Music";
 
 /// The name fonts a profile can use: stored key and family.
 pub(super) const NAME_FONTS: [(&str, &str); 5] = [
@@ -39,6 +48,8 @@ pub(super) struct Shown {
     pub avatar: Option<SharedString>,
     pub banner: Option<SharedString>,
     pub font: &'static str,
+    /// The name, handle and picture are the signed-in YouTube Music account's.
+    pub on_youtube: bool,
 }
 
 /// `file://` address of a picture on disk.
@@ -49,13 +60,17 @@ pub(super) fn file_url(path: &std::path::Path) -> SharedString {
 impl ProfileModal {
     pub(super) fn shown(&self, cx: &App) -> Shown {
         let profile = Profile::global(cx).read(cx);
+        let youtube = YoutubeLibrary::global(cx).read(cx);
+        let service = Services::global(cx).read(cx).current(cx);
+        let identity = Identity::resolve(super::data::account(&youtube, service), profile);
         let mut shown = Shown {
-            name: profile.display_name.clone(),
-            username: profile.username.clone(),
+            name: identity.name,
+            username: identity.username,
             bio: profile.bio.clone(),
-            avatar: profile.avatar_path.as_deref().map(file_url),
+            avatar: identity.avatar.map(Into::into),
             banner: profile.banner_path.as_deref().map(file_url),
             font: name_family(profile.name_font.as_deref()),
+            on_youtube: identity.on_youtube,
         };
         if let Some(editor) = &self.editor {
             editor.preview(&mut shown, cx);
@@ -142,13 +157,45 @@ impl ProfileModal {
                     .min_w_0()
                     .gap(px(2.))
                     .child(name)
-                    .when(!shown.username.is_empty(), |column| {
+                    .when(!shown.username.is_empty() || shown.on_youtube, |column| {
                         column.child(
-                            ScrollableText::new("profile-handle", format!("@{}", shown.username))
-                                .text_size(text::TITLE)
-                                .line_height(px(18.))
-                                .text_color(colors.text_secondary)
-                                .fade_color(card_surface(cx)),
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(8.))
+                                .min_w_0()
+                                .when(!shown.username.is_empty(), |row| {
+                                    row.child(
+                                        ScrollableText::new(
+                                            "profile-handle",
+                                            format!("@{}", shown.username),
+                                        )
+                                        .text_size(text::TITLE)
+                                        .line_height(px(18.))
+                                        .text_color(colors.text_secondary)
+                                        .fade_color(card_surface(cx)),
+                                    )
+                                })
+                                .when(shown.on_youtube, |row| {
+                                    row.child(
+                                        div()
+                                            .flex()
+                                            .flex_none()
+                                            .items_center()
+                                            .gap(px(5.))
+                                            .child(IconBadge::new(
+                                                "icons/mingcute/youtube-fill.svg",
+                                                ACCOUNT_NAME,
+                                            ))
+                                            .child(
+                                                div()
+                                                    .text_size(text::CAPTION)
+                                                    .font_weight(FontWeight::MEDIUM)
+                                                    .text_color(colors.text_tertiary)
+                                                    .child(ACCOUNT_NAME),
+                                            ),
+                                    )
+                                }),
                         )
                     }),
             );
@@ -169,7 +216,7 @@ impl ProfileModal {
                     .child(identity)
                     .children(about),
             )
-            .child(self.actions(cx));
+            .child(self.actions(&shown, cx));
         div()
             .flex()
             .flex_col()
@@ -270,8 +317,9 @@ impl ProfileModal {
             .into_any_element()
     }
 
-    /// Share and Edit; a profile that exists only here has no link to share.
-    fn actions(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    /// The account behind the profile and Edit; a profile that exists only here has no link to
+    /// share and no page to open.
+    fn actions(&mut self, shown: &Shown, cx: &mut Context<Self>) -> AnyElement {
         let colors = cx.colors().clone();
         let action = |id: &'static str, icon: &'static str, label: SharedString| {
             div()
@@ -302,14 +350,25 @@ impl ProfileModal {
             .flex_none()
             .items_end()
             .gap(px(8.))
-            .child(
+            .child(if shown.on_youtube {
+                action(
+                    "profile-account",
+                    "icons/mingcute/youtube-fill.svg",
+                    t("profile.open_on_youtube"),
+                )
+                .cursor_pointer()
+                .hover(|s| s.bg(colors.fill_strong))
+                .on_click(|_, _, cx| cx.open_url(ACCOUNT_URL))
+                .into_any_element()
+            } else {
                 action(
                     "profile-share",
                     "icons/mingcute/share-forward-fill.svg",
                     t("profile.share"),
                 )
-                .opacity(0.4),
-            )
+                .opacity(0.4)
+                .into_any_element()
+            })
             .when(self.editor.is_none(), |column| {
                 column.child(
                     action(

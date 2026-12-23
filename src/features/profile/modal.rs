@@ -22,7 +22,7 @@ use crate::{
     models::Track,
     player::Player,
     runtime,
-    state::{History, Library, Modals, Profile},
+    state::{History, Library, Modals, Profile, YoutubeLibrary},
     theme::{self, ActiveTheme as _},
     ui::{Dialog, DialogActions, DialogButton, DialogHeader},
 };
@@ -80,6 +80,8 @@ impl ProfileModal {
             cx.observe(&Profile::global(cx), |this, _, cx| this.refresh(cx)),
             cx.observe(&History::global(cx), |this, _, cx| this.refresh(cx)),
             cx.observe(&Library::global(cx), |this, _, cx| this.refresh(cx)),
+            // the account, its playlists and its likes arrive after the first sync
+            cx.observe(&YoutubeLibrary::global(cx), |this, _, cx| this.refresh(cx)),
             cx.observe(&Player::global(cx), |this, _, cx| {
                 if this.open {
                     cx.notify();
@@ -295,6 +297,7 @@ impl Render for ProfileModal {
                 .shadow(theme::dialog_shadow())
         };
         let header = self.header(window, cx);
+        let overview = super::overview::overview(&self.data, cx);
         let modules = self.modules(cx);
         let profile_card = card().w(px(self.card_width)).child(
             div()
@@ -309,6 +312,7 @@ impl Render for ProfileModal {
                         .p(px(20.))
                         .font_weight(FontWeight::NORMAL)
                         .child(header)
+                        .child(overview)
                         .child(modules),
                 ),
         );
@@ -507,6 +511,50 @@ mod tests {
         });
         shot.settle(Duration::from_millis(800));
         shot.save("profile-bio");
+    }
+
+    /// The card of a person signed in to YouTube Music.
+    #[test]
+    #[ignore = "draws pictures"]
+    fn snapshot_profile_youtube() {
+        let (mut shot, view) = open(ThemeMode::Dark, 1400.);
+        shot.update(|_, cx| fill(cx));
+        shot.update(|_, cx| {
+            Modals::global(cx).update(cx, |modals, cx| modals.set_profile_open(true, cx));
+        });
+        shot.settle(Duration::from_millis(1500));
+        // the sync that fills this in needs the network, so the store takes the account as is
+        shot.update(|_, cx| {
+            let avatar = picture("yt-avatar", [70, 150, 120]);
+            // the last two are the playlists YouTube keeps for everyone
+            let playlists = ["PL Evening", "PL Focus", "LM", "VLSE"]
+                .map(|id| crate::models::Release {
+                    id: id.into(),
+                    title: id.trim_start_matches("PL ").into(),
+                    ..Default::default()
+                })
+                .to_vec();
+            let liked: Vec<Track> = (0..3).map(|ix| track(ix, "Liked", "Joji")).collect();
+            YoutubeLibrary::global(cx).update(cx, |library, _| {
+                library.with_account_for_tests(
+                    crate::innertube::account::AccountInfo {
+                        name: "Mira Kovač".into(),
+                        handle: Some("@mira_k".into()),
+                        avatar_url: Some(format!("file://{}", avatar.display())),
+                        has_channel: true,
+                        ..Default::default()
+                    },
+                    playlists,
+                    liked,
+                );
+            });
+            view.update(cx, |this, cx| this.refresh(cx));
+        });
+        shot.settle(Duration::from_millis(800));
+        shot.save("profile-youtube");
+        shot.update(|window, cx| view.update(cx, |this, cx| this.start_edit(window, cx)));
+        shot.settle(Duration::from_millis(1000));
+        shot.save("profile-edit-youtube");
     }
 
     fn mouse(shot: &mut Snapshot, event: impl gpui::InputEvent) {

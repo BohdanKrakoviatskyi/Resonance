@@ -1355,6 +1355,8 @@
     "stat_status": "Status",
     "stat_active": "Online",
     "stat_playing": "Mendengarkan",
+    "stat_played": "Lagu diputar",
+    "open_on_youtube": "Buka di YouTube Music",
     "listening_to": "Sedang mendengarkan",
     "settings": "Pengaturan",
     "sign_out": "Keluar",

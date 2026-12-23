@@ -8,6 +8,7 @@ mod header;
 mod layout;
 mod modal;
 mod modules;
+mod overview;
 mod pickers;
 mod stats;
 

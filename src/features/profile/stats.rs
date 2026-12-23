@@ -59,6 +59,11 @@ pub fn listened_ms(items: &[HistoryItem], since: Option<DateTime<Utc>>) -> u64 {
         .sum()
 }
 
+/// How many plays fall inside the range.
+pub fn plays(items: &[HistoryItem], since: Option<DateTime<Utc>>) -> usize {
+    within(items, since).count()
+}
+
 /// One of the most played artists.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ArtistStat {
@@ -237,6 +242,9 @@ mod tests {
             listened_ms(&items, range_start(ProfileRange::Month, now())),
             5 * 180_000
         );
+        assert_eq!(plays(&items, week), 4);
+        assert_eq!(plays(&items, range_start(ProfileRange::Month, now())), 5);
+        assert_eq!(plays(&items, None), 6);
     }
 
     #[test]

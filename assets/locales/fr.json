@@ -1483,6 +1483,8 @@
     "stat_status": "Statut",
     "stat_active": "En ligne",
     "stat_playing": "En écoute",
+    "stat_played": "Titres écoutés",
+    "open_on_youtube": "Ouvrir dans YouTube Music",
     "listening_to": "Écoute",
     "settings": "Paramètres",
     "sign_out": "Se déconnecter",

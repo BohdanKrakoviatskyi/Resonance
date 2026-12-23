@@ -1359,6 +1359,8 @@
     "stat_status": "Status",
     "stat_active": "Online",
     "stat_playing": "Słucha",
+    "stat_played": "Odtworzone utwory",
+    "open_on_youtube": "Otwórz w YouTube Music",
     "listening_to": "Słucha",
     "settings": "Ustawienia",
     "sign_out": "Wyloguj się",
