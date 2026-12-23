@@ -12,6 +12,9 @@ const HEIGHT: f32 = 520.;
 /// Logical pixels per baked one.
 const SHRINK: f32 = 4.;
 const ZOOM: f32 = 1.06;
+/// Baked texels the picture reaches past its box: the atlas blends half a texel beyond the
+/// picture's edge, so the box's borders must fall a texel inside it or a seam shows along them.
+const RING: u32 = 1;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct Key {
@@ -54,12 +57,16 @@ fn fade(at: f32) -> f32 {
 /// The shape covering a `key.width` x 520 box from the top centre, zoomed, blurred and faded.
 fn bake(shape: &RgbaImage, key: Key) -> RgbaImage {
     let width = key.width as f32;
-    let (w, h) = ((width / SHRINK) as u32, (HEIGHT / SHRINK) as u32);
+    let (w, h) = (
+        (width / SHRINK) as u32 + 2 * RING,
+        (HEIGHT / SHRINK) as u32 + 2 * RING,
+    );
     let scale = (width / shape.width() as f32).max(HEIGHT / shape.height() as f32);
     let left = (width - shape.width() as f32 * scale) / 2.;
+    let ring = RING as f32;
     let mask = GrayImage::from_fn(w, h, |x, y| {
-        let x = ((x as f32 + 0.5) * SHRINK - width / 2.) / ZOOM + width / 2.;
-        let y = ((y as f32 + 0.5) * SHRINK - HEIGHT / 2.) / ZOOM + HEIGHT / 2.;
+        let x = (((x as f32 + 0.5) - ring) * SHRINK - width / 2.) / ZOOM + width / 2.;
+        let y = (((y as f32 + 0.5) - ring) * SHRINK - HEIGHT / 2.) / ZOOM + HEIGHT / 2.;
         let (sx, sy) = ((x - left) / scale, y / scale);
         let inside =
             sx >= 0. && sy >= 0. && sx < shape.width() as f32 && sy < shape.height() as f32;
@@ -73,7 +80,8 @@ fn bake(shape: &RgbaImage, key: Key) -> RgbaImage {
     let soft = imageops::blur(&mask, sigma / SHRINK);
     let [r, g, b] = key.color;
     RgbaImage::from_fn(w, h, |x, y| {
-        let alpha = f32::from(soft.get_pixel(x, y)[0]) * opacity * fade(y as f32 / h as f32);
+        let at = (((y as f32 + 0.5) - ring) * SHRINK / HEIGHT).clamp(0., 1.);
+        let alpha = f32::from(soft.get_pixel(x, y)[0]) * opacity * fade(at);
         Rgba([r, g, b, alpha.round() as u8])
     })
 }
@@ -96,14 +104,49 @@ pub fn wave_backdrop(cx: &App) -> impl IntoElement {
             window.use_asset::<Shape>(&key, cx).flatten()
         },
         |bounds, picture, window, _| {
-            if let Some(picture) = picture
-                && let Err(error) =
-                    window.paint_image(bounds, bounds, Corners::default(), picture, 0, false)
-            {
-                log::warn!("wave backdrop: {error}");
+            if let Some(picture) = picture {
+                // the margin hangs over the page, which clips it, so the blend the atlas makes
+                // at the picture's edge never shows inside it
+                let run = bounds.dilate(px(RING as f32 * SHRINK));
+                if let Err(error) =
+                    window.paint_image(run, run, Corners::default(), picture, 0, false)
+                {
+                    log::warn!("wave backdrop: {error}");
+                }
             }
         },
     )
     .h(px(HEIGHT))
     .w_full()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_picture_covers_a_texel_past_the_box() {
+        let shape = RgbaImage::from_pixel(64, 32, Rgba([255, 255, 255, 255]));
+        let picture = bake(
+            &shape,
+            Key {
+                width: 128,
+                color: [0, 0, 0],
+                dark: true,
+            },
+        );
+        assert_eq!(
+            picture.dimensions(),
+            (
+                (128. / SHRINK) as u32 + 2 * RING,
+                (HEIGHT / SHRINK) as u32 + 2 * RING,
+            )
+        );
+        // the margin carries the shape's edge, so the box's borders fall inside the picture
+        let (w, h) = picture.dimensions();
+        let middle = picture.get_pixel(w / 2, h / 2)[3];
+        assert!(middle > 0);
+        assert_eq!(picture.get_pixel(RING, h / 2)[3], middle);
+        assert_eq!(picture.get_pixel(w - 1 - RING, h / 2)[3], middle);
+    }
 }
