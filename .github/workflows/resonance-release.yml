@@ -110,11 +110,46 @@ jobs:
           mkdir out
           case "$RUNNER_OS" in
             Windows) cp target/release/resonance.exe "out/Resonance_${VERSION}_x64.exe" ;;
-            Linux) tar -C target/release -czf "out/Resonance_${VERSION}_linux_x64.tar.gz" resonance ;;
+            Linux)
+              appdir="Resonance.AppDir"
+              icons="$appdir/usr/share/icons/hicolor/1024x1024/apps"
+              mkdir -p "$appdir/usr/bin" "$appdir/usr/share/applications" "$icons"
+              cp target/release/resonance "$appdir/usr/bin/resonance"
+              cp scripts/app-icon.png "$appdir/resonance.png"
+              cp scripts/app-icon.png "$icons/resonance.png"
+              printf '%s\n' \
+                '[Desktop Entry]' \
+                'Type=Application' \
+                'Name=Resonance GPUI' \
+                'Comment=Music player on YouTube Music' \
+                'Exec=resonance' \
+                'Icon=resonance' \
+                'Categories=AudioVideo;Audio;Player;' \
+                'Terminal=false' > "$appdir/resonance.desktop"
+              cp "$appdir/resonance.desktop" "$appdir/usr/share/applications/resonance.desktop"
+              printf '%s\n' \
+                '#!/bin/sh' \
+                'here="$(dirname "$(readlink -f "$0")")"' \
+                'exec "$here/usr/bin/resonance" "$@"' > "$appdir/AppRun"
+              chmod +x "$appdir/AppRun"
+              # the AppImage runtime only ships inside appimagetool, and 1.9.1 publishes no
+              # checksum file, so the digest of the exact file is pinned here instead
+              curl -sSLo appimagetool \
+                https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+              echo "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  appimagetool" |
+                sha256sum --check -
+              chmod +x appimagetool
+              # runners have no FUSE, so the tool unpacks itself before it runs
+              APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 ./appimagetool "$appdir" \
+                "out/Resonance_${VERSION}_linux_x64.AppImage"
+              ;;
             macOS)
               scripts/bundle-macos.sh release
-              # ditto keeps the signature and the executable bit, which a plain zip loses
-              ditto -c -k --keepParent "target/Resonance GPUI.app" "out/Resonance_${VERSION}_${{ matrix.name }}.zip"
+              staging="$(mktemp -d)"
+              ditto "target/Resonance GPUI.app" "$staging/Resonance GPUI.app"
+              ln -s /Applications "$staging/Applications"
+              hdiutil create -volname "Resonance GPUI" -srcfolder "$staging" -ov -format UDZO \
+                "out/Resonance_${VERSION}_${{ matrix.name }}.dmg"
               ;;
           esac
       - uses: actions/upload-artifact@v4
@@ -165,7 +200,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          (cd out && sha256sum -- *.exe *.tar.gz *.zip > SHA256SUMS)
+          (cd out && sha256sum -- *.exe *.dmg *.AppImage > SHA256SUMS)
           gh release create "${{ needs.plan.outputs.tag }}" out/* \
             --target "$GITHUB_SHA" --prerelease --generate-notes \
             --title "Resonance v${{ needs.plan.outputs.preview_version }}"
