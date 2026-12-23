@@ -51,13 +51,13 @@ fn route(shot: &mut Snapshot) -> Route {
 fn walk_search_and_playback() {
     let mut shot = open(ThemeMode::Dark);
     shot.save("walk-1-home");
-    shot.click(34., 122.);
+    shot.click(489., 31.);
     shot.settle(seconds(0.5));
     shot.type_text("daft punk");
     shot.settle(seconds(4.));
     shot.save("walk-2-search");
     // the second row is the first song
-    shot.click(600., 281.);
+    shot.click(600., 260.);
     shot.settle(seconds(7.));
     shot.save("walk-3-playing");
     let playing = status(&mut shot);
@@ -79,35 +79,35 @@ fn walk_search_and_playback() {
     assert_eq!(heard, 1);
 }
 
-/// Every page from the sidebar and an album from the home page.
+/// Every page from the header and the rail and an album from the home page.
 #[test]
 #[ignore = "network"]
 fn walk_pages() {
     let mut shot = open(ThemeMode::Dark);
     shot.settle(seconds(3.));
-    shot.click(180., 425.);
+    shot.click(475., 373.);
     shot.settle(seconds(5.));
     shot.save("walk-mix");
     println!("mix route: {:?}", route(&mut shot));
     assert!(matches!(route(&mut shot), Route::Collection { .. }));
-    shot.click(89., 20.);
+    shot.click(415., 31.);
     shot.settle(seconds(1.));
-    shot.click(180., 700.);
+    shot.click(475., 660.);
     shot.settle(seconds(5.));
     shot.save("walk-album");
     shot.click_with(600., 420., MouseButton::Right, 1);
     shot.settle(seconds(0.5));
     shot.save("walk-album-menu");
     shot.key("escape");
-    for (name, y) in [("library", 166.), ("settings", 210.)] {
-        shot.click(34., y);
+    for (name, x) in [("library", 567.), ("settings", 653.)] {
+        shot.click(x, 31.);
         shot.settle(seconds(1.5));
         shot.save(&format!("walk-{name}"));
     }
     shot.key("escape");
     shot.settle(seconds(0.5));
-    for (name, y) in [("likes", 275.), ("cached", 321.), ("local", 367.), ("profile", 749.)] {
-        shot.click(34., y);
+    for (name, y) in [("likes", 84.), ("cached", 132.), ("local", 180.), ("profile", 744.)] {
+        shot.click(1168., y);
         shot.settle(seconds(1.5));
         shot.save(&format!("walk-{name}"));
     }
@@ -124,7 +124,7 @@ fn play_radio(shot: &mut Snapshot) {
     shot.settle(seconds(5.));
 }
 
-/// The bottom player: like, seek, next, popups, queue, fullscreen.
+/// The sleeve: like, seek, next, popups, queue, fullscreen.
 #[test]
 #[ignore = "network"]
 fn walk_player() {
@@ -133,37 +133,37 @@ fn walk_player() {
     let first = status(&mut shot);
     println!("start: {first:?}");
     assert_eq!(first.0, PlayerStatus::Playing);
-    shot.click(321., 741.);
+    shot.click(326., 692.);
     let liked = shot.update(|_, cx| Library::global(cx).read(cx).liked().len());
     println!("liked: {liked}");
     assert_eq!(liked, 1);
     // the middle of the timeline
-    shot.click(630., 759.);
+    shot.click(180., 626.);
     shot.settle(seconds(3.));
     let seeked = status(&mut shot);
     println!("seek: {seeked:?}");
     assert!(seeked.1 > 120_000);
     // the next track
-    shot.click(672., 733.);
+    shot.click(160., 692.);
     shot.settle(seconds(4.));
     let next = status(&mut shot);
     println!("next: {next:?}");
     assert_ne!(next.2, first.2);
-    for (name, x) in [("equalizer", 949.), ("speed", 983.)] {
-        shot.click(x, 741.);
+    for (name, x) in [("equalizer", 219.), ("speed", 251.)] {
+        shot.click(x, 748.);
         shot.settle(seconds(0.8));
         shot.save(&format!("walk-{name}"));
         shot.key("escape");
         shot.settle(seconds(0.4));
     }
-    shot.click(1017., 741.);
+    shot.click(283., 748.);
     shot.settle(seconds(1.2));
     shot.save("walk-queue");
     // the fourth row below the second one
     shot.drag(&[(950., 330.), (950., 300.), (950., 250.), (950., 200.), (950., 190.)]);
     shot.settle(seconds(1.));
     shot.save("walk-queue-moved");
-    shot.click(1167., 741.);
+    shot.click(315., 748.);
     shot.settle(seconds(4.));
     shot.save("walk-fullscreen");
     shot.key("escape");
@@ -177,9 +177,9 @@ fn walk_player() {
 #[ignore = "network"]
 fn walk_library_and_settings() {
     let mut shot = open(ThemeMode::Light);
-    shot.click(34., 166.);
+    shot.click(567., 31.);
     shot.settle(seconds(1.));
-    shot.click(1095., 78.);
+    shot.click(794., 164.);
     shot.settle(seconds(0.8));
     shot.type_text("road trip");
     shot.settle(seconds(0.4));
@@ -191,11 +191,11 @@ fn walk_library_and_settings() {
     assert_eq!(playlists, 1);
     shot.save("walk-created");
     shot.key("escape");
-    shot.click(34., 210.);
+    shot.click(653., 31.);
     shot.settle(seconds(1.));
     for (name, y) in [
-        ("account", 142.), ("playback", 215.), ("shortcuts", 248.), ("appearance", 321.),
-        ("overlay", 354.), ("youtube", 427.), ("discord", 460.), ("storage", 533.), ("about", 566.),
+        ("account", 143.), ("playback", 215.), ("shortcuts", 281.), ("appearance", 353.),
+        ("overlay", 388.), ("youtube", 461.), ("discord", 494.), ("storage", 566.), ("about", 599.),
     ] {
         shot.click(210., y);
         shot.settle(seconds(0.9));

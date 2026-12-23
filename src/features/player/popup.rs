@@ -85,12 +85,7 @@ impl RenderOnce for PlayerPopup {
         let morph = MotionPrefs::global(cx).read(cx).popup_morph();
         let colors = cx.colors().clone();
         let (origin, open) = (self.origin, self.open);
-        let panel = div()
-            .absolute()
-            .bg(colors.bg_panel)
-            .border_1()
-            .border_color(colors.border_primary.opacity(0.5))
-            .shadow(theme::shadow(8., 24., 0.18));
+        let panel = div().absolute().bg(colors.bg_panel);
         let body = div()
             .relative()
             .p(px(PADDING))
@@ -116,7 +111,7 @@ impl RenderOnce for PlayerPopup {
                         .bottom(mix(origin.bottom, 0.))
                         .w(mix(origin.width, POPUP_WIDTH))
                         .h(mix(origin.height, height))
-                        .rounded(mix(8., 14.))
+                        .rounded(theme::radius::PANEL)
                         .opacity(shown)
                 },
             );
@@ -135,7 +130,13 @@ impl RenderOnce for PlayerPopup {
             popup.child(panel).child(body).into_any_element()
         } else {
             popup
-                .child(panel.size_full().top_0().left_0().rounded(px(14.)))
+                .child(
+                    panel
+                        .size_full()
+                        .top_0()
+                        .left_0()
+                        .rounded(crate::theme::radius::XL2),
+                )
                 .child(body)
                 .with_animation(
                     ("popup-slide", fade),

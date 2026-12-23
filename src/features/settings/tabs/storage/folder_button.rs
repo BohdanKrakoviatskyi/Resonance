@@ -74,7 +74,7 @@ impl RenderOnce for StorageFolderButton {
             .justify_end()
             .h(px(28.))
             .pr(px(PADDING_RIGHT))
-            .rounded_full()
+            .rounded(crate::theme::radius::CONTROL)
             .overflow_hidden()
             .cursor_pointer()
             .bg(background)

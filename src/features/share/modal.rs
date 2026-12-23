@@ -14,7 +14,7 @@ use crate::{
         modal_store::Modal,
         share_store::{ShareKind, SharedItem, share_url},
     },
-    theme::{self, ActiveTheme as _, radius, text},
+    theme::{ActiveTheme as _, radius, text},
     ui::{CoverImage, QrCode, TextInput, TextInputEvent, ToastOptions, ToastVariant, show_toast},
     util::cover,
 };
@@ -215,19 +215,19 @@ fn link_block(url: String, cx: &App) -> AnyElement {
                         .gap(px(6.))
                         .h(px(32.))
                         .px(px(12.))
-                        .rounded_full()
+                        .rounded(crate::theme::radius::CONTROL)
                         .cursor_pointer()
-                        .bg(colors.text_primary)
+                        .bg(colors.btn_primary_bg)
                         .text_size(text::LABEL)
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(colors.bg_primary)
+                        .text_color(colors.btn_primary_text)
                         .hover(|s| s.opacity(0.9))
                         .on_click(move |_, _, cx| copy_link(copied.clone(), cx))
                         .child(
                             svg()
                                 .path("icons/mingcute/copy-line.svg")
                                 .size(px(14.))
-                                .text_color(colors.bg_primary),
+                                .text_color(colors.btn_primary_text),
                         )
                         .child(t("player.room.copy_link")),
                 ),
@@ -237,8 +237,12 @@ fn link_block(url: String, cx: &App) -> AnyElement {
             div()
                 .p(px(10.))
                 .rounded(radius::ITEM)
-                .bg(theme::white(1.))
-                .child(QrCode::new(url).size(px(128.)).color(theme::black(1.))),
+                .bg(crate::ui::qr_inks(cx).0)
+                .child(
+                    QrCode::new(url)
+                        .size(px(128.))
+                        .color(crate::ui::qr_inks(cx).1),
+                ),
         )
         .into_any_element()
 }

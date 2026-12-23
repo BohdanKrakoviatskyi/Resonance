@@ -17,12 +17,10 @@ use self::queue::QueueState;
 use crate::{
     player::Player,
     state::Modals,
-    theme::{layout, radius},
+    theme::{ActiveTheme as _, layout},
     util::ease,
 };
 
-/// How far the drawer travels, and how much of the page it covers: its width and the shell gap.
-const TRAVEL: f32 = 446.;
 const SLIDE: Duration = Duration::from_millis(280);
 
 /// The slide of the drawer between hidden (0) and shown (1).
@@ -83,7 +81,7 @@ impl RightDrawer {
     /// How many pixels of the page's right side the drawer covers now; the shell clips the page
     /// by this much.
     pub fn inset(&self) -> Pixels {
-        px(TRAVEL * self.slide.value())
+        layout::RIGHT_DRAWER * self.slide.value()
     }
 
     /// Open, and neither search nor the fullscreen player is over it.
@@ -127,13 +125,17 @@ impl RightDrawer {
         }
     }
 
-    /// A press on the page closes the drawer; the sidebar, the player, the window's top edge,
+    /// A press on the page closes the drawer; the sleeve, the header,
     /// dialogs and toasts do not.
     fn closes_on(event: &MouseDownEvent, drawer: Bounds<Pixels>, window: &Window) -> bool {
         let at = event.position;
-        let sidebar = layout::WINDOW_PADDING + layout::SIDEBAR;
+        let sleeve = layout::sleeve(window.viewport_size());
         let toast = (at.x - window.viewport_size().width / 2.).abs() < px(220.) && at.y < px(160.);
-        at.x < drawer.left() && at.x > sidebar && at.y > px(32.) && at.y < drawer.bottom() && !toast
+        at.x < drawer.left()
+            && at.x > sleeve
+            && at.y > layout::HEADER
+            && at.y < drawer.bottom()
+            && !toast
     }
 
     fn outside_press() -> impl IntoElement {
@@ -171,12 +173,12 @@ impl Render for RightDrawer {
             .absolute()
             .top_0()
             .bottom_0()
-            .right(px(-TRAVEL * (1. - shown)))
+            .right(layout::RIGHT_DRAWER * -(1. - shown))
             .w(layout::RIGHT_DRAWER)
             .flex()
             .flex_col()
             .overflow_hidden()
-            .rounded(radius::XL2)
+            .bg(cx.colors().bg_panel)
             .child(Self::outside_press())
             .child(header::queue_header(cx))
             .child(self.queue_area(window, cx))

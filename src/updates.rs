@@ -1,7 +1,7 @@
 //! Updates from the GitHub releases of this repository.
 //!
 //! The repository also holds Resonance on Tauri (`v*`) and its phone app (`mobile-v*`), so the
-//! releases of this player are told apart by their tag, `liner-v<version>`. An update is one
+//! releases of this player are told apart by their tag, `liner-notes-v<version>`. An update is one
 //! executable. It replaces the running one only when its minisign signature is good and names
 //! exactly that file, so neither another version nor the installer of another app can pass for it.
 
@@ -21,7 +21,7 @@ use serde::Deserialize;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 const REPOSITORY: &str = "BohdanKrakoviatskyi/Resonance";
-const TAG_PREFIX: &str = "liner-v";
+const TAG_PREFIX: &str = "liner-notes-v";
 /// The other half is the `TAURI_SIGNING_PRIVATE_KEY` secret of the repository, which signs the
 /// updates of Resonance on Tauri as well.
 const PUBLIC_KEY: &str = "RWTZpf+GOrYqAvzznorxZ9+j8d8T2xOcWb+hqu21/xTM70+YguDyfv8s";
@@ -114,8 +114,7 @@ pub fn release_url(version: &str) -> String {
 
 /// What the release workflow calls the executable; `None` for systems it does not build for.
 fn file_name(version: &str) -> Option<String> {
-    cfg!(all(target_os = "windows", target_arch = "x86_64"))
-        .then(|| windows_file_name(version))
+    cfg!(all(target_os = "windows", target_arch = "x86_64")).then(|| windows_file_name(version))
 }
 
 fn windows_file_name(version: &str) -> String {

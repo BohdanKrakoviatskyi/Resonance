@@ -17,7 +17,7 @@ use crate::{
     i18n::t,
     models::Track,
     state::{Modal, Modals},
-    theme::{self, black, radius, white},
+    theme::{self, ActiveTheme as _, radius},
     ui::{Spinner, sync_layer, tooltip, use_layer},
 };
 
@@ -56,7 +56,7 @@ fn sync_label(lyrics: &crate::models::Lyrics) -> (usize, &'static str) {
 }
 
 /// Three text rows; the lit part shows what the highlight follows.
-fn sync_icon(kind: usize) -> AnyElement {
+fn sync_icon(kind: usize, ink: Hsla) -> AnyElement {
     let middle = match kind {
         0 => r#"<rect x="1" y="7" width="14" height="2" rx="1" opacity=".4"/>"#,
         1 => r#"<rect x="1" y="7" width="14" height="2" rx="1"/>"#,
@@ -68,7 +68,7 @@ fn sync_icon(kind: usize) -> AnyElement {
         r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="#000"><rect x="1" y="2" width="14" height="2" rx="1" opacity=".4"/>{middle}<rect x="1" y="12" width="9" height="2" rx="1" opacity=".4"/></svg>"##
     );
     let key: SharedString = format!("liner-inline/sync-{kind}").into();
-    inline_svg(key, svg, 12., white(0.7))
+    inline_svg(key, svg, 12., ink.opacity(0.7))
 }
 
 fn inline_svg(key: SharedString, data: String, side: f32, color: Hsla) -> AnyElement {
@@ -101,7 +101,7 @@ fn icon(path: &'static str, side: f32, color: Hsla) -> impl IntoElement {
 }
 
 /// A 26px notch button.
-fn square(id: impl Into<ElementId>) -> gpui::Stateful<gpui::Div> {
+fn square(id: impl Into<ElementId>, ink: Hsla) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
         .flex()
@@ -111,11 +111,11 @@ fn square(id: impl Into<ElementId>) -> gpui::Stateful<gpui::Div> {
         .size(px(26.))
         .rounded(radius::CONTROL)
         .cursor_pointer()
-        .hover(|s| s.bg(white(0.1)))
+        .hover(move |s| s.bg(ink.opacity(0.1)))
 }
 
-fn divider() -> impl IntoElement {
-    div().w(px(1.)).h(px(14.)).mx(px(1.)).bg(white(0.15))
+fn divider(ink: Hsla) -> impl IntoElement {
+    div().w(px(1.)).h(px(14.)).mx(px(1.)).bg(ink.opacity(0.15))
 }
 
 /// The lyrics controls of the fullscreen top notch. Renders nothing without any.
@@ -225,6 +225,7 @@ impl LyricsNotchControls {
     }
 
     fn popover(&mut self, offset: i64, cx: &mut Context<Self>) -> impl IntoElement {
+        let ink = cx.colors().text_primary;
         let value = self.typed.clone().unwrap_or_else(|| self.field_text(cx));
         let step = if self.seconds { 100 } else { 50 };
         let unit = |id: &'static str, label: &'static str, seconds: bool, active: bool| {
@@ -232,18 +233,18 @@ impl LyricsNotchControls {
                 .id(id)
                 .px(px(5.))
                 .py(px(2.))
-                .rounded(px(4.))
+                .rounded(crate::theme::radius::XS)
                 .cursor_pointer()
                 .font_family(theme::font::MONO)
-                .text_size(px(10.))
+                .text_size(px(11.))
                 .map(|this| {
                     if active {
-                        this.bg(white(0.2))
-                            .text_color(white(1.))
+                        this.bg(ink.opacity(0.2))
+                            .text_color(ink.opacity(1.))
                             .font_weight(FontWeight::SEMIBOLD)
                     } else {
-                        this.text_color(white(0.5))
-                            .hover(|s| s.text_color(white(0.8)))
+                        this.text_color(ink.opacity(0.5))
+                            .hover(move |s| s.text_color(ink.opacity(0.8)))
                     }
                 })
                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -266,12 +267,12 @@ impl LyricsNotchControls {
                         .justify_center()
                         .py(px(4.))
                         .rounded(radius::CONTROL)
-                        .bg(white(0.08))
-                        .hover(|s| s.bg(white(0.15)).text_color(white(1.)))
+                        .bg(ink.opacity(0.08))
+                        .hover(move |s| s.bg(ink.opacity(0.15)).text_color(ink.opacity(1.)))
                         .cursor_pointer()
                         .font_family(theme::font::MONO)
-                        .text_size(px(11.))
-                        .text_color(white(0.7))
+                        .text_size(px(12.))
+                        .text_color(ink.opacity(0.7))
                         .on_click(cx.listener(move |this, _, _, cx| this.adjust(delta, cx)))
                         .child(format!("{sign}{}s", delta as f64 / 1000.))
                 }))
@@ -285,8 +286,8 @@ impl LyricsNotchControls {
             .gap(px(10.))
             .p(px(12.))
             .rounded(radius::ITEM)
-            .bg(black(0.96))
-            .text_color(white(1.))
+            .bg(cx.colors().bg_panel)
+            .text_color(ink.opacity(1.))
             .on_mouse_down_out(cx.listener(|this, _, _, cx| {
                 this.open = false;
                 cx.notify();
@@ -303,7 +304,7 @@ impl LyricsNotchControls {
                             .gap(px(6.))
                             .text_size(theme::text::CAPTION)
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child(icon("icons/mingcute/time-line.svg", 14., white(1.)))
+                            .child(icon("icons/mingcute/time-line.svg", 14., ink.opacity(1.)))
                             .child(t("player.lyrics_offset")),
                     )
                     .when(offset != 0, |this| {
@@ -317,12 +318,16 @@ impl LyricsNotchControls {
                                 .py(px(2.))
                                 .rounded(radius::CONTROL)
                                 .cursor_pointer()
-                                .text_size(px(11.))
+                                .text_size(px(12.))
                                 .font_weight(FontWeight::MEDIUM)
-                                .text_color(white(0.7))
-                                .hover(|s| s.bg(white(0.1)).text_color(white(1.)))
+                                .text_color(ink.opacity(0.7))
+                                .hover(move |s| s.bg(ink.opacity(0.1)).text_color(ink.opacity(1.)))
                                 .on_click(cx.listener(|this, _, _, cx| this.set_offset(0, cx)))
-                                .child(icon("icons/mingcute/refresh1-line.svg", 11., white(0.7)))
+                                .child(icon(
+                                    "icons/mingcute/refresh1-line.svg",
+                                    11.,
+                                    ink.opacity(0.7),
+                                ))
                                 .child(t("player.reset")),
                         )
                     }),
@@ -333,12 +338,16 @@ impl LyricsNotchControls {
                     .items_center()
                     .gap(px(6.))
                     .p(px(4.))
-                    .rounded(px(8.))
-                    .bg(white(0.06))
+                    .rounded(crate::theme::radius::CONTROL)
+                    .bg(ink.opacity(0.06))
                     .child(
-                        square("offset-less")
+                        square("offset-less", ink)
                             .on_click(cx.listener(move |this, _, _, cx| this.adjust(-step, cx)))
-                            .child(icon("icons/mingcute/minimize-line.svg", 12., white(0.7))),
+                            .child(icon(
+                                "icons/mingcute/minimize-line.svg",
+                                12.,
+                                ink.opacity(0.7),
+                            )),
                     )
                     .child(
                         div()
@@ -350,8 +359,8 @@ impl LyricsNotchControls {
                             .flex()
                             .justify_center()
                             .cursor_text()
-                            .rounded(px(4.))
-                            .focus(|s| s.bg(white(0.08)))
+                            .rounded(crate::theme::radius::XS)
+                            .focus(move |s| s.bg(ink.opacity(0.08)))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.field.focus(window, cx);
                             }))
@@ -361,9 +370,9 @@ impl LyricsNotchControls {
                             .child(value),
                     )
                     .child(
-                        square("offset-more")
+                        square("offset-more", ink)
                             .on_click(cx.listener(move |this, _, _, cx| this.adjust(step, cx)))
-                            .child(icon("icons/mingcute/add-line.svg", 12., white(0.7))),
+                            .child(icon("icons/mingcute/add-line.svg", 12., ink.opacity(0.7))),
                     )
                     .child(
                         div()
@@ -371,7 +380,7 @@ impl LyricsNotchControls {
                             .flex_none()
                             .p(px(2.))
                             .rounded(radius::CONTROL)
-                            .bg(white(0.1))
+                            .bg(ink.opacity(0.1))
                             .child(unit("offset-ms", "ms", false, !self.seconds))
                             .child(unit("offset-s", "s", true, self.seconds)),
                     ),
@@ -386,9 +395,9 @@ impl LyricsNotchControls {
                             .flex()
                             .justify_between()
                             .px(px(2.))
-                            .text_size(px(10.))
+                            .text_size(px(11.))
                             .font_weight(FontWeight::MEDIUM)
-                            .text_color(white(0.5))
+                            .text_color(ink.opacity(0.5))
                             .child(format!("{} (-)", t("player.earlier")))
                             .child(format!("{} (+)", t("player.later"))),
                     )
@@ -400,6 +409,7 @@ impl LyricsNotchControls {
 
 impl Render for LyricsNotchControls {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let ink = cx.colors().text_primary;
         let state = LyricsState::global(cx);
         let (track, lyrics, missing, offset) = {
             let state = state.read(cx);
@@ -446,9 +456,9 @@ impl Render for LyricsNotchControls {
                     .px(px(8.))
                     .text_size(theme::text::CAPTION)
                     .font_weight(FontWeight::MEDIUM)
-                    .text_color(white(1.))
+                    .text_color(ink.opacity(1.))
                     .tooltip(tooltip(label))
-                    .child(sync_icon(kind))
+                    .child(sync_icon(kind, ink))
                     .child(
                         div()
                             .max_w(px(120.))
@@ -459,7 +469,7 @@ impl Render for LyricsNotchControls {
             );
         }
         if let Some(track) = track.as_ref().filter(|t| !t.title.is_empty()) {
-            groups.push(search_button(track));
+            groups.push(search_button(track, ink));
             groups.extend(recognition_control(track, missing, cx));
             let artists = track.artists_line();
             let query = format!(
@@ -476,7 +486,7 @@ impl Render for LyricsNotchControls {
                 r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#000" d="{GENIUS}"/></svg>"##
             );
             groups.push(
-                square("lyrics-genius")
+                square("lyrics-genius", ink)
                     .tooltip(tooltip(label))
                     .on_click(move |_, _, cx| {
                         cx.open_url(&format!("https://duckduckgo.com/?q={}", url_encode(&query)))
@@ -485,14 +495,14 @@ impl Render for LyricsNotchControls {
                         "liner-inline/genius".into(),
                         svg,
                         13.,
-                        white(0.7),
+                        ink.opacity(0.7),
                     ))
                     .into_any_element(),
             );
         }
         if timed {
             let strong = offset != 0;
-            let color = white(if strong { 1. } else { 0.8 });
+            let color = ink.opacity(if strong { 1. } else { 0.8 });
             let popover = self.open.then(|| {
                 deferred(
                     div()
@@ -511,10 +521,14 @@ impl Render for LyricsNotchControls {
                     .h(px(26.))
                     .gap(px(2.))
                     .child(
-                        square("lyrics-earlier")
+                        square("lyrics-earlier", ink)
                             .tooltip(tooltip(format!("{} (-0.1s)", t("player.earlier"))))
                             .on_click(cx.listener(|this, _, _, cx| this.adjust(-100, cx)))
-                            .child(icon("icons/mingcute/minimize-line.svg", 12., white(0.7))),
+                            .child(icon(
+                                "icons/mingcute/minimize-line.svg",
+                                12.,
+                                ink.opacity(0.7),
+                            )),
                     )
                     .child(
                         div()
@@ -526,7 +540,7 @@ impl Render for LyricsNotchControls {
                             .px(px(6.))
                             .rounded(radius::CONTROL)
                             .cursor_pointer()
-                            .hover(|s| s.bg(white(0.1)))
+                            .hover(move |s| s.bg(ink.opacity(0.1)))
                             .font_family(theme::font::MONO)
                             .text_size(theme::text::CAPTION)
                             .font_weight(if strong {
@@ -546,15 +560,15 @@ impl Render for LyricsNotchControls {
                             .child(icon(
                                 "icons/mingcute/time-line.svg",
                                 12.,
-                                white(if strong { 1. } else { 0.5 }),
+                                ink.opacity(if strong { 1. } else { 0.5 }),
                             ))
                             .child(offset_badge(offset)),
                     )
                     .child(
-                        square("lyrics-later")
+                        square("lyrics-later", ink)
                             .tooltip(tooltip(format!("{} (+0.1s)", t("player.later"))))
                             .on_click(cx.listener(|this, _, _, cx| this.adjust(100, cx)))
-                            .child(icon("icons/mingcute/add-line.svg", 12., white(0.7))),
+                            .child(icon("icons/mingcute/add-line.svg", 12., ink.opacity(0.7))),
                     )
                     .children(popover)
                     .into_any_element(),
@@ -562,14 +576,14 @@ impl Render for LyricsNotchControls {
         }
         if let (Some(track), Some(_)) = (track, &lyrics) {
             groups.push(
-                square("lyrics-report")
+                square("lyrics-report", ink)
                     .tooltip(tooltip(t("player.report_lyrics.title")))
                     .on_click(move |_, _, cx| {
                         let track = track.clone();
                         Modals::global(cx)
                             .update(cx, |modals, cx| modals.show(Modal::LyricsReport(track), cx));
                     })
-                    .child(icon("icons/mingcute/alert-line.svg", 14., white(0.7)))
+                    .child(icon("icons/mingcute/alert-line.svg", 14., ink.opacity(0.7)))
                     .into_any_element(),
             );
         }
@@ -577,7 +591,7 @@ impl Render for LyricsNotchControls {
         let mut row = div().flex().items_center().gap(px(2.));
         for (index, group) in groups.into_iter().enumerate() {
             if index > 0 {
-                row = row.child(divider());
+                row = row.child(divider(ink));
             }
             row = row.child(group);
         }
@@ -586,20 +600,25 @@ impl Render for LyricsNotchControls {
 }
 
 /// Opens the dialog with other texts, a file and recognition.
-fn search_button(track: &Track) -> AnyElement {
+fn search_button(track: &Track, ink: Hsla) -> AnyElement {
     let track = track.clone();
-    square("lyrics-search")
+    square("lyrics-search", ink)
         .tooltip(tooltip(t("lyrics_search.title")))
         .on_click(move |_, _, cx| {
             let modal = Modal::LyricsSearch(track.clone());
             Modals::global(cx).update(cx, |modals, cx| modals.show(modal, cx));
         })
-        .child(icon("icons/mingcute/search2-line.svg", 13., white(0.7)))
+        .child(icon(
+            "icons/mingcute/search2-line.svg",
+            13.,
+            ink.opacity(0.7),
+        ))
         .into_any_element()
 }
 
 /// How far recognition is, a press stops it; without a text, the button that starts it.
 fn recognition_control(track: &Track, missing: bool, cx: &mut App) -> Option<AnyElement> {
+    let ink = cx.colors().text_primary;
     let progress = Recognition::global(cx).read(cx).progress(&track.id);
     if progress.is_none() && !missing {
         return None;
@@ -613,11 +632,11 @@ fn recognition_control(track: &Track, missing: bool, cx: &mut App) -> Option<Any
         .px(px(8.))
         .rounded(radius::CONTROL)
         .cursor_pointer()
-        .hover(|s| s.bg(white(0.1)))
+        .hover(move |s| s.bg(ink.opacity(0.1)))
         .whitespace_nowrap()
         .text_size(theme::text::CAPTION)
         .font_weight(FontWeight::MEDIUM)
-        .text_color(white(0.8));
+        .text_color(ink.opacity(0.8));
     let track = track.clone();
     Some(match progress {
         Some(progress) => button
@@ -629,7 +648,7 @@ fn recognition_control(track: &Track, missing: bool, cx: &mut App) -> Option<Any
                 Spinner::new()
                     .size(px(12.))
                     .thickness(px(1.5))
-                    .color(white(0.7))
+                    .color(ink.opacity(0.7))
                     .track(gpui::transparent_black()),
             )
             .child(progress.label())
@@ -648,7 +667,7 @@ fn recognition_control(track: &Track, missing: bool, cx: &mut App) -> Option<Any
                     Modals::global(cx).update(cx, |modals, cx| modals.show(modal, cx));
                 }
             })
-            .child(icon("icons/mingcute/mic-line.svg", 13., white(0.7)))
+            .child(icon("icons/mingcute/mic-line.svg", 13., ink.opacity(0.7)))
             .child(t("recognition.recognize"))
             .into_any_element(),
     })

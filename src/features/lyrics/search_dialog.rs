@@ -239,9 +239,9 @@ impl LyricsSearchDialog {
                         .flex_none()
                         .px(px(6.))
                         .py(px(1.))
-                        .rounded(px(5.))
+                        .rounded(crate::theme::radius::CONTROL)
                         .bg(colors.border_alpha_14)
-                        .text_size(px(11.))
+                        .text_size(px(12.))
                         .text_color(colors.text_secondary)
                         .child(t("lyrics_search.synced")),
                 )

@@ -1,25 +1,27 @@
-//! `SidebarLibrary.tsx`: likes, cached and local songs and the playlists, as 40px covers.
+//! `SidebarLibrary.tsx`: likes, cached and local songs and the playlists, as small covers.
 
 use gpui::{
-    AnyElement, Context, InteractiveElement as _, IntoElement, MouseButton, ParentElement as _,
-    SharedString, StatefulInteractiveElement as _, Styled as _, canvas, div, linear_color_stop,
-    linear_gradient, prelude::FluentBuilder as _, px, svg,
+    AnyElement, Context, FontWeight, InteractiveElement as _, IntoElement, MouseButton,
+    ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, canvas, div,
+    linear_color_stop, linear_gradient, prelude::FluentBuilder as _, px, svg,
 };
 
-use super::Sidebar;
+use super::Rail;
 use crate::{
     i18n::t,
-    router::{CollectionKind, Preview, Route, navigate},
+    router::{CollectionKind, Preview, Route, Router, navigate},
     state::{
         CachedTracks, Library, MusicService, SavedKind, Services, SidebarPrefs, YoutubeAuth,
         YoutubeLibrary, sidebar_prefs_store::pinned_first,
     },
-    theme::{ActiveTheme as _, radius},
+    theme::{ActiveTheme as _, font, layout, radius},
     ui::{
         CoverCollage, CoverImage, DropdownMenu, LibraryCover, LibraryCoverKind, MenuItem,
-        TOOLTIP_DELAY, tooltip_box,
+        TooltipExt as _,
     },
 };
+
+pub(super) const COVER: f32 = 40.;
 
 /// Which shortcut: the key of the original (`likes`, `playlist:<id>`, …).
 pub(super) type ItemKey = SharedString;
@@ -48,6 +50,13 @@ struct Item {
     added_at: String,
 }
 
+/// The letter that stands for a playlist without a cover.
+fn first_letter(title: &str) -> SharedString {
+    let letter = title.chars().find(|c| c.is_alphanumeric());
+    let letter = letter.map(|c| c.to_uppercase().to_string());
+    letter.unwrap_or_default().into()
+}
+
 fn builtin(
     key: &'static str,
     title: &str,
@@ -66,7 +75,7 @@ fn builtin(
     }
 }
 
-impl Sidebar {
+impl Rail {
     /// The shortcuts in the order of the library page.
     fn items(&self, cx: &gpui::App) -> Vec<Item> {
         let prefs = SidebarPrefs::global(cx);
@@ -104,9 +113,7 @@ impl Sidebar {
         let saved = library
             .saved(SavedKind::Playlist)
             .iter()
-            .filter(|saved| {
-                library.playlist(&saved.id).is_none() && services.shows(&saved.id, cx)
-            })
+            .filter(|saved| library.playlist(&saved.id).is_none() && services.shows(&saved.id, cx))
             .map(|saved| {
                 let cover = (!saved.cover_url.is_empty()).then(|| saved.cover_url.clone());
                 let route = Route::Collection {
@@ -232,85 +239,87 @@ impl Sidebar {
                 .radius(radius::CONTROL)
                 .into_any_element(),
             Cover::Art(urls) => match urls.len() {
-                0 => svg()
-                    .path("icons/mingcute/playlist-fill.svg")
-                    .size(px(20.))
-                    .text_color(colors.border_alpha_33)
+                // no song yet: the first letter of the name
+                0 => div()
+                    .font_family(font::DISPLAY)
+                    .font_weight(FontWeight::EXTRA_BOLD)
+                    .text_size(px(24.))
+                    .line_height(px(24.))
+                    .text_color(colors.text_primary)
+                    .child(first_letter(&item.title))
                     .into_any_element(),
                 1 => CoverImage::new(urls[0].clone())
-                    .display_size(px(40.))
+                    .display_size(px(COVER))
                     .radius(radius::CONTROL)
                     .hover_group(group.clone())
                     .into_any_element(),
                 _ => CoverCollage::new(urls)
-                    .display_size(px(40.))
+                    .display_size(px(COVER))
                     .radius(radius::CONTROL)
                     .hover_group(group.clone())
                     .into_any_element(),
             },
         };
+        let current = *Router::global(cx).read(cx).current() == item.route;
         let (route, key, menu) = (item.route, item.key.clone(), item.menu);
-        let menu_open = self.menu.is_some();
         div()
+            .id(item.key)
+            .group(group)
             .relative()
+            .flex()
             .flex_none()
-            .size(px(40.))
+            .w(layout::RAIL)
+            .justify_center()
+            .cursor_pointer()
+            .hover(|s| s.opacity(0.8))
+            .tip(item.title.clone())
+            .on_click(move |_, _, cx| navigate(route.clone(), cx))
+            .when(menu != Menu::None, |row| {
+                row.on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
+                        window.prevent_default();
+                        this.menu = Some((key.clone(), event.position));
+                        cx.notify();
+                    }),
+                )
+            })
             .child(
                 div()
-                    .id(item.key)
-                    .group(group)
                     .flex()
+                    .flex_none()
                     .items_center()
                     .justify_center()
-                    .size(px(40.))
+                    .size(px(COVER))
                     .overflow_hidden()
-                    .rounded(radius::CONTROL)
-                    .bg(colors.border_alpha_14)
-                    .cursor_pointer()
-                    .when(!menu_open, |tile| {
-                        tile.tooltip(tooltip_box(item.title, false))
-                            .tooltip_show_delay(TOOLTIP_DELAY)
-                    })
-                    .on_click(move |_, _, cx| navigate(route.clone(), cx))
-                    .when(menu != Menu::None, |tile| {
-                        tile.on_mouse_down(
-                            MouseButton::Right,
-                            cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
-                                window.prevent_default();
-                                this.menu = Some((key.clone(), event.position));
-                                cx.notify();
-                            }),
-                        )
-                    })
+                    .bg(colors.fill_hover)
                     .child(cover),
             )
-            // the canvas ring stands for the circular cutout of the cover
+            // the open one is marked at the window's edge
+            .when(current, |tile| {
+                tile.child(
+                    div()
+                        .absolute()
+                        .right_0()
+                        .top_0()
+                        .bottom_0()
+                        .w(px(4.))
+                        .bg(colors.text_primary),
+                )
+            })
             .when(item.pinned, |tile| {
                 tile.child(
                     div()
                         .absolute()
-                        .right(px(-6.))
-                        .bottom(px(-6.))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .size(px(20.))
-                        .rounded_full()
+                        .left(px(8.))
+                        .top(px(-3.))
+                        .p(px(2.))
                         .bg(colors.bg_canvas)
                         .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .size(px(16.))
-                                .rounded_full()
-                                .bg(colors.text_primary)
-                                .child(
-                                    svg()
-                                        .path("icons/mingcute/pin-fill.svg")
-                                        .size(px(10.))
-                                        .text_color(colors.bg_primary),
-                                ),
+                            svg()
+                                .path("icons/mingcute/pin-fill.svg")
+                                .size(px(11.))
+                                .text_color(colors.text_primary),
                         ),
                 )
             })
@@ -357,7 +366,7 @@ impl Sidebar {
         }
     }
 
-    /// The separator, the scrolling column and its context menu.
+    /// The scrolling column and its context menu.
     pub(super) fn library(&mut self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let colors = cx.colors().clone();
         let items = self.items(cx);
@@ -409,31 +418,21 @@ impl Sidebar {
             .min_h_0()
             .child(
                 div()
-                    .flex_none()
-                    .mx_auto()
-                    .w(px(26.))
-                    .h(px(1.))
-                    .bg(colors.border_alpha_14),
-            )
-            .child(
-                div()
                     .relative()
                     .flex()
                     .flex_col()
                     .min_h_0()
                     .child(
                         div()
-                            .id("sidebar-library")
+                            .id("rail-library")
                             .flex()
                             .flex_col()
-                            .items_center()
-                            .gap(px(6.))
+                            .gap(px(8.))
                             .min_h_0()
                             .overflow_y_scroll()
                             .track_scroll(&self.scroll)
                             .on_scroll(cx.listener(|_, _, _, cx| cx.notify()))
-                            .px(px(6.))
-                            .pt(px(12.))
+                            .pt(px(4.))
                             .pb(px(6.))
                             .children(tiles),
                     )

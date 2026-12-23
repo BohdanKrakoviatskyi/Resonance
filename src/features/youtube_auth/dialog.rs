@@ -1,6 +1,6 @@
 //! Port of `YoutubeSignInNotice.tsx` and `announceConnected.ts`: the floating sign-in card.
 
-use std::{cell::RefCell, rc::Rc, time::Duration};
+use std::time::Duration;
 
 use gpui::{
     Animation, AnimationExt as _, App, ClipboardItem, Context, FontWeight, InteractiveElement as _,
@@ -9,10 +9,7 @@ use gpui::{
     prelude::FluentBuilder as _, px,
 };
 
-use super::{
-    activation_panel::{activation_panel, window_panel},
-    logo_pattern::{PatternCache, logo_pattern},
-};
+use super::activation_panel::{activation_panel, window_panel};
 use crate::{
     i18n,
     innertube::{account::AccountInfo, auth::DeviceCode},
@@ -25,7 +22,6 @@ use crate::{
 
 const CARD_WIDTH: f32 = 600.;
 const CARD_TOP: f32 = 44.;
-const CARD_RADIUS: f32 = 26.;
 /// Above dialogs, under menus and toasts.
 const PRIORITY: usize = 300;
 const COPIED_FOR: Duration = Duration::from_millis(1600);
@@ -34,7 +30,6 @@ pub struct YoutubeAuthDialog {
     /// Kept so the card still shows its code after an error.
     code: Option<DeviceCode>,
     copied: Option<Task<()>>,
-    pattern: Rc<RefCell<PatternCache>>,
     /// Counts openings, to replay the entrance.
     opening: usize,
     was_open: bool,
@@ -86,7 +81,6 @@ impl YoutubeAuthDialog {
         let mut this = Self {
             code: None,
             copied: None,
-            pattern: Rc::default(),
             opening: 0,
             was_open: false,
             _subscriptions: subscriptions,
@@ -149,9 +143,13 @@ fn track_badge(cx: &App) -> impl IntoElement {
         .child(
             div()
                 .size_full()
-                .rounded(px(12.))
+                .rounded(crate::theme::radius::ITEM)
                 .bg(cx.colors().fill)
-                .children(cover.map(|url| CoverImage::new(url).size(px(60.)).radius(px(12.)))),
+                .children(cover.map(|url| {
+                    CoverImage::new(url)
+                        .size(px(60.))
+                        .radius(crate::theme::radius::ITEM)
+                })),
         )
         .child(
             div()
@@ -163,11 +161,11 @@ fn track_badge(cx: &App) -> impl IntoElement {
                 .items_center()
                 .justify_center()
                 .rounded_full()
-                .bg(theme::white(1.))
+                .bg(cx.colors().text_primary)
                 .text_size(theme::text::BODY)
                 .line_height(theme::text::BODY)
                 .font_weight(FontWeight::EXTRA_BOLD)
-                .text_color(theme::black(1.))
+                .text_color(cx.colors().bg_canvas)
                 .child("!"),
         )
 }
@@ -180,8 +178,8 @@ fn card_button(id: &'static str, label: SharedString) -> gpui::Stateful<gpui::Di
         .items_center()
         .h(px(40.))
         .px(px(18.))
-        .rounded(px(12.))
-        .text_size(px(14.5))
+        .rounded(crate::theme::radius::ITEM)
+        .text_size(px(15.5))
         .font_weight(FontWeight::MEDIUM)
         .child(label)
 }
@@ -200,11 +198,11 @@ impl Render for YoutubeAuthDialog {
             );
         let by_code = youtube.by_code;
         let colors = cx.colors().clone();
-        let dark = cx.theme().is_dark;
+        let _dark = cx.theme().is_dark;
         let viewport = f32::from(window.viewport_size().width);
         let width = CARD_WIDTH.min(viewport - 24.).max(0.);
 
-        let primary_hover = colors.text_primary.opacity(0.9);
+        let primary_hover = colors.btn_primary_bg.opacity(0.9);
         let primary = card_button(
             "youtube-retry",
             i18n::t(if failed {
@@ -215,8 +213,8 @@ impl Render for YoutubeAuthDialog {
                 "settings.youtube.sign_in"
             }),
         )
-        .bg(colors.text_primary.opacity(0.75))
-        .text_color(colors.bg_primary.opacity(0.8))
+        .bg(colors.btn_primary_bg)
+        .text_color(colors.btn_primary_text)
         .when(failed || !waiting, |button| {
             button
                 .cursor_pointer()
@@ -225,11 +223,7 @@ impl Render for YoutubeAuthDialog {
                     YoutubeAuth::global(cx).update(cx, |auth, cx| auth.retry(cx));
                 })
         });
-        let (quiet, quiet_hover) = if dark {
-            (theme::white(0.1), theme::white(0.15))
-        } else {
-            (theme::black(0.06), theme::black(0.1))
-        };
+        let (quiet, quiet_hover) = (colors.fill, colors.fill_hover);
         let not_now = card_button("youtube-not-now", i18n::t("youtube_auth.not_now"))
             .bg(quiet)
             .text_color(colors.text_primary)
@@ -292,16 +286,9 @@ impl Render for YoutubeAuthDialog {
             .gap(px(20.))
             .w(px(width))
             .p(px(18.))
-            .rounded(px(CARD_RADIUS))
-            // no backdrop blur: the same surface nearly opaque
-            .bg(colors.bg_elevated.opacity(0.97))
-            .shadow(theme::dialog_shadow())
+            .rounded(crate::theme::radius::PANEL)
+            .bg(colors.bg_panel)
             .text_color(colors.text_primary)
-            .child(div().absolute().inset_0().child(logo_pattern(
-                &self.pattern,
-                CARD_RADIUS,
-                colors.text_primary,
-            )))
             .child(text)
             .child(panel);
 

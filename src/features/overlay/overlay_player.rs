@@ -9,8 +9,7 @@ use gpui::{
     Animation, AnimationExt as _, Context, FocusHandle, FontWeight, InteractiveElement as _,
     IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, ParentElement as _, Pixels, Render,
     RenderImage, ScrollEvent, SharedString, StatefulInteractiveElement as _, Styled as _,
-    StyledImage as _, Subscription, Task, Window, div, img, prelude::FluentBuilder as _, px,
-    relative, rgb, svg,
+    Subscription, Task, Window, div, prelude::FluentBuilder as _, px, relative, svg,
 };
 
 use super::{
@@ -25,8 +24,8 @@ use crate::{
     models::{LyricLine, Track},
     player::{Player, PlayerStatus, volume},
     state::{
-        Library, LyricsPrefs, OverlaySettings, Shortcuts,
-        shortcut_matching::matches_shortcut, shortcuts_store::ShortcutScope,
+        Library, LyricsPrefs, OverlaySettings, Shortcuts, shortcut_matching::matches_shortcut,
+        shortcuts_store::ShortcutScope,
     },
     theme::{self, ActiveTheme as _, font},
     ui::{CoverImage, ScrollableText},
@@ -391,9 +390,9 @@ impl OverlayPlayer {
     }
 
     fn controls(&self, model: &Model, cx: &mut Context<Self>) -> impl IntoElement {
-        let accent = cx.theme().dark_scope().accent_brand;
-        let quiet = theme::white(0.7);
-        let white = theme::white(1.);
+        let accent = cx.colors().text_primary;
+        let quiet = cx.colors().text_tertiary;
+        let white = cx.colors().text_primary;
         let control = |id: &'static str| {
             div()
                 .id(id)
@@ -403,7 +402,7 @@ impl OverlayPlayer {
                 .size(px(30.))
                 .items_center()
                 .justify_center()
-                .rounded(px(10.))
+                .rounded(crate::theme::radius::CONTROL)
                 .cursor_pointer()
                 // a press on a button must not drag the window
                 .on_mouse_down(MouseButton::Left, |_, window, cx| {
@@ -494,15 +493,19 @@ impl OverlayPlayer {
             .size(px(38.))
             .items_center()
             .justify_center()
-            .rounded(px(10.))
-            .bg(rgb(0x16161a))
+            .rounded(crate::theme::radius::CONTROL)
+            .bg(cx.colors().fill)
             .map(|art| {
                 if cover.is_empty() {
-                    art.text_size(px(11.))
-                        .text_color(theme::white(0.3))
+                    art.text_size(px(12.))
+                        .text_color(cx.colors().text_tertiary)
                         .child("♪")
                 } else {
-                    art.child(CoverImage::new(cover).size(px(38.)).radius(px(10.)))
+                    art.child(
+                        CoverImage::new(cover)
+                            .size(px(38.))
+                            .radius(crate::theme::radius::CONTROL),
+                    )
                 }
             });
         let text = div()
@@ -516,17 +519,17 @@ impl OverlayPlayer {
                     .no_fade()
                     .text_size(theme::text::BODY)
                     .line_height(px(16.))
-                    .text_color(theme::white(1.)),
+                    .text_color(cx.colors().text_primary),
             )
             .child(
                 ScrollableText::new(SharedString::from(format!("overlay-artist-{id}")), artist)
                     .parent_hovered(self.hovered)
                     .no_fade()
                     .mt(px(1.))
-                    .text_size(px(11.))
+                    .text_size(px(12.))
                     .line_height(px(14.))
-                    .font_weight(FontWeight::LIGHT)
-                    .text_color(theme::white(0.5)),
+                    .font_weight(FontWeight::NORMAL)
+                    .text_color(cx.colors().text_secondary),
             )
             // the new title and artist come in from below
             .with_animation(
@@ -575,9 +578,9 @@ impl Render for OverlayPlayer {
             .top_0()
             .bottom_0()
             .left_0()
-            .rounded_l(px(16.))
-            .when(to > 0.97, |fill| fill.rounded_r(px(16.)))
-            .bg(theme::white(0.08))
+            .rounded_l(crate::theme::radius::XL2)
+            .when(to > 0.97, |fill| fill.rounded_r(crate::theme::radius::XL2))
+            .bg(cx.colors().fill_hover)
             .with_animation(
                 ("overlay-fill", step),
                 Animation::new(Duration::from_millis(glide))
@@ -591,8 +594,8 @@ impl Render for OverlayPlayer {
             .w_full()
             .h(px(CARD_HEIGHT))
             .flex_shrink_0()
-            .rounded(px(16.))
-            .bg(rgb(0x0d0d10))
+            .rounded(crate::theme::radius::XL2)
+            .bg(cx.colors().bg_canvas)
             .overflow_hidden()
             .on_scroll(cx.listener(Self::scroll))
             .on_mouse_down(MouseButton::Left, |event: &MouseDownEvent, window, cx| {
@@ -606,24 +609,6 @@ impl Render for OverlayPlayer {
                     super::focus_main_window(cx);
                 }
             })
-            .children(self.backdrop.clone().map(|image| {
-                div()
-                    .absolute()
-                    .inset_0()
-                    .child(
-                        img(image)
-                            .size_full()
-                            .rounded(px(16.))
-                            .object_fit(gpui::ObjectFit::Fill),
-                    )
-                    .child(
-                        div()
-                            .absolute()
-                            .inset_0()
-                            .rounded(px(16.))
-                            .bg(theme::black(0.45)),
-                    )
-            }))
             .child(progress)
             .child(
                 div()
@@ -655,9 +640,9 @@ impl Render for OverlayPlayer {
             .p(px(4.))
             .overflow_hidden()
             .font_family(font::SANS)
-            .text_color(theme::white(1.))
+            .text_color(cx.colors().text_primary)
             // under the card: painted first
-            .children(tray.map(|tray| lyrics_tray(tray, window)))
+            .children(tray.map(|tray| lyrics_tray(tray, window, cx)))
             .child(card)
     }
 }

@@ -23,7 +23,10 @@ fn release(tag: &str, files: &[&str]) -> Release {
 /// A complete release of this player.
 fn liner(version: &str) -> Release {
     let file = windows_file_name(version);
-    release(&format!("liner-v{version}"), &[&file, &format!("{file}.sig")])
+    release(
+        &format!("liner-notes-v{version}"),
+        &[&file, &format!("{file}.sig")],
+    )
 }
 
 fn find(releases: Vec<Release>) -> Option<Update> {
@@ -34,7 +37,10 @@ fn find(releases: Vec<Release>) -> Option<Update> {
 fn takes_the_newest_release_of_this_player() {
     let update = find(vec![liner("2.3.0"), liner("2.10.0"), liner("2.9.1")]).unwrap();
     assert_eq!(update.version, "2.10.0");
-    assert_eq!(update.url, "https://example.com/liner-v2.10.0/Liner_2.10.0_x64.exe");
+    assert_eq!(
+        update.url,
+        "https://example.com/liner-notes-v2.10.0/Liner_2.10.0_x64.exe"
+    );
     assert!(update.signature_url.ends_with("/Liner_2.10.0_x64.exe.sig"));
 }
 
@@ -45,7 +51,7 @@ fn ignores_other_apps_and_old_versions() {
         find(vec![
             release("v9.0.0", &files),
             release("mobile-v9.0.0", &files),
-            release("liner-vnext", &files),
+            release("liner-notes-vnext", &files),
             liner("2.2.0"),
             liner("2.1.9"),
         ]),
@@ -57,7 +63,7 @@ fn ignores_other_apps_and_old_versions() {
 fn ignores_drafts_and_unfinished_releases() {
     let mut draft = liner("3.0.0");
     draft.draft = true;
-    let unsigned = release("liner-v2.9.0", &["Liner_2.9.0_x64.exe"]);
+    let unsigned = release("liner-notes-v2.9.0", &["Liner_2.9.0_x64.exe"]);
     assert_eq!(find(vec![draft, unsigned]), None);
 }
 
@@ -76,7 +82,12 @@ fn refuses_anything_else() {
     };
     assert!(refused(KEY, FILE, SIGNATURE, b"evil version"));
     // a good signature, but of another release
-    assert!(refused(KEY, "Liner_2.4.0_x64.exe", SIGNATURE, b"new version"));
+    assert!(refused(
+        KEY,
+        "Liner_2.4.0_x64.exe",
+        SIGNATURE,
+        b"new version"
+    ));
     assert!(refused(PUBLIC_KEY, FILE, SIGNATURE, b"new version"));
     assert!(refused(KEY, FILE, "", b"new version"));
 }
@@ -163,7 +174,9 @@ async fn writes_nothing_when_the_signature_is_for_another_file() {
 #[ignore = "network"]
 async fn github_lists_the_releases() {
     let releases: Vec<Release> = HTTP
-        .get(format!("https://api.github.com/repos/{REPOSITORY}/releases?per_page=50"))
+        .get(format!(
+            "https://api.github.com/repos/{REPOSITORY}/releases?per_page=50"
+        ))
         .send()
         .await
         .unwrap()

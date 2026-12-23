@@ -17,17 +17,17 @@ use crate::{
     i18n::{t, t_with},
     models::Track,
     player::Player,
-    state::{Modals, PageBackdrop, page_backdrop::BackdropOptions},
-    theme::{ActiveTheme as _, radius, text},
+    state::Modals,
+    theme::{ActiveTheme as _, layout, text},
     ui::{
-        Button, DropdownMenu, EntityHero, HeroMeta, HeroSubtitle, IconButton, LibraryCover,
+        Button, DropdownMenu, EntityHero, HeroMeta, IconButton, LibraryCover,
         LibraryCoverKind, MenuAlign, MenuItem, PlayIcon, TextInput, TextInputEvent, hero_button,
-        hero_glass, hero_glass_colors, hero_title,
+        hero_fill_colors, page_title,
     },
     util::format,
 };
 
-const ROW_HEIGHT: f32 = 64.;
+const ROW_HEIGHT: f32 = 56.;
 
 /// What makes one device page differ from the others.
 pub(crate) trait PageKind: Sized + 'static {
@@ -220,8 +220,8 @@ impl<K: PageKind> TrackPage<K> {
             .w(px(220.))
             .px(px(10.))
             .gap(px(8.))
-            .rounded(px(9.))
-            .bg(hero_glass(cx))
+            .rounded(crate::theme::radius::CONTROL)
+            .bg(cx.colors().fill)
             .child(icon(
                 "icons/mingcute/search2-line.svg",
                 16.,
@@ -299,9 +299,15 @@ impl<K: PageKind> TrackPage<K> {
             .disabled(empty)
             .on_click(cx.listener(|this, _, _, cx| this.shuffle(cx)));
         let mut hero = EntityHero::new()
-            .cover(LibraryCover::new(K::COVER).radius(px(10.)))
-            .title(hero_title(t(K::TITLE), cx))
-            .subtitle(HeroSubtitle::new("subtitle", t(K::SUBTITLE)))
+            .cover(LibraryCover::new(K::COVER).radius(crate::theme::radius::CONTROL))
+            .title(page_title(t(K::TITLE), cx))
+            .subtitle(
+                div()
+                    .text_size(crate::theme::text::LABEL)
+                    .line_height(px(21.))
+                    .text_color(cx.colors().text_secondary)
+                    .child(t(K::SUBTITLE)),
+            )
             .meta(meta)
             .action(play_button)
             .action(shuffle_button)
@@ -310,11 +316,11 @@ impl<K: PageKind> TrackPage<K> {
         for action in K::trailing(self, cx) {
             hero = hero.trailing(action);
         }
-        // 8px of page inset above the hero's own 16px
         div()
             .w_full()
-            .px(px(24.))
-            .pt(px(24.))
+            .px(layout::PAGE_EDGE)
+            .pt(px(28.))
+            .pb(px(24.))
             .child(hero)
             .into_any_element()
     }
@@ -324,7 +330,6 @@ impl<K: PageKind> TrackPage<K> {
             return self.hero(cx);
         }
         let row = ix - 1;
-        let first = row == 0;
         let last = row + 1 >= self.shown.len().max(1);
         let content = if self.queue.is_empty() {
             K::empty(window, cx)
@@ -338,18 +343,9 @@ impl<K: PageKind> TrackPage<K> {
         };
         div()
             .w_full()
-            .px(px(24.))
-            .when(first, |d| d.pt(px(20.)))
+            .px(layout::PAGE_EDGE - px(10.))
             .when(last, |d| d.pb(px(24.)))
-            .child(
-                div()
-                    .w_full()
-                    .px(px(4.))
-                    .bg(cx.colors().fill_subtle)
-                    .when(first, |d| d.pt(px(4.)).rounded_t(radius::XL2))
-                    .when(last, |d| d.pb(px(4.)).rounded_b(radius::XL2))
-                    .child(content),
-            )
+            .child(content)
             .into_any_element()
     }
 
@@ -437,16 +433,16 @@ fn icon(path: &'static str, size: f32, color: gpui::Hsla) -> gpui::Svg {
         .text_color(color)
 }
 
-/// The 52px wide glass button of a hero.
+/// The square button of a hero.
 pub(crate) fn square_button(
     id: &'static str,
     icon: impl Into<SharedString>,
     size: f32,
     cx: &App,
 ) -> Button {
-    let (rest, hover) = hero_glass_colors(cx);
+    let (rest, hover) = hero_fill_colors(cx);
     hero_button(Button::new(id).secondary())
-        .w(px(52.))
+        .w(px(40.))
         .px(px(0.))
         .bg(rest)
         .hover_bg(hover)
@@ -495,23 +491,4 @@ pub(crate) fn empty_state(
         )
         .children(action)
         .into_any_element()
-}
-
-/// Shows `cover` behind the page until the page closes.
-pub(crate) fn set_backdrop<K: 'static>(
-    cover: &'static str,
-    options: BackdropOptions,
-    cx: &mut Context<TrackPage<K>>,
-) -> Subscription {
-    PageBackdrop::global(cx).update(cx, |backdrop, cx| {
-        backdrop.set_cover_url(Some(cover.into()), options, cx);
-    });
-    cx.on_release(move |_, cx| {
-        PageBackdrop::global(cx).update(cx, |backdrop, cx| {
-            // the next page may have set its own already
-            if backdrop.cover_url.as_deref() == Some(cover) {
-                backdrop.set_cover_url(None, BackdropOptions::default(), cx);
-            }
-        });
-    })
 }

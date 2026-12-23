@@ -264,12 +264,8 @@ impl Render for SettingsModal {
         );
 
         let colors = cx.colors();
-        let surface = if cx.theme().is_dark {
-            colors.bg_elevated
-        } else {
-            colors.bg_surface
-        };
-        let canvas = colors.bg_canvas;
+        let surface = colors.bg_canvas;
+        let canvas = colors.bg_panel;
         let scroll = &self.scroll[active as usize];
         let scroller = div()
             .id(("settings-content", active as usize))
@@ -312,11 +308,7 @@ impl Render for SettingsModal {
             .flex_1()
             .min_w_0()
             .min_h_0()
-            .my(px(8.))
-            .mr(px(8.))
             .overflow_hidden()
-            .rounded(px(14.))
-            .rounded_l(px(8.))
             .bg(surface)
             .child(
                 DialogHeader::new(t(active.label_key()))
@@ -331,6 +323,8 @@ impl Render for SettingsModal {
 
         dialog
             .bare()
+            // the settings are a page of their own, nothing shows around them
+            .backdrop(colors.bg_canvas)
             .max_width(px(WIDTH))
             .max_height(height)
             .bg(canvas)

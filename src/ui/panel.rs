@@ -5,7 +5,7 @@ use gpui::{
     px,
 };
 
-use crate::theme::{ActiveTheme, radius};
+use crate::theme::{ActiveTheme, layout, radius};
 
 /// A glass container (dialogs, popovers) or a quiet filled block inside one.
 #[derive(IntoElement)]
@@ -50,10 +50,7 @@ impl RenderOnce for Panel {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let colors = cx.colors();
         let mut panel = if self.glass {
-            // no backdrop blur: the glass is made nearly opaque
-            div()
-                .rounded(radius::PANEL)
-                .bg(colors.surface_glass.opacity(1.).alpha(0.97))
+            div().rounded(radius::PANEL).bg(colors.surface_glass)
         } else {
             div().rounded(radius::ITEM).bg(colors.fill)
         };
@@ -62,7 +59,7 @@ impl RenderOnce for Panel {
     }
 }
 
-/// The rounded block of track rows under an entity hero.
+/// The column of track rows under an entity hero, on the bare ground.
 #[derive(IntoElement)]
 pub struct ListPanel {
     style: StyleRefinement,
@@ -98,16 +95,14 @@ impl ParentElement for ListPanel {
 }
 
 impl RenderOnce for ListPanel {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
         let mut panel = div()
-            .mx(px(24.))
-            .mt(px(20.))
+            // a row's own padding puts its text on the page's edge
+            .px(layout::PAGE_EDGE - px(10.))
+            .mt(px(8.))
             .mb(px(24.))
             .flex_shrink_0()
-            .overflow_hidden()
-            .rounded(px(14.))
-            .bg(cx.colors().fill_subtle)
-            .p(px(4.));
+            .overflow_hidden();
         panel.style().refine(&self.style);
         panel.children(self.children)
     }

@@ -2,23 +2,18 @@
 
 use gpui::{App, ElementId, Styled as _, px};
 
-use crate::ui::{Button, hero_glass_colors};
+use crate::ui::{Button, hero_button, hero_fill_colors};
 
-/// `HERO_BUTTON_CLASS` over a [`Button`].
+/// [`hero_button`] over a [`Button`].
 pub fn hero_sized(button: Button) -> Button {
-    button
-        .h(px(32.))
-        .rounded(px(9.))
-        .text_size(crate::theme::text::LABEL)
-        .gap(px(7.))
-        .flex_none()
+    hero_button(button)
 }
 
-/// A 52px icon button on the glass fill.
+/// A square icon button on the quiet fill.
 pub fn glass_action(id: impl Into<ElementId>, icon: &'static str, size: f32, cx: &App) -> Button {
-    let (rest, hover) = hero_glass_colors(cx);
+    let (rest, hover) = hero_fill_colors(cx);
     hero_sized(Button::new(id).secondary())
-        .w(px(52.))
+        .w(px(40.))
         .px(px(0.))
         .bg(rest)
         .hover_bg(hover)

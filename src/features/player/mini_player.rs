@@ -1,6 +1,6 @@
-//! The bottom player (`MiniPlayer.tsx`).
+//! The sleeve of the playing song: the column along the window's left edge with its cover, name,
+//! what comes next and the controls. It has the parts of the original's bottom player.
 
-mod avatar;
 mod info;
 #[cfg(test)]
 mod tests;
@@ -9,9 +9,9 @@ mod tools;
 use std::{cell::Cell, rc::Rc};
 
 use gpui::{
-    AnyElement, AnyView, App, AppContext as _, Bounds, Context, ElementId, Entity, IntoElement,
-    Pixels, Render, StyleRefinement, Subscription, Task, Window, canvas, deferred, div, prelude::*,
-    px, relative,
+    AnyElement, AnyView, App, AppContext as _, Bounds, Context, ElementId, Entity, FontWeight,
+    IntoElement, Pixels, Render, SharedString, Subscription, Task, Window, canvas, deferred, div,
+    prelude::*, px,
 };
 
 use self::{
@@ -20,42 +20,60 @@ use self::{
 };
 use super::{
     controls::{
-        ButtonLook, PlayPauseButton, next_button, previous_button, repeat_button, shuffle_button,
+        ButtonLook, ControlButton, PlayPauseButton, like_button, next_button, previous_button,
+        repeat_button, shuffle_button,
     },
     equalizer_picker::EqualizerPicker,
     popup::{POPUP_EXIT, POPUP_WIDTH, PlayerPopup, PopupOrigin},
     speed_picker::SpeedPitchPicker,
-    timeline::{Timeline, TimelineStyle},
+    timeline::Timeline,
 };
 use crate::{
-    player::{MiniPlayerStyle, Player, PlayerStatus, Repeat},
-    state::{Modals, page_backdrop::has_page_backdrop},
-    theme::ActiveTheme,
+    models::Track,
+    player::{Player, PlayerStatus, Repeat},
+    state::{AccountLikes, Library, Modals, is_liked},
+    theme::{self, ActiveTheme, layout},
     ui::{sync_layer, use_layer},
 };
 
-const HEIGHT: f32 = 66.;
-/// How far above the player's bottom edge a popup ends.
-const POPUP_BOTTOM: f32 = 76.;
+/// The edge every text of the sleeve starts at.
+const EDGE: Pixels = px(24.);
+/// Height of the line of tools and the space under it.
+const TOOLS: f32 = 32.;
+const BOTTOM: f32 = 16.;
+/// What the name and the controls need under the cover; the rest shows what comes next.
+const TAKEN: f32 = 322.;
+const NEXT_ROW: f32 = 25.;
+const NEXT_MOST: usize = 8;
 /// Draw priority of the popups: over the page, under dialogs and menus.
 const POPUP_PRIORITY: usize = 50;
 
-/// What the middle of the player draws from.
-#[derive(Clone, Copy, PartialEq)]
+/// What the sleeve itself draws from; its parts watch the rest.
+#[derive(Clone, PartialEq)]
 struct Shown {
     status: PlayerStatus,
     shuffle: bool,
     repeat: Repeat,
-    style: MiniPlayerStyle,
+    track: Option<Track>,
+    liked: bool,
+    /// Name and artists of the songs that follow.
+    next: Vec<(SharedString, SharedString)>,
 }
 
 fn shown(cx: &App) -> Shown {
-    let state = Player::global(cx).read(cx).state();
+    let player = Player::global(cx).read(cx);
+    let state = player.state();
+    let track = player.current_track().cloned();
+    let from = state.current_index.map_or(0, |index| index + 1);
     Shown {
         status: state.status,
         shuffle: state.shuffle,
         repeat: state.repeat,
-        style: state.mini_player_style,
+        liked: track.as_ref().is_some_and(|t| is_liked(&t.id, cx)),
+        track,
+        next: (state.queue.iter().skip(from).take(NEXT_MOST))
+            .map(|t| (t.title.clone().into(), t.artists_line().into()))
+            .collect(),
     }
 }
 
@@ -63,39 +81,39 @@ struct Popup {
     picker: Picker,
     view: AnyView,
     origin: PopupOrigin,
-    right: f32,
+    left: f32,
+    bottom: f32,
     open: bool,
     /// Drops the popup once its way out has played.
     _closing: Option<Task<()>>,
 }
 
-/// Cover and title, transport and timeline, tools.
+/// The column of the playing song.
 pub struct MiniPlayer {
     shown: Shown,
-    embedded: bool,
     info: Entity<InfoPane>,
     tools: Entity<ToolsPane>,
     timeline: Entity<Timeline>,
     popup: Option<Popup>,
     bounds: Rc<Cell<Bounds<Pixels>>>,
-    _subscriptions: [Subscription; 3],
+    _subscriptions: [Subscription; 5],
 }
 
 impl MiniPlayer {
-    /// The player as the app frame shows it (`embedded`).
     pub fn new(_window: &mut Window, cx: &mut Context<Self>) -> Self {
         let info = cx.new(InfoPane::new);
         let tools = cx.new(ToolsPane::new);
-        let timeline = cx.new(|cx| Timeline::new(TimelineStyle::mini, cx));
+        let timeline = cx.new(|cx| Timeline::new(cx));
         let player = Player::global(cx);
         let modals = Modals::global(cx);
+        let library = Library::global(cx);
+        let account = AccountLikes::global(cx);
         let _subscriptions = [
-            cx.observe(&player, |this: &mut Self, _, cx| {
-                let now = shown(cx);
-                if now != this.shown {
-                    this.shown = now;
-                    cx.notify();
-                }
+            cx.observe(&player, |this, _, cx| this.refresh(cx)),
+            cx.observe(&library, |this, _, cx| this.refresh(cx)),
+            cx.observe(&account, |this, _, cx| this.refresh(cx)),
+            cx.observe(&crate::state::YoutubeLibrary::global(cx), |this, _, cx| {
+                this.refresh(cx)
             }),
             cx.subscribe(&tools, |this: &mut Self, _, event, cx| match event {
                 ToolsEvent::Toggle(picker) => this.toggle(*picker, cx),
@@ -111,7 +129,6 @@ impl MiniPlayer {
         ];
         Self {
             shown: shown(cx),
-            embedded: true,
             info,
             tools,
             timeline,
@@ -121,10 +138,12 @@ impl MiniPlayer {
         }
     }
 
-    /// `false` draws the free-standing player, which follows the "mini player style" setting.
-    pub fn set_embedded(&mut self, embedded: bool, cx: &mut Context<Self>) {
-        self.embedded = embedded;
-        cx.notify();
+    fn refresh(&mut self, cx: &mut Context<Self>) {
+        let now = shown(cx);
+        if now != self.shown {
+            self.shown = now;
+            cx.notify();
+        }
     }
 
     fn mark_open(&self, open: Option<Picker>, cx: &mut Context<Self>) {
@@ -148,10 +167,12 @@ impl MiniPlayer {
         let root = self.bounds.get();
         let toggle = self.tools.read(cx).toggle_bounds(picker).get();
         let width = f32::from(toggle.size.width);
-        let right = f32::from(root.right() - toggle.right()) + (width - POPUP_WIDTH) / 2.;
-        let right = right.max(8.);
-        let popup_left = f32::from(root.right()) - right - POPUP_WIDTH;
-        let popup_bottom = f32::from(root.bottom()) - POPUP_BOTTOM;
+        let room = f32::from(root.size.width) - POPUP_WIDTH - 12.;
+        let center = f32::from(toggle.center().x - root.left());
+        let left = (center - POPUP_WIDTH / 2.).min(room).max(12.);
+        let bottom = f32::from(root.bottom() - toggle.top()) + 8.;
+        let popup_left = f32::from(root.left()) + left;
+        let popup_bottom = f32::from(root.bottom()) - bottom;
         let view = match picker {
             Picker::Equalizer => AnyView::from(cx.new(EqualizerPicker::new)),
             Picker::Speed => AnyView::from(cx.new(SpeedPitchPicker::new)),
@@ -165,7 +186,8 @@ impl MiniPlayer {
                 width,
                 height: f32::from(toggle.size.height),
             },
-            right,
+            left,
+            bottom,
             open: true,
             _closing: None,
         });
@@ -208,8 +230,8 @@ impl MiniPlayer {
         };
         let panel = div()
             .absolute()
-            .bottom(px(POPUP_BOTTOM))
-            .right(px(popup.right))
+            .bottom(px(popup.bottom))
+            .left(px(popup.left))
             .child(
                 div()
                     .occlude()
@@ -233,88 +255,109 @@ impl MiniPlayer {
     }
 }
 
+impl MiniPlayer {
+    /// The songs that follow, as many as fit; the whole block opens the queue.
+    fn next_up(&self, rows: usize, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if rows == 0 || self.shown.next.is_empty() {
+            return None;
+        }
+        let colors = cx.colors().clone();
+        let hover = colors.fill;
+        let songs = self.shown.next.iter().take(rows).map(|(title, artists)| {
+            div()
+                .flex()
+                .h(px(NEXT_ROW))
+                .items_center()
+                .gap(px(8.))
+                .text_size(theme::text::BODY)
+                .child(
+                    div()
+                        .flex_initial()
+                        .min_w_0()
+                        .truncate()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(colors.text_primary)
+                        .child(title.clone()),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(60.))
+                        .truncate()
+                        .text_color(colors.text_tertiary)
+                        .child(artists.clone()),
+                )
+        });
+        Some(
+            div()
+                .id("mini-next")
+                .flex()
+                .flex_col()
+                .mx(px(-8.))
+                .px(px(8.))
+                .py(px(4.))
+                .cursor_pointer()
+                .hover(move |s| s.bg(hover))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.close_popup(cx);
+                    Modals::global(cx).update(cx, |modals, cx| modals.toggle_right_drawer(cx));
+                }))
+                .children(songs)
+                .into_any_element(),
+        )
+    }
+
+    fn like(&self, cx: &App) -> Option<ControlButton> {
+        let look = ButtonLook::transport(cx).sized(px(36.));
+        let track = self.shown.track.as_ref().filter(|t| !t.is_local())?;
+        Some(like_button("mini-like", track, px(22.), look, cx))
+    }
+}
+
 impl Render for MiniPlayer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = cx.colors().clone();
-        let rounded = !self.embedded && self.shown.style == MiniPlayerStyle::Rounded;
-        // no backdrop blur: over a page backdrop the panel is all but solid instead
-        let glass = self.embedded && has_page_backdrop(cx);
-        let surface = if glass {
-            colors.surface_glass.alpha(0.96)
-        } else {
-            colors.bg_primary
-        };
-        if self.info.read(cx).surface != surface {
-            self.info.update(cx, |info, cx| {
-                info.surface = surface;
-                cx.notify();
-            });
-        }
-        let side = px(if self.embedded { 280. } else { 286. });
-        let pane = |view: AnyView| {
-            let mut style = StyleRefinement::default();
-            style = style.w(side).h_full().flex_none();
-            view.cached(style)
-        };
+        let viewport = window.viewport_size();
+        let side = layout::sleeve(viewport);
+        let free = f32::from(viewport.height - side) - TAKEN - 22.;
+        let rows = (free / NEXT_ROW).floor().max(0.) as usize;
 
-        let look = ButtonLook::mini(cx);
-        let skip = look.sized(px(32.));
+        let look = ButtonLook::transport(cx);
+        let small = look.sized(px(36.));
         let transport = div()
             .flex()
             .items_center()
-            .gap(px(8.))
-            .child(shuffle_button("mini-shuffle", px(17.), look, cx))
-            .child(previous_button("mini-previous", px(20.), skip))
-            .child(PlayPauseButton::mini("mini-play", cx))
-            .child(next_button("mini-next", px(20.), skip))
-            .child(repeat_button("mini-repeat", px(18.), look, true, cx));
-        let center = div()
-            .flex()
-            .flex_col()
-            .flex_1()
-            .min_w_0()
-            .h_full()
-            .items_center()
-            .justify_center()
-            .gap(px(2.))
-            .px(px(16.))
-            .child(transport)
+            .mt(px(8.))
             .child(
                 div()
-                    .w(relative(1.))
-                    .max_w(px(460.))
-                    .child(self.timeline.clone()),
+                    .flex()
+                    .items_center()
+                    .gap(px(10.))
+                    .ml(px(-10.))
+                    .child(previous_button("mini-previous", px(24.), look))
+                    .child(PlayPauseButton::mini("mini-play", cx))
+                    .child(next_button("mini-next-song", px(24.), look)),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(2.))
+                    .ml_auto()
+                    .mr(px(-8.))
+                    .child(shuffle_button("mini-shuffle", px(19.), small, cx))
+                    .child(repeat_button("mini-repeat", px(19.), small, true, cx))
+                    .children(self.like(cx)),
             );
-
-        let panel = div()
-            .flex()
-            .w_full()
-            .h(px(HEIGHT))
-            .overflow_hidden()
-            .bg(surface)
-            .map(|panel| {
-                if self.embedded && !rounded {
-                    panel.rounded(px(14.))
-                } else {
-                    let corner = if rounded { px(HEIGHT / 2.) } else { px(24.) };
-                    panel
-                        .rounded(corner)
-                        .border(px(0.5))
-                        .border_color(colors.border_tertiary)
-                }
-            })
-            .child(pane(AnyView::from(self.info.clone())))
-            .child(center)
-            .child(pane(AnyView::from(self.tools.clone())));
 
         let bounds = self.bounds.clone();
         let popup = self.popup(window, cx);
         div()
             .relative()
-            .w_full()
-            .h(px(HEIGHT))
+            .flex()
+            .flex_col()
+            .size_full()
             .text_color(colors.text_primary)
-            .font_family(crate::theme::font::SANS)
             .child(
                 canvas(move |new, _, _| bounds.set(new), |_, (), _, _| {})
                     .absolute()
@@ -322,7 +365,32 @@ impl Render for MiniPlayer {
                     .left_0()
                     .size_full(),
             )
-            .child(panel)
+            .child(self.info.clone())
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_h_0()
+                    .px(EDGE)
+                    .pb(px(BOTTOM))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_h_0()
+                            .pt(px(18.))
+                            .children(self.next_up(rows, cx)),
+                    )
+                    .child(self.timeline.clone())
+                    .child(transport)
+                    .child(
+                        div()
+                            .flex_none()
+                            .h(px(TOOLS))
+                            .mt(px(10.))
+                            .child(self.tools.clone()),
+                    ),
+            )
             .children(popup)
     }
 }

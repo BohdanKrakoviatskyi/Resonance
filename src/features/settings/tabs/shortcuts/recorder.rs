@@ -45,24 +45,23 @@ fn cap() -> Div {
 
 /// The binding of a card at rest; `group` is the card's hover group.
 pub fn keycaps(value: &str, group: SharedString, cx: &App) -> Div {
-    let dark = cx.theme().is_dark;
     let colors = cx.colors();
     let field = div().flex().flex_shrink_0().items_center().gap(px(4.));
     if value.is_empty() {
         return field.child(
             cap()
-                .bg(theme::black(if dark { 0.25 } else { 0.05 }))
+                .bg(colors.fill_subtle)
                 .text_color(colors.text_tertiary)
                 .child(t("settings.shortcuts.not_set")),
         );
     }
-    let (rest, hover) = if dark { (0.4, 0.5) } else { (0.08, 0.12) };
+    let (rest, hover) = (colors.fill, colors.fill_hover);
     let primary = colors.text_primary;
     field.children(accelerator_keycaps(value).into_iter().map(|key| {
         cap()
             .min_w(px(30.))
-            .bg(theme::black(rest))
-            .group_hover(group.clone(), move |style| style.bg(theme::black(hover)))
+            .bg(rest)
+            .group_hover(group.clone(), move |style| style.bg(hover))
             .text_color(primary)
             .child(SharedString::from(key))
     }))
@@ -76,23 +75,13 @@ pub fn recording(
     on_modifiers: impl Fn(&ModifiersChangedEvent, &mut Window, &mut App) + 'static,
     cx: &App,
 ) -> Div {
-    let dark = cx.theme().is_dark;
     let colors = cx.colors();
     let (bg, text) = if error.is_some() {
-        (
-            gpui::Hsla::from(rgb(0xbe123c)).opacity(0.9),
-            theme::white(1.),
-        )
+        (colors.accent_secondary, colors.bg_canvas)
     } else if !held.is_empty() {
-        (
-            theme::black(if dark { 0.5 } else { 0.12 }),
-            colors.text_primary,
-        )
+        (colors.fill_hover, colors.text_primary)
     } else {
-        (
-            theme::black(if dark { 0.4 } else { 0.08 }),
-            colors.text_secondary,
-        )
+        (colors.fill, colors.text_secondary)
     };
     let label: SharedString = if held.is_empty() {
         t("settings.shortcuts.press_keys")
@@ -117,7 +106,7 @@ pub fn recording(
                         .path("icons/mingcute/close-circle-fill.svg")
                         .size(px(15.))
                         .flex_shrink_0()
-                        .text_color(theme::white(0.8))
+                        .text_color(colors.bg_canvas)
                 })),
         )
         .children(error.map(|error| {
@@ -129,11 +118,10 @@ pub fn recording(
                     .px(px(10.))
                     .py(px(6.))
                     .rounded(radius::CONTROL)
-                    .bg(rgb(0xe11d48))
-                    .shadow(theme::shadow(20., 25., 0.1))
+                    .bg(colors.accent_secondary)
                     .text_size(theme::text::CAPTION)
                     .font_weight(FontWeight::MEDIUM)
-                    .text_color(theme::white(1.))
+                    .text_color(colors.bg_canvas)
                     .whitespace_nowrap()
                     .child(error)
                     .with_animation(

@@ -1002,8 +1002,8 @@
       "system": "Systemowy"
     },
     "accent": {
-      "title": "Kolor akcentu",
-      "description": "Przyciski, suwaki i wyróżnienia."
+      "title": "Kolor okna",
+      "description": "Z okładki odtwarzanego utworu albo zawsze ten sam."
     },
     "branding": {
       "title": "Logo",

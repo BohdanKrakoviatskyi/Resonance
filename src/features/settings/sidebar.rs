@@ -2,7 +2,7 @@
 
 use gpui::{
     App, ClickEvent, Div, ElementId, Entity, FontWeight, ScrollHandle, SharedString, SpringConfig,
-    Stateful, Window, div, prelude::*, px, rgb, svg,
+    Stateful, Window, div, prelude::*, px, svg,
 };
 
 use super::{
@@ -231,7 +231,7 @@ fn footer(cx: &App) -> Div {
         .map_or_else(|| t("settings.manage_account"), Into::into);
     let avatar = account.as_ref().and_then(|info| info.avatar_url.clone());
     let signed_in = account.is_some();
-    let red: gpui::Hsla = rgb(0xef4444).into();
+    let red = colors.accent_secondary;
     let tertiary = colors.text_tertiary;
 
     let line = |text: SharedString, size, height, color| {
@@ -275,7 +275,7 @@ fn footer(cx: &App) -> Div {
                                 .bottom(px(-1.))
                                 .size(px(9.))
                                 .rounded(radius::FULL)
-                                .bg(rgb(0x10b981))
+                                .bg(colors.text_primary)
                         })),
                 )
                 .child(

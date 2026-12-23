@@ -11,14 +11,14 @@ use super::super::{
     model::{self, Highlight, Model, Note},
     scroll::{Motion, Run, Span, wrap},
 };
-use crate::theme::{self, white};
+use crate::theme::{self, ActiveTheme as _};
 
-const SIZE: f32 = 32.;
-const LINE_HEIGHT: f32 = 44.8;
-const PADDING_Y: f32 = 20.;
-const SIDE: f32 = 24. + 8.;
-const TOP_INSET: f32 = 32.;
-const INACTIVE_ALPHA: f32 = 0.3;
+const SIZE: f32 = 34.;
+const LINE_HEIGHT: f32 = 39.;
+const PADDING_Y: f32 = 13.;
+const SIDE: f32 = 4.;
+const TOP_INSET: f32 = 12.;
+const INACTIVE_ALPHA: f32 = 0.42;
 const NOTE_PATH: &str = "M10 21q-1.65 0-2.825-1.175T6 17t1.175-2.825T10 13q.575 0 1.063.138t.937.412V4q0-.425.288-.712T13 3h4q.425 0 .713.288T18 4v2q0 .425-.288.713T17 7h-3v10q0 1.65-1.175 2.825T10 21";
 const OSCILLATION_MS: i64 = 1_250;
 
@@ -46,9 +46,13 @@ pub(super) struct Laid {
     pub spans: Vec<Span>,
 }
 
+fn ink(cx: &App, alpha: f32) -> Hsla {
+    cx.colors().text_primary.opacity(alpha)
+}
+
 fn text_run(len: usize, color: Hsla) -> TextRun {
     let mut face = font(theme::font::DISPLAY);
-    face.weight = FontWeight::SEMIBOLD;
+    face.weight = FontWeight::EXTRA_BOLD;
     TextRun {
         len,
         font: face,
@@ -60,7 +64,7 @@ fn text_run(len: usize, color: Hsla) -> TextRun {
 }
 
 fn measure(text: &str, window: &mut Window) -> f32 {
-    let run = text_run(text.len(), white(1.));
+    let run = text_run(text.len(), gpui::black());
     f32::from(
         window
             .text_system()
@@ -266,7 +270,7 @@ fn paint_text(
     window: &mut Window,
     cx: &mut App,
 ) {
-    let run = text_run(text.len(), white(alpha));
+    let run = text_run(text.len(), ink(cx, alpha));
     let line = window
         .text_system()
         .shape_line(text.clone(), px(SIZE), &[run], None);
@@ -345,7 +349,10 @@ impl Draw {
                 let left = ox + SIDE - SIZE / 6.;
                 let top = oy + y;
                 let bounds = clip(left, top, SIZE, SIZE);
-                paint_note(bounds, white(alpha * fog), window, cx);
+                {
+                    let color = ink(cx, alpha * fog);
+                    paint_note(bounds, color, window, cx)
+                };
                 let Some(note) = fill else {
                     return;
                 };
@@ -365,7 +372,8 @@ impl Draw {
                     }
                     let mask = clip(left + i as f32 * slice, top + from, slice, SIZE - from);
                     window.with_content_mask(Some(ContentMask { bounds: mask }), |window| {
-                        paint_note(bounds, white(note.opacity * fog), window, cx)
+                        let color = ink(cx, note.opacity * fog);
+                        paint_note(bounds, color, window, cx)
                     });
                 }
             }

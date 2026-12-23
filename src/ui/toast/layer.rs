@@ -215,7 +215,7 @@ impl ToastLayer {
                 .rounded(radius::XS)
                 .into_any_element()
         } else {
-            variant_icon(toast.variant, colors.text_tertiary)
+            variant_icon(toast.variant, colors.text_primary, colors.accent_secondary)
         };
         let actor = [
             div().flex().flex_shrink_0().child(icon),
@@ -272,7 +272,7 @@ impl ToastLayer {
                     div()
                         .relative()
                         .top(px(1.))
-                        .text_size(px(12.5))
+                        .text_size(px(13.5))
                         .line_height(px(15.625))
                         .text_color(colors.text_tertiary)
                         .child(child)
@@ -299,7 +299,7 @@ impl ToastLayer {
                 .h(px(28.))
                 .px(px(10.))
                 .rounded(radius::LG)
-                .text_size(px(12.5))
+                .text_size(px(13.5))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(colors.text_primary)
                 .bg(bg)
@@ -406,29 +406,27 @@ impl ToastLayer {
     }
 }
 
-/// The 16px mark of a variant in its own color.
-fn variant_icon(variant: ToastVariant, muted: Hsla) -> AnyElement {
+/// The 16px mark of a variant in the ink; red for an error.
+fn variant_icon(variant: ToastVariant, muted: Hsla, red: Hsla) -> AnyElement {
     let size = px(16.);
     match variant {
         ToastVariant::Success | ToastVariant::Checkmark => {
-            stroke_glyph(size, 24., 2.5, gpui::rgb(0x34a853).into(), |path, map| {
+            stroke_glyph(size, 24., 2.5, muted, |path, map| {
                 path.move_to(map(20., 6.));
                 path.line_to(map(9., 17.));
                 path.line_to(map(4., 12.));
             })
             .into_any_element()
         }
-        ToastVariant::Error => {
-            stroke_glyph(size, 24., 2.5, gpui::rgb(0xea4335).into(), |path, map| {
-                path.move_to(map(18., 6.));
-                path.line_to(map(6., 18.));
-                path.move_to(map(6., 6.));
-                path.line_to(map(18., 18.));
-            })
-            .into_any_element()
-        }
+        ToastVariant::Error => stroke_glyph(size, 24., 2.5, red, |path, map| {
+            path.move_to(map(18., 6.));
+            path.line_to(map(6., 18.));
+            path.move_to(map(6., 6.));
+            path.line_to(map(18., 18.));
+        })
+        .into_any_element(),
         ToastVariant::Loading | ToastVariant::Loader => {
-            let blue: Hsla = gpui::rgb(0x4285f4).into();
+            let blue = muted;
             div()
                 .size(size)
                 .with_animation(

@@ -15,7 +15,7 @@ use crate::{
     router::Router,
     runtime,
     state::{Modals, MotionPrefs, MusicService, SearchHistory, Services},
-    theme::{self, ActiveTheme as _, radius},
+    theme::{ActiveTheme as _, layout},
     ui::{Spinner, TextInput, TextInputEvent},
     util::ease,
 };
@@ -32,8 +32,8 @@ const BAR_WIDTH: f32 = 660.;
 const ISLAND_TOP: f32 = BAR_TOP + BAR_HEIGHT + 8.;
 const RESULTS_HEIGHT: f32 = 500.;
 const HISTORY_HEIGHT: f32 = 480.;
-/// The sidebar button the popup grows out of: x, y, width, height.
-const BUTTON: [f32; 4] = [12., 104., 44., 36.];
+/// Where the popup starts to grow, seen from its own corner: the word in the header above it.
+const WORD: [f32; 3] = [-44., 0.3, 24.];
 
 /// The search popup over the window, open while `Modals::search_open`.
 pub struct SearchPanel {
@@ -338,7 +338,7 @@ impl SearchPanel {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .text_size(px(16.))
+                    .text_size(px(17.))
                     .text_color(colors.text_primary)
                     .child(self.input.clone()),
             )
@@ -353,15 +353,11 @@ fn surface(cx: &gpui::App) -> gpui::Div {
         .absolute()
         .overflow_hidden()
         .bg(colors.bg_panel)
-        .border_1()
-        .border_color(colors.border_primary.opacity(0.5))
-        .rounded(radius::CONTROL)
-        .shadow_lg()
         .occlude()
         .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
 }
 
-/// Grows from the sidebar button into `to`, or drops in from above without the morph.
+/// Grows from the header into `to`, or drops in from above without the morph.
 fn appear(
     surface: gpui::Div,
     id: (&'static str, usize),
@@ -387,10 +383,10 @@ fn appear(
             let lerp = |from: f32, to: f32| from + (to - from) * t;
             if morph {
                 let surface = surface
-                    .left(px(lerp(BUTTON[0], to[0])))
-                    .top(px(lerp(BUTTON[1], to[1])))
-                    .w(px(lerp(BUTTON[2], to[2])));
-                height(surface, lerp(BUTTON[3], to[3]))
+                    .left(px(to[0]))
+                    .top(px(lerp(to[1] + WORD[0], to[1])))
+                    .w(px(lerp(to[2] * WORD[1], to[2])));
+                height(surface, lerp(WORD[2], to[3]))
             } else {
                 let surface = surface
                     .opacity(t)
@@ -410,9 +406,10 @@ impl Render for SearchPanel {
         }
         let morph = MotionPrefs::global(cx).read(cx).popup_morph();
         let viewport = f32::from(window.viewport_size().width);
-        let width = BAR_WIDTH.min(viewport - 72.);
-        // centered in the window right of the sidebar
-        let left = 58. + (viewport - 64. - width) / 2.;
+        let width = BAR_WIDTH
+            .min(viewport - f32::from(layout::sleeve(window.viewport_size()) + layout::RAIL) - 64.);
+        // over the page, starting at its edge
+        let left = f32::from(layout::sleeve(window.viewport_size()) + layout::PAGE_EDGE);
         let visit = self.visit;
 
         let content = self.bar(cx).with_animation(
@@ -455,7 +452,7 @@ impl Render for SearchPanel {
         div()
             .absolute()
             .inset_0()
-            .bg(theme::black(0.2))
+            .bg(cx.colors().bg_primary.opacity(0.94))
             .on_key_down(cx.listener(Self::on_key))
             .child(bar)
             .when_some(island, |root, island| root.child(island))

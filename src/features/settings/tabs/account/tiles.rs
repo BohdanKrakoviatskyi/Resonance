@@ -184,13 +184,10 @@ impl RenderOnce for PlainPill {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let state = window.use_keyed_state(self.id, cx, |_, _| (false, 0usize));
         let (hovered, swaps) = *state.read(cx);
-        let dark = cx.theme().is_dark;
+        let _dark = cx.theme().is_dark;
         let colors = cx.colors();
         let (background, text) = if hovered {
-            (
-                rgba(0x10b98126).into(),
-                rgb(if dark { 0x34d399 } else { 0x059669 }).into(),
-            )
+            (colors.fill_hover, colors.text_primary)
         } else {
             (colors.fill, colors.text_secondary)
         };
@@ -216,7 +213,7 @@ impl RenderOnce for PlainPill {
             .justify_center()
             .h(px(30.))
             .px(px(12.))
-            .rounded_full()
+            .rounded(crate::theme::radius::CONTROL)
             .overflow_hidden()
             .cursor_pointer()
             .bg(background)

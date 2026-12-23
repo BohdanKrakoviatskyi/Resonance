@@ -6,7 +6,7 @@ use std::{cell::Cell, cell::RefCell, collections::HashMap, rc::Rc, time::Duratio
 use gpui::{
     AnyElement, App, Context, FontWeight, InteractiveElement as _, IntoElement, Overflow,
     ParentElement as _, Pixels, Point, Render, SharedString, StatefulInteractiveElement as _,
-    Styled as _, Subscription, Task, Window, div, prelude::FluentBuilder as _, px, rgb,
+    Styled as _, Subscription, Task, Window, div, prelude::FluentBuilder as _, px,
 };
 
 use super::{
@@ -23,7 +23,7 @@ use crate::{
     player::Player,
     runtime,
     state::{History, Library, Modals, Profile},
-    theme::{self, ActiveTheme as _},
+    theme::ActiveTheme as _,
     ui::{Dialog, DialogActions, DialogButton, DialogHeader},
 };
 
@@ -31,13 +31,9 @@ const MODAL_WIDTH: f32 = 820.;
 pub(super) const EDIT_PANEL_WIDTH: f32 = 360.;
 const CARD_GAP: f32 = 12.;
 
-/// `#eeeef1` / `#161618`: the surface of the profile and editor cards.
+/// The surface of the profile and editor cards.
 pub(super) fn card_surface(cx: &App) -> gpui::Hsla {
-    if cx.theme().is_dark {
-        rgb(0x161618).into()
-    } else {
-        rgb(0xeeeef1).into()
-    }
+    cx.colors().bg_panel
 }
 
 /// The profile window: shows while `Modals.profile_open`.
@@ -260,15 +256,12 @@ impl Render for ProfileModal {
         let mut frame = Dialog::new("profile-modal")
             .open(self.open)
             .max_width(px(max_width))
-            .backdrop(theme::black(0.4))
             .bare()
             .bg(gpui::transparent_black())
             .rounded(px(0.))
-            .shadow(Vec::new())
             .on_close(move |_, cx| {
                 view.update(cx, |this, cx| this.dismiss(cx)).ok();
             });
-        // the two cards cast their own shadows
         frame.style().overflow.x = Some(Overflow::Visible);
         frame.style().overflow.y = Some(Overflow::Visible);
         if !self.open {
@@ -289,10 +282,9 @@ impl Render for ProfileModal {
                 .flex_col()
                 .flex_none()
                 .min_h_0()
-                .rounded(px(16.))
+                .rounded(crate::theme::radius::XL2)
                 .bg(surface)
                 .overflow_hidden()
-                .shadow(theme::dialog_shadow())
         };
         let header = self.header(window, cx);
         let modules = self.modules(cx);

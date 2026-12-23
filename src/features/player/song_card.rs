@@ -64,6 +64,7 @@ pub struct SongCard {
     background: Option<Hsla>,
     hover_background: Option<Hsla>,
     collection: Option<(SavedKind, Option<u32>)>,
+    current: Option<bool>,
 }
 
 impl SongCard {
@@ -93,6 +94,7 @@ impl SongCard {
             collection: None,
             background: None,
             hover_background: None,
+            current: None,
         }
     }
     /// The row's own background; transparent by default.
@@ -103,6 +105,11 @@ impl SongCard {
     /// The background under the pointer, in place of the default tint.
     pub fn hover_background(mut self, color: Hsla) -> Self {
         self.hover_background = Some(color);
+        self
+    }
+    /// Whether this row is the one that plays; by default every row of the playing track is.
+    pub fn current(mut self, current: bool) -> Self {
+        self.current = Some(current);
         self
     }
     pub fn compact(mut self) -> Self {
@@ -235,6 +242,21 @@ impl RenderOnce for SongCard {
         let state = window.use_keyed_state(key("row"), cx, |_, _| RowState::default());
         let focus = control_focus(&self.id, window, cx);
         let colors = cx.colors().clone();
+        let current = self.current.unwrap_or_else(|| {
+            let playing = Player::global(cx).read(cx).state().current_track();
+            self.collection.is_none() && playing.is_some_and(|track| track.id == self.track.id)
+        });
+        // the row that plays is reversed out: a block of ink, its text the ground
+        let (primary, secondary, tertiary) = if current {
+            let ground = colors.btn_primary_text;
+            (ground, ground.opacity(0.88), ground.opacity(0.8))
+        } else {
+            (
+                colors.text_primary,
+                colors.text_secondary,
+                colors.text_tertiary,
+            )
+        };
 
         let unavailable = self.track.unavailable;
         let on_play = self.on_play.take().filter(|_| !unavailable);
@@ -242,8 +264,8 @@ impl RenderOnce for SongCard {
         let title_size = px(if self.compact { 14. } else { 16. });
         let (image_w, image_h) = match (self.compact, self.hide_artists) {
             (true, _) => (px(40.), px(40.)),
-            (false, true) => (px(48.), px(36.)),
-            (false, false) => (px(48.), px(48.)),
+            (false, true) => (px(44.), px(32.)),
+            (false, false) => (px(44.), px(44.)),
         };
 
         let lead = match self.track_number {
@@ -255,7 +277,7 @@ impl RenderOnce for SongCard {
                 .items_center()
                 .justify_center()
                 .text_size(title_size)
-                .text_color(colors.text_tertiary)
+                .text_color(tertiary)
                 .child(number.to_string()),
             None => {
                 let corner = if self.circle {
@@ -302,12 +324,8 @@ impl RenderOnce for SongCard {
                     .truncate()
                     .text_size(title_size)
                     .line_height(title_size * 1.2)
-                    .font_weight(if self.hide_artists {
-                        FontWeight::MEDIUM
-                    } else {
-                        FontWeight::NORMAL
-                    })
-                    .text_color(colors.text_primary)
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(primary)
                     .map(|line| match self.highlight.take() {
                         Some(query) => line.child(HighlightedText::new(title, query)),
                         None => line.child(title),
@@ -318,7 +336,7 @@ impl RenderOnce for SongCard {
             });
 
         let artist_line = (!self.hide_artists).then(|| {
-            let size = px(if self.compact { 12. } else { 15. });
+            let size = px(if self.compact { 13. } else { 14. });
             let second = match self.subtitle.take() {
                 Some(subtitle) => div().flex().min_w_0().items_center().child(subtitle),
                 None if unavailable || self.track.is_local() => {
@@ -326,6 +344,9 @@ impl RenderOnce for SongCard {
                 }
                 None => {
                     let mut link = ArtistLink::new(key("artists"), self.track.artists.clone());
+                    if current {
+                        link = link.fade_color(colors.btn_primary_bg);
+                    }
                     if let Some(navigate) = self.on_navigate.take() {
                         link = link.on_navigate(move |window, cx| navigate(window, cx));
                     }
@@ -338,8 +359,8 @@ impl RenderOnce for SongCard {
                 .items_center()
                 .overflow_hidden()
                 .text_size(size)
-                .line_height(size * 1.2)
-                .text_color(colors.text_secondary)
+                .line_height(size * 1.3)
+                .text_color(secondary)
                 .when(explicit, |line| {
                     line.child(
                         div()
@@ -371,7 +392,7 @@ impl RenderOnce for SongCard {
         let side_text = |text: SharedString| {
             div()
                 .text_size(theme::text::LABEL)
-                .text_color(colors.text_tertiary)
+                .text_color(tertiary)
                 .child(text)
         };
         let duration = if unavailable {
@@ -402,8 +423,8 @@ impl RenderOnce for SongCard {
                     svg()
                         .path("icons/mingcute/more2-fill.svg")
                         .size(px(20.))
-                        .text_color(colors.text_tertiary)
-                        .group_hover(group, |s| s.text_color(colors.text_primary)),
+                        .text_color(tertiary)
+                        .group_hover(group, move |s| s.text_color(primary)),
                 )
                 .child(
                     canvas(
@@ -555,7 +576,13 @@ impl RenderOnce for SongCard {
         let playable = on_play.is_some();
         let hover = self
             .hover_background
-            .or_else(|| playable.then_some(colors.border_alpha_14));
+            .or_else(|| playable.then_some(colors.fill))
+            .filter(|_| !current);
+        let background = if current {
+            Some(colors.btn_primary_bg)
+        } else {
+            self.background
+        };
         div()
             .id(self.id.clone())
             .relative()
@@ -567,14 +594,12 @@ impl RenderOnce for SongCard {
             .map(|row| {
                 if self.compact {
                     row.p(px(6.))
-                } else if self.hide_artists {
-                    row.px(px(8.)).py(px(4.))
                 } else {
-                    row.p(px(8.))
+                    row.px(px(10.)).py(px(6.))
                 }
             })
             .when(unavailable, |row| row.opacity(0.4))
-            .when_some(self.background, |row, color| row.bg(color))
+            .when_some(background, |row, color| row.bg(color))
             .when_some(hover, |row, color| row.hover(move |s| s.bg(color)))
             .when(playable, |row| {
                 row.cursor_pointer()
@@ -616,7 +641,7 @@ impl RenderOnce for SongCard {
                 &focus,
                 window,
                 radius::CONTROL,
-                colors.text_primary.opacity(0.25),
+                colors.text_primary.opacity(0.9),
             ))
     }
 }

@@ -6,14 +6,14 @@ use gpui::{
     AnyElement, Context, FontWeight, HighlightStyle, Hsla, InteractiveElement as _,
     InteractiveText, IntoElement, ParentElement as _, Render, ScrollHandle, SharedString,
     StatefulInteractiveElement as _, Styled as _, StyledText, UnderlineStyle, Window, div,
-    linear_color_stop, linear_gradient, prelude::FluentBuilder as _, px, relative, rgb, svg,
+    linear_color_stop, linear_gradient, prelude::FluentBuilder as _, px, relative, svg,
 };
 use regex::Regex;
 
 use super::badge::verified_badge;
 use crate::{
     i18n::t,
-    theme::{ActiveTheme as _, black, radius, text},
+    theme::{ActiveTheme as _, radius, text},
     ui::{CoverImage, Dialog, Panel, ScrollableText},
 };
 
@@ -258,15 +258,13 @@ impl ArtistProfileModal {
 impl Render for ArtistProfileModal {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = cx.colors().clone();
-        let dark = cx.theme().is_dark;
-        let surface: Hsla = if dark { rgb(0x161618) } else { rgb(0xf5f5f7) }.into();
+        let surface = colors.bg_panel;
         let modal = cx.weak_entity();
         let dialog = Dialog::new("artist-profile")
             .open(self.subject.is_some())
             .max_width(px(440.))
             .animate_height()
             .bare()
-            .backdrop(black(0.4))
             .bg(surface)
             .on_close(move |_, cx| {
                 modal.update(cx, |modal, cx| modal.close(cx)).ok();
@@ -279,7 +277,7 @@ impl Render for ArtistProfileModal {
             Some(url) => div().flex_none().size(px(36.)).child(
                 CoverImage::new(url)
                     .size(px(36.))
-                    .radius(px(18.))
+                    .radius(crate::theme::radius::PANEL)
                     .placeholder(colors.fill),
             ),
             None => div()
@@ -311,7 +309,7 @@ impl Render for ArtistProfileModal {
             .justify_center()
             .size(px(30.))
             .mr(px(-6.))
-            .rounded(px(9.))
+            .rounded(crate::theme::radius::CONTROL)
             .cursor_pointer()
             .hover(|style| style.bg(colors.fill))
             .child(
@@ -343,7 +341,7 @@ impl Render for ArtistProfileModal {
                             .font_weight(FontWeight::SEMIBOLD)
                             .line_height(px(21.6)),
                     )
-                    .when(subject.verified, |name| name.child(verified_badge(18.))),
+                    .when(subject.verified, |name| name.child(verified_badge(18., cx))),
             )
             .child(close);
         // the fill over the dialog's surface, for the edge fade

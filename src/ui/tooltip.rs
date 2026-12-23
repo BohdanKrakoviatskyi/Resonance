@@ -200,7 +200,7 @@ impl Render for TooltipView {
         }
 
         let colors = cx.colors().clone();
-        let dark = cx.theme().is_dark;
+        let _dark = cx.theme().is_dark;
         let view = cx.entity();
         let id = view.entity_id();
         let measure = canvas(
@@ -226,22 +226,13 @@ impl Render for TooltipView {
 
         let bubble = match self.kind.clone() {
             Kind::Pill(text) => {
-                let fill: Hsla = if dark {
-                    gpui::rgb(0x1c1c1f).into()
-                } else {
-                    theme::white(1.)
-                };
-                let ink: Hsla = if dark {
-                    theme::white(1.)
-                } else {
-                    gpui::rgb(0x18181b).into()
-                };
+                let colors = cx.colors();
+                let (fill, ink) = (colors.text_primary, colors.bg_canvas);
                 div()
                     .px(px(10.))
                     .py(px(4.))
-                    .rounded(px(4.))
+                    .rounded(crate::theme::radius::XS)
                     .bg(fill)
-                    .shadow(theme::shadow(8., 20., if dark { 0.5 } else { 0.12 }))
                     .text_size(theme::text::CAPTION)
                     .line_height(px(15.))
                     .text_color(ink)
@@ -252,7 +243,7 @@ impl Render for TooltipView {
             Kind::Box { content, multiline } => {
                 let body = div()
                     .px(px(12.))
-                    .rounded(px(4.))
+                    .rounded(crate::theme::radius::XS)
                     .border_1()
                     .border_color(colors.border_primary)
                     .bg(colors.bg_elevated)

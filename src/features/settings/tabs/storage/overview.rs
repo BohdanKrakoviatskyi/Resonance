@@ -45,7 +45,7 @@ pub fn storage_overview(
         UsageOverview::new("storage-usage", value.to_owned(), segments).unit(unit.to_owned());
     if let Some(free) = free {
         let color = if free < LOW_DISK_BYTES {
-            rgb(0xf59e0b).into()
+            colors.accent_secondary
         } else {
             colors.text_tertiary
         };

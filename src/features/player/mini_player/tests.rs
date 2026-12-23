@@ -55,18 +55,17 @@ fn store_session() {
     crate::storage::flush();
 }
 
-/// The player at the bottom of a window, as the app frame places it.
+/// The sleeve at the left edge of a window, as the app frame places it.
 struct Framed(gpui::Entity<MiniPlayer>);
 
 impl Render for Framed {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .flex()
-            .flex_col()
-            .justify_end()
-            .size_full()
-            .p(px(6.))
-            .child(self.0.clone())
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div().size_full().bg(cx.colors().bg_canvas).child(
+            div()
+                .w(crate::theme::layout::sleeve(window.viewport_size()))
+                .h_full()
+                .child(self.0.clone()),
+        )
     }
 }
 
@@ -101,7 +100,7 @@ fn snapshot_mini_player() {
     shot.update(|_, cx| {
         mini.update(cx, |mini, cx| {
             mini.info
-                .update(cx, |info, cx| info.open_menu(point(px(120.), px(700.)), cx))
+                .update(cx, |info, cx| info.open_menu(point(px(120.), px(400.)), cx))
         })
     });
     shot.settle(Duration::from_secs(1));

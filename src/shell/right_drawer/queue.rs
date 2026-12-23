@@ -23,7 +23,7 @@ use crate::{
     util::ease,
 };
 
-const ROW: f32 = 68.;
+const ROW: f32 = 56.;
 const PAD_TOP: f32 = 6.;
 const PAD_BOTTOM: f32 = 16.;
 const PAD_X: f32 = 10.;
@@ -394,7 +394,7 @@ impl RightDrawer {
             .filter_map(|index| Some((index, state.queue.get(index)?.clone())))
             .collect();
         let colors = cx.colors();
-        let (fill, fill_subtle) = (colors.fill, colors.fill_subtle);
+        let fill = colors.fill;
         let held = self.queue.drag.as_ref().filter(|drag| drag.active);
         let drop = held.map(|drag| drag.drop);
         let dragging = held.is_some();
@@ -420,6 +420,7 @@ impl RightDrawer {
                 });
                 // the row around the card draws the background
                 let mut card = SongCard::new(("queue-card", index), track)
+                    .current(is_current)
                     .hover_background(gpui::transparent_black())
                     .on_play(move |window, cx| play(&(), window, cx));
                 if !dragging && self.queue.removal.is_none() {
@@ -435,14 +436,7 @@ impl RightDrawer {
                     .flex()
                     .flex_col()
                     .justify_center()
-                    .rounded(theme::radius::ITEM)
-                    .map(|body| {
-                        if is_current {
-                            body.bg(fill)
-                        } else {
-                            body.hover(move |style| style.bg(fill_subtle))
-                        }
-                    })
+                    .when(!is_current, |body| body.hover(move |style| style.bg(fill)))
                     .child(card);
                 div()
                     .relative()
@@ -455,7 +449,6 @@ impl RightDrawer {
                                 .top_0()
                                 .left_0()
                                 .size_full()
-                                .py(px(2.))
                                 .child(ReorderDropPlaceholder::new()),
                         )
                     })
@@ -465,7 +458,6 @@ impl RightDrawer {
                             .left(px(x))
                             .top(px(y))
                             .size_full()
-                            .py(px(2.))
                             .opacity(opacity)
                             .child(body),
                     )
@@ -508,23 +500,11 @@ impl RightDrawer {
     fn floating_card(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let drag = self.queue.drag.as_ref().filter(|drag| drag.active)?;
         let colors = cx.colors();
-        let card = div()
-            .absolute()
-            .w(drag.width)
-            .rounded(theme::radius::CONTROL)
-            .bg(colors.bg_primary)
-            .border_1()
-            .border_color(colors.border_primary)
-            .child(
-                div().bg(colors.border_alpha_14).child(
-                    div()
-                        .rounded(px(10.))
-                        .bg(colors.bg_elevated)
-                        .border_1()
-                        .border_color(theme::white(0.1))
-                        .child(SongCard::new("queue-floating", drag.track.clone()).no_menu()),
-                ),
-            );
+        let card = div().absolute().w(drag.width).bg(colors.bg_elevated).child(
+            SongCard::new("queue-floating", drag.track.clone())
+                .current(false)
+                .no_menu(),
+        );
         Some(
             deferred(
                 anchored()
@@ -538,7 +518,7 @@ impl RightDrawer {
     /// The scrolling part under the header.
     pub(super) fn queue_area(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let colors = cx.colors();
-        let (tertiary, canvas_color) = (colors.text_tertiary, colors.bg_canvas);
+        let (tertiary, canvas_color) = (colors.text_tertiary, colors.bg_panel);
         let count = Player::global(cx).read(cx).state().queue.len();
         let area = div().flex_1().min_h_0().relative().overflow_hidden();
         if count == 0 {
@@ -616,8 +596,8 @@ mod tests {
     #[test]
     fn centers_the_current_row_within_the_content() {
         assert_eq!(scroll_target(0, 30, 500.), 0.);
-        assert_eq!(scroll_target(10, 30, 500.), 470.);
-        assert_eq!(scroll_target(29, 30, 500.), 1562.);
+        assert_eq!(scroll_target(10, 30, 500.), 344.);
+        assert_eq!(scroll_target(29, 30, 500.), 1202.);
         assert_eq!(scroll_target(2, 3, 500.), 0.);
     }
 

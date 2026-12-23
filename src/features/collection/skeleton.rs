@@ -7,8 +7,8 @@ use gpui::{
 
 use crate::{
     router::{CollectionKind, Preview},
-    theme::{ActiveTheme as _, radius},
-    ui::{CoverBannerSkeleton, CoverImage, Skeleton},
+    theme::{layout, radius},
+    ui::{CoverBannerSkeleton, CoverImage, HERO_COVER, Skeleton},
 };
 
 const TITLE_WIDTHS: [f32; 8] = [0.38, 0.48, 0.32, 0.44, 0.54, 0.36, 0.46, 0.40];
@@ -31,7 +31,7 @@ fn block(width: gpui::Pixels, height: f32) -> Skeleton {
         .flex_none()
         .w(width)
         .h(px(height))
-        .rounded(px(4.))
+        .rounded(crate::theme::radius::XS)
 }
 
 fn row(index: usize, album: bool) -> impl IntoElement {
@@ -48,7 +48,7 @@ fn row(index: usize, album: bool) -> impl IntoElement {
                         .id(("lead", index))
                         .w(px(18.))
                         .h(px(14.))
-                        .rounded(px(3.)),
+                        .rounded(crate::theme::radius::XS),
                 )
             } else {
                 lead.child(
@@ -63,7 +63,7 @@ fn row(index: usize, album: bool) -> impl IntoElement {
         .flex()
         .items_center()
         .justify_between()
-        .h(px(64.))
+        .h(px(56.))
         .p(px(8.))
         .child(
             div()
@@ -85,14 +85,14 @@ fn row(index: usize, album: bool) -> impl IntoElement {
                                 .id(("title", index))
                                 .h(px(15.))
                                 .w(relative(TITLE_WIDTHS[index % 8]))
-                                .rounded(px(4.)),
+                                .rounded(crate::theme::radius::XS),
                         )
                         .child(
                             Skeleton::new()
                                 .id(("artist", index))
                                 .h(px(13.))
                                 .w(relative(ARTIST_WIDTHS[index % 8]))
-                                .rounded(px(4.)),
+                                .rounded(crate::theme::radius::XS),
                         ),
                 ),
         )
@@ -112,21 +112,24 @@ fn row(index: usize, album: bool) -> impl IntoElement {
 }
 
 impl RenderOnce for CollectionPageSkeleton {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, _: &mut Window, _cx: &mut App) -> impl IntoElement {
         let album = self.kind == CollectionKind::Album;
         let cover = self.preview.cover_url.clone();
-        let banner = CoverBannerSkeleton::new("collection-banner-skeleton")
-            .color_source(cover.clone())
+        let banner = CoverBannerSkeleton::new()
             .title(self.preview.title)
             .subtitle(self.preview.subtitle)
             .when_some(cover, |banner, url| {
-                banner.artwork(CoverImage::new(url).display_size(px(140.)).radius(px(6.)))
+                banner.artwork(
+                    CoverImage::new(url)
+                        .display_size(HERO_COVER)
+                        .radius(crate::theme::radius::CONTROL),
+                )
             });
         div()
             .size_full()
             .flex()
             .flex_col()
-            .gap(px(20.))
+            .gap(px(8.))
             .overflow_hidden()
             .child(div().flex_none().child(banner))
             .child(
@@ -134,10 +137,7 @@ impl RenderOnce for CollectionPageSkeleton {
                     .flex_1()
                     .min_h_0()
                     .overflow_hidden()
-                    .mx(px(24.))
-                    .mb(px(8.))
-                    .rounded(px(14.))
-                    .bg(cx.colors().border_alpha_14)
+                    .mx(layout::PAGE_EDGE - px(10.))
                     .flex()
                     .flex_col()
                     .children((0..10).map(|index| row(index, album))),

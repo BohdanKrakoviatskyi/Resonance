@@ -112,7 +112,7 @@ impl<T: Clone + PartialEq + 'static> RenderOnce for PresetPills<T> {
         let track = use_pill_track(&self.id, window, cx);
         let colors = cx.colors();
         let (track_corner, track_pad, height, corner, text, pad_x) = match self.size {
-            PresetSize::Sm => (radius::CONTROL, 2., 24., px(6.), px(11.), 0.),
+            PresetSize::Sm => (radius::CONTROL, 2., 24., radius::XS, px(11.), 0.),
             PresetSize::Md => (
                 radius::ITEM,
                 3.,

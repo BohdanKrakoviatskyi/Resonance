@@ -16,12 +16,12 @@ use super::{
         DragTarget, MODULE_COLUMNS, ModuleLayout, PointerOver, Rect, find_drag_target, is_hidden,
         reconcile, toggled,
     },
-    modal::{ProfileModal, card_surface},
+    modal::ProfileModal,
 };
 use crate::{
     i18n::t,
     state::{Profile, profile::ProfileRange},
-    theme::{self, ActiveTheme as _, font, radius, text},
+    theme::{ActiveTheme as _, font, radius, text},
     ui::{DropdownMenu, MenuItem},
 };
 
@@ -275,12 +275,7 @@ impl ProfileModal {
                     div()
                         .w(px(width))
                         .rounded(radius::ITEM)
-                        .bg(if cx.theme().is_dark {
-                            card_surface(cx)
-                        } else {
-                            theme::white(1.)
-                        })
-                        .shadow(theme::shadow(16., 40., 0.35))
+                        .bg(cx.colors().bg_elevated)
                         .child(content),
                 ),
             )
@@ -391,7 +386,7 @@ impl ProfileModal {
                                 .child(
                                     div()
                                         .font_family(font::DISPLAY)
-                                        .text_size(px(20.))
+                                        .text_size(px(26.))
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .text_color(colors.text_primary.opacity(0.8))
                                         .child(t("profile.hidden_title")),

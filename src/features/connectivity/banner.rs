@@ -92,17 +92,11 @@ impl Render for ConnectivityBanner {
             store.modal_open && store.active_issue.is_some()
         };
         let colors = cx.colors();
-        let dark = cx.theme().is_dark;
         let blocked = self.shown == ConnectionIssue::YoutubeBlocked;
         let (title, description) = copy(self.shown);
 
         let primary = |button: DialogButton| {
-            let button = button.primary().flex_auto().min_w_0().px(px(10.));
-            if dark {
-                button.bg(theme::white(1.)).text_color(theme::black(1.))
-            } else {
-                button
-            }
+            button.primary().flex_auto().min_w_0().px(px(10.))
         };
         let row_button = |button: DialogButton| button.flex_auto().min_w_0().px(px(10.));
 

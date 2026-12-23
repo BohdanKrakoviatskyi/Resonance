@@ -9,7 +9,7 @@ use gpui::{
 use crate::{
     features::overlay,
     theme::{self, ActiveTheme as _, radius},
-    ui::{Notch, NotchAlign, NotchTone, stroke_glyph},
+    ui::stroke_glyph,
 };
 
 /// Which of the three glyphs.
@@ -23,19 +23,13 @@ enum Glyph {
 
 type Map<'a> = &'a dyn Fn(f32, f32) -> Point<Pixels>;
 
-/// A rounded rectangle in the 14px viewbox (drawn unscaled).
-fn rounded_rect(path: &mut PathBuilder, at: Map, x: f32, y: f32, side: f32, r: f32) {
-    let radii = gpui::point(px(r), px(r));
-    let zero = px(0.);
-    path.move_to(at(x + r, y));
-    path.line_to(at(x + side - r, y));
-    path.arc_to(radii, zero, false, true, at(x + side, y + r));
-    path.line_to(at(x + side, y + side - r));
-    path.arc_to(radii, zero, false, true, at(x + side - r, y + side));
-    path.line_to(at(x + r, y + side));
-    path.arc_to(radii, zero, false, true, at(x, y + side - r));
-    path.line_to(at(x, y + r));
-    path.arc_to(radii, zero, false, true, at(x + r, y));
+/// A rectangle in the 14px viewbox (drawn unscaled).
+fn rect(path: &mut PathBuilder, at: Map, x: f32, y: f32, side: f32) {
+    path.move_to(at(x, y));
+    path.line_to(at(x + side, y));
+    path.line_to(at(x + side, y + side));
+    path.line_to(at(x, y + side));
+    path.close();
 }
 
 fn glyph(kind: Glyph, color: Hsla) -> impl IntoElement + use<> {
@@ -44,13 +38,11 @@ fn glyph(kind: Glyph, color: Hsla) -> impl IntoElement + use<> {
             path.move_to(at(2., 7.));
             path.line_to(at(12., 7.));
         }
-        Glyph::Maximize => rounded_rect(path, at, 2., 2., 10., 2.),
+        Glyph::Maximize => rect(path, at, 2., 2., 10.),
         Glyph::Restore => {
-            rounded_rect(path, at, 2., 4.25, 7.75, 1.75);
+            rect(path, at, 2., 4.25, 7.75);
             path.move_to(at(4.5, 2.));
-            path.line_to(at(10.25, 2.));
-            let radii = gpui::point(px(1.75), px(1.75));
-            path.arc_to(radii, px(0.), false, true, at(12., 3.75));
+            path.line_to(at(12., 2.));
             path.line_to(at(12., 9.5));
         }
         Glyph::Close => {
@@ -83,11 +75,7 @@ pub(super) fn toggle_maximize(window: &mut Window) {
     }
 }
 
-fn button(
-    id: &'static str,
-    area: WindowControlArea,
-    window: &Window,
-) -> gpui::Stateful<gpui::Div> {
+fn button(id: &'static str, area: WindowControlArea, window: &Window) -> gpui::Stateful<gpui::Div> {
     let system = system_handles_controls(window);
     div()
         .id(id)
@@ -97,7 +85,7 @@ fn button(
         .flex_none()
         .items_center()
         .justify_center()
-        .size(px(26.))
+        .size(px(32.))
         .rounded(radius::CONTROL)
         .occlude()
         .map(|button| {
@@ -113,14 +101,10 @@ fn button(
         })
 }
 
-/// The bare minimize, maximize and close buttons. `glass` is the dark-scope look.
-pub fn window_control_buttons(glass: bool, window: &Window, cx: &App) -> Vec<AnyElement> {
+/// The bare minimize, maximize and close buttons.
+pub fn window_control_buttons(window: &Window, cx: &App) -> Vec<AnyElement> {
     let colors = cx.colors();
-    let (ink, hover_bg) = if glass {
-        (theme::white(1.), theme::white(0.12))
-    } else {
-        (colors.text_primary, colors.fill_hover)
-    };
+    let (ink, hover_bg) = (colors.text_primary, colors.fill_hover);
     let fullscreen = window.is_fullscreen();
     let maximized = window.is_maximized() || fullscreen;
     // macOS fullscreen spaces and Hyprland do not minimize
@@ -194,24 +178,11 @@ pub fn window_control_buttons(glass: bool, window: &Window, cx: &App) -> Vec<Any
     ]
 }
 
-/// The 32px translucent pill (`variant="glass"`), used over the login screen.
-pub fn window_controls_capsule(window: &Window, cx: &App) -> impl IntoElement + use<> {
+/// The three buttons in the window's corner, over the login screen and the fullscreen player.
+pub fn window_controls_corner(window: &Window, cx: &App) -> impl IntoElement + use<> {
     div()
         .flex()
         .items_center()
-        .gap(px(2.))
-        .h(px(32.))
-        .px(px(3.))
-        .rounded(px(8.))
-        .bg(theme::black(0.5))
-        .when(!uses_native_controls(window), |capsule| {
-            capsule.children(window_control_buttons(true, window, cx))
-        })
-}
-
-/// The notch in the top right corner of the fullscreen player.
-pub fn window_controls_notch(window: &Window, cx: &App) -> impl IntoElement + use<> {
-    Notch::new(NotchAlign::End)
-        .tone(NotchTone::Glass)
-        .children(window_control_buttons(true, window, cx))
+        .gap(px(6.))
+        .children(window_control_buttons(window, cx))
 }

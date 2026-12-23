@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use gpui::{
     Animation, AnimationExt as _, AnyElement, App, Context, InteractiveElement as _, IntoElement,
-    MouseButton, MouseDownEvent, ParentElement as _, SharedString, StatefulInteractiveElement as _,
-    Styled as _, div, px,
+    MouseButton, MouseDownEvent, ParentElement as _, Pixels, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
 
 use super::{
@@ -24,7 +24,7 @@ use crate::{
     player::Player,
     router::{self, CollectionKind, Preview, Route},
     runtime,
-    theme::{self, ActiveTheme as _, font},
+    theme::{self, ActiveTheme as _, layout},
     ui::{ScrollableRow, ScrollableText, ToastOptions, ToastVariant, show_toast},
     util::ease,
 };
@@ -137,7 +137,7 @@ impl HomePage {
         }
     }
 
-    fn mix_card(&self, index: usize, mix: Mix, cx: &mut Context<Self>) -> AnyElement {
+    fn mix_card(&self, index: usize, mix: Mix, side: Pixels, cx: &mut Context<Self>) -> AnyElement {
         let group = SharedString::from(format!("home-mix-{index}"));
         let hovered = self.hovered_mix == Some(index);
         let menu_mix = mix.clone();
@@ -147,7 +147,7 @@ impl HomePage {
             .id(group.clone())
             .group(group.clone())
             .flex_none()
-            .w(px(175.))
+            .w(side)
             .cursor_pointer()
             .on_hover(cx.listener(move |this, over: &bool, _, cx| {
                 this.hovered_mix = over.then_some(index);
@@ -163,7 +163,7 @@ impl HomePage {
             .child(DailyMixCover::new(
                 mix.cover_url().to_owned(),
                 (index + 1).to_string(),
-                group.clone(),
+                side,
             ))
             .child(
                 div()
@@ -173,10 +173,9 @@ impl HomePage {
                     .child(
                         div()
                             .truncate()
-                            .font_family(font::SANS)
                             .text_size(theme::text::LABEL)
-                            .line_height(px(21.))
-                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .line_height(px(20.))
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
                             .text_color(cx.colors().text_primary)
                             .child(title.clone()),
                     )
@@ -212,29 +211,29 @@ impl HomePage {
     pub(super) fn mixes_section(
         &self,
         mixes: Vec<Mix>,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         if mixes.is_empty() {
             return None;
         }
+        let (_, side) = layout::cards(window.viewport_size());
         let cards: Vec<AnyElement> = mixes
             .into_iter()
             .enumerate()
-            .map(|(index, mix)| self.mix_card(index, mix, cx))
+            .map(|(index, mix)| self.mix_card(index, mix, side, cx))
             .collect();
         Some(
             div()
                 .relative()
                 .flex()
                 .flex_col()
-                .pt(px(22.))
-                .child(section_heading(t("home.dailyMixes"), px(34.), 0., cx))
+                .child(section_heading(t("home.dailyMixes"), 30., cx))
                 .child(
                     ScrollableRow::new("home-mixes")
-                        .gap(px(28.))
-                        .px(px(24.))
-                        .mt(px(22.))
-                        .pb(px(2.))
+                        .gap(layout::CARD_GAP)
+                        .px(layout::PAGE_EDGE)
+                        .mt(px(12.))
                         .children(cards),
                 )
                 .with_animation(

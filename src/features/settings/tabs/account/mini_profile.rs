@@ -80,7 +80,12 @@ pub fn mini_profile(
                         .size(px(22.))
                         .rounded_full()
                         .bg(page)
-                        .child(div().size(px(14.)).rounded_full().bg(rgb(0x10b981))),
+                        .child(
+                            div()
+                                .size(px(14.))
+                                .rounded_full()
+                                .bg(cx.colors().text_primary),
+                        ),
                 ),
         )
         .child(
@@ -94,8 +99,8 @@ pub fn mini_profile(
                         .truncate()
                         .pb(px(2.))
                         .font_family(theme::font::DISPLAY)
-                        .text_size(px(28.))
-                        .line_height(px(32.2))
+                        .text_size(px(36.))
+                        .line_height(px(36.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(primary)
                         .child(name),

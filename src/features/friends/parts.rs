@@ -6,7 +6,7 @@ use chrono::{DateTime, Datelike as _, Utc};
 use gpui::{
     AnyElement, App, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
     RenderOnce, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
-    prelude::FluentBuilder as _, px, rgb, svg,
+    prelude::FluentBuilder as _, px, svg,
 };
 
 use crate::{
@@ -16,13 +16,9 @@ use crate::{
     ui::{Dialog, ScrollableText, TextInput, ToastOptions, ToastVariant, UserAvatar, show_toast},
 };
 
-/// `#f5f5f7` / `#161618`, the solid surface of these dialogs.
+/// The solid surface of these dialogs.
 pub(crate) fn card_surface(cx: &App) -> gpui::Hsla {
-    if cx.theme().is_dark {
-        rgb(0x161618).into()
-    } else {
-        rgb(0xf5f5f7).into()
-    }
+    cx.colors().bg_panel
 }
 
 /// The dialog of friends, share and the like: a title, an optional count and a close button.
@@ -77,7 +73,6 @@ impl RenderOnce for FriendsShell {
             .max_width(px(440.))
             .priority(260)
             .animate_height()
-            .backdrop(crate::theme::black(0.4))
             .bg(card_surface(cx))
             .on_close(move |window, cx| dismiss(window, cx))
             .child(
@@ -96,7 +91,7 @@ impl RenderOnce for FriendsShell {
                             .child(
                                 div()
                                     .truncate()
-                                    .text_size(px(22.))
+                                    .text_size(px(28.))
                                     .line_height(px(26.4))
                                     .font_family(crate::theme::font::DISPLAY)
                                     .font_weight(FontWeight::BOLD)
@@ -124,7 +119,7 @@ impl RenderOnce for FriendsShell {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .rounded(px(9.))
+                            .rounded(crate::theme::radius::CONTROL)
                             .cursor_pointer()
                             .group("close")
                             .hover(|s| s.bg(colors.fill))
@@ -235,7 +230,7 @@ pub(crate) fn row_frame(
                     .p(px(2.5))
                     .rounded_full()
                     .bg(colors.bg_primary)
-                    .child(div().size_full().rounded_full().bg(rgb(0x34c759))),
+                    .child(div().size_full().rounded_full().bg(colors.text_primary)),
             )
         });
     let id = SharedString::from(format!("person-{}", person.id));
@@ -294,7 +289,7 @@ pub(crate) fn pill(
         .gap(px(7.))
         .h(px(32.))
         .px(px(12.))
-        .rounded_full()
+        .rounded(crate::theme::radius::CONTROL)
         .cursor_pointer()
         .bg(bg)
         .text_size(text::LABEL)
@@ -341,7 +336,7 @@ pub(crate) fn empty_state(
         .justify_center()
         .gap(px(6.))
         .px(px(36.))
-        .rounded(px(14.))
+        .rounded(crate::theme::radius::XL2)
         .bg(colors.fill_subtle)
         .text_center()
         .child(
@@ -351,7 +346,7 @@ pub(crate) fn empty_state(
                 .flex()
                 .items_center()
                 .justify_center()
-                .rounded(px(14.))
+                .rounded(crate::theme::radius::XL2)
                 .bg(colors.fill)
                 .child(
                     svg()

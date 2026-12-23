@@ -2,76 +2,50 @@
 
 use gpui::{
     App, Div, FontWeight, IntoElement, Pixels, RenderOnce, SharedString, Window, div, prelude::*,
-    px, relative, rgb,
+    px, relative,
 };
 
 use crate::{
     i18n::t,
+    inks::{Inks, Print},
     state,
-    theme::{ActiveTheme, ThemeMode},
+    theme::{ActiveTheme, Colors, ThemeMode, radius},
 };
 
 const GAP: f32 = 14.;
-const FRAME: f32 = 6.;
+const FRAME: f32 = 4.;
 
-/// Fixed colors, so a preview shows its own theme whatever the app is in.
-struct Palette {
-    window: u32,
-    panel: u32,
-    item: u32,
-    dot: u32,
-    lead: u32,
-}
-
-fn palette(dark: bool, picked: bool) -> Palette {
-    let [window, panel, item, dot, lead] = match (dark, picked) {
-        (true, false) => [0x0f0f10, 0x171718, 0x252527, 0x2c2c2f, 0x5a5a5e],
-        (true, true) => [0x0b0b0c, 0x1a1a1b, 0x36363a, 0x404044, 0xededef],
-        (false, false) => [0xf4f4f5, 0xffffff, 0xececee, 0xe0e0e3, 0xc2c2c7],
-        (false, true) => [0xeeeef0, 0xffffff, 0xdcdce0, 0xcfcfd4, 0x3f3f46],
-    };
-    Palette {
-        window,
-        panel,
-        item,
-        dot,
-        lead,
-    }
-}
-
-/// The app's window, roughly: the narrow sidebar, the page panel and the mini player under it.
-fn mockup(dark: bool, picked: bool, width: Pixels) -> Div {
-    let c = palette(dark, picked);
-    let dot = |color: u32| {
-        div()
-            .flex_shrink_0()
-            .size(px(7.))
-            .rounded_full()
-            .bg(rgb(color))
-    };
+/// The app's window, roughly: the sleeve with its cover, the page with its name and wall, and the
+/// covers along the right edge, in the inks of the previewed theme.
+fn mockup(inks: Inks, width: Pixels) -> Div {
+    let c = Colors::printed(inks);
+    let ink = c.text_primary;
+    let sleeve = width * 0.3;
+    let line = |share: f32, height: f32| div().h(px(height)).w(relative(share)).bg(ink);
     div()
         .absolute()
         .top_0()
         .bottom_0()
         .w(width)
         .flex()
-        .gap(px(5.))
-        .p(px(5.))
-        .rounded(px(10.))
-        .bg(rgb(c.window))
+        .bg(c.bg_primary)
         .child(
             div()
                 .flex()
                 .flex_col()
-                .flex_shrink_0()
-                .items_center()
-                .gap(px(8.))
-                .py(px(6.))
-                .w(relative(0.09))
-                .child(dot(c.lead))
-                .child(dot(c.dot))
-                .child(dot(c.dot))
-                .child(dot(c.dot).mt_auto()),
+                .flex_none()
+                .w(sleeve)
+                .child(house_cover_in(inks, sleeve))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(5.))
+                        .p(px(6.))
+                        .child(line(0.8, 6.))
+                        .child(line(0.5, 2.))
+                        .child(div().mt(px(3.)).size(px(10.)).rounded(radius::FULL).bg(ink)),
+                ),
         )
         .child(
             div()
@@ -79,56 +53,37 @@ fn mockup(dark: bool, picked: bool, width: Pixels) -> Div {
                 .flex_col()
                 .flex_1()
                 .min_w_0()
-                .gap(px(5.))
-                .child(
+                .gap(px(7.))
+                .p(px(9.))
+                .child(line(0.55, 9.))
+                .children((0..2).map(|_| {
                     div()
                         .flex()
-                        .flex_col()
-                        .flex_1()
-                        .min_h_0()
-                        .gap(px(7.))
-                        .rounded(px(7.))
-                        .p(px(8.))
-                        .bg(rgb(c.panel))
-                        .child(
-                            div()
-                                .flex_shrink_0()
-                                .h(px(7.))
-                                .w(relative(0.4))
-                                .rounded_full()
-                                .bg(rgb(if picked { c.lead } else { c.dot })),
-                        )
-                        .child(div().flex().flex_1().gap(px(6.)).children(
-                            (0..3).map(|_| div().flex_1().rounded(px(5.)).bg(rgb(c.item))),
-                        )),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .flex_shrink_0()
-                        .items_center()
-                        .gap(px(6.))
-                        .h(px(20.))
-                        .px(px(5.))
-                        .rounded(px(6.))
-                        .bg(rgb(c.panel))
-                        .child(
-                            div()
-                                .flex_shrink_0()
-                                .size(px(11.))
-                                .rounded(px(3.))
-                                .bg(rgb(c.item)),
-                        )
-                        .child(div().flex_1().h(px(5.)).rounded_full().bg(rgb(c.dot))),
-                ),
+                        .gap(px(4.))
+                        .children((0..4).map(|_| div().flex_1().h(width * 0.12).bg(c.fill_strong)))
+                })),
         )
 }
 
-fn preview(mode: ThemeMode, picked: bool, width: Pixels) -> Div {
+/// The house sleeve in inks other than the window's.
+fn house_cover_in(inks: Inks, side: Pixels) -> Div {
+    let (ground, ink) = (inks.ground.color(), inks.ink.color());
+    div().relative().size(side).overflow_hidden().bg(ink).child(
+        div()
+            .absolute()
+            .left(side * 0.25)
+            .top(side * 0.25)
+            .size(side * 1.5)
+            .rounded(radius::FULL)
+            .bg(ground),
+    )
+}
+
+fn preview(mode: ThemeMode, print: Print, width: Pixels) -> Div {
     let area = div().relative().w(width).h((width * 9. / 16.).round());
     match mode {
-        ThemeMode::Light => area.child(mockup(false, picked, width).left_0()),
-        ThemeMode::Dark => area.child(mockup(true, picked, width).left_0()),
+        ThemeMode::Light => area.child(mockup(print.light, width).left_0()),
+        ThemeMode::Dark => area.child(mockup(print.dark, width).left_0()),
         // light on the left, dark on the right, cut on a whole pixel
         ThemeMode::System => {
             let cut = (width / 2.).round();
@@ -137,13 +92,13 @@ fn preview(mode: ThemeMode, picked: bool, width: Pixels) -> Div {
                 half()
                     .left_0()
                     .w(cut)
-                    .child(mockup(false, picked, width).left_0()),
+                    .child(mockup(print.light, width).left_0()),
             )
             .child(
                 half()
                     .left(cut)
                     .right_0()
-                    .child(mockup(true, picked, width).left(-cut)),
+                    .child(mockup(print.dark, width).left(-cut)),
             )
         }
     }
@@ -164,6 +119,7 @@ impl ThemePicker {
 
 impl RenderOnce for ThemePicker {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let print = cx.theme().print;
         let colors = cx.colors();
         let (primary, secondary, tertiary) = (
             colors.text_primary,
@@ -195,20 +151,20 @@ impl RenderOnce for ThemePicker {
                     .child(
                         div()
                             .w_full()
-                            .rounded(px(16.))
+                            .rounded(crate::theme::radius::XL2)
                             .p(px(FRAME))
-                            .bg(primary.opacity(if picked { 0.11 } else { 0.05 }))
+                            .bg(primary.opacity(if picked { 1. } else { 0.09 }))
                             .when(!picked, |frame| {
                                 frame.group_hover(group, move |style| {
-                                    style.bg(primary.opacity(0.08))
+                                    style.bg(primary.opacity(0.22))
                                 })
                             })
-                            .child(preview(mode, picked, inner)),
+                            .child(preview(mode, print, inner)),
                     )
                     .child(
                         div()
                             .pl(px(4.))
-                            .text_size(px(13.))
+                            .text_size(px(14.))
                             .font_weight(if picked {
                                 FontWeight::SEMIBOLD
                             } else {

@@ -1003,8 +1003,8 @@
       "system": "System"
     },
     "accent": {
-      "title": "Akzentfarbe",
-      "description": "Schaltflächen, Regler und Hervorhebungen."
+      "title": "Fensterfarbe",
+      "description": "Vom Cover des laufenden Titels oder immer gleich."
     },
     "branding": {
       "title": "Branding",

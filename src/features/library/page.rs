@@ -25,10 +25,10 @@ use crate::{
         SidebarPrefs, SoundCloudAuth, YoutubeAuth, YoutubeLibrary, YoutubeStatus,
     },
     storage,
-    theme::{ActiveTheme as _, font},
+    theme::{ActiveTheme as _, font, layout},
     ui::{
         Button, DropdownMenu, MenuItem, OverlayScrollbar, TextInput, TextInputEvent, hero_button,
-        hero_glass, hero_glass_colors,
+        hero_fill_colors,
     },
 };
 
@@ -230,38 +230,38 @@ impl LibraryPage {
         }
     }
 
+    /// The parts of the library as large words: the open one in full ink, the others faded.
     fn render_tabs(&self, cx: &mut Context<Self>) -> gpui::Div {
-        let (rest, hover) = hero_glass_colors(cx);
-        let primary = cx.colors().text_primary;
+        let ink = cx.colors().text_primary;
         div()
             .flex()
-            .items_center()
-            .gap(px(8.))
+            .flex_wrap()
+            .items_baseline()
+            .gap_x(px(20.))
             .children(Tab::ALL.into_iter().map(|tab| {
-                let button = hero_button(Button::new(("library-tab", tab.index())))
-                    .px(px(16.))
-                    .label(tab.label())
-                    .on_click(cx.listener(move |this, _, _, cx| this.set_tab(tab, cx)));
-                if tab == self.tab {
-                    button
-                } else {
-                    button
-                        .secondary()
-                        .bg(rest)
-                        .hover_bg(hover)
-                        .text_color(primary)
-                }
+                let open = tab == self.tab;
+                div()
+                    .id(("library-tab", tab.index()))
+                    .cursor_pointer()
+                    .font_family(crate::theme::font::DISPLAY)
+                    .font_weight(gpui::FontWeight::EXTRA_BOLD)
+                    .text_size(px(34.))
+                    .line_height(px(44.))
+                    .text_color(ink.opacity(if open { 1. } else { 0.6 }))
+                    .when(!open, |word| word.hover(move |s| s.text_color(ink)))
+                    .child(tab.label())
+                    .on_click(cx.listener(move |this, _, _, cx| this.set_tab(tab, cx)))
             }))
     }
 
     fn render_controls(&self, cx: &mut Context<Self>) -> gpui::Div {
         let colors = cx.colors().clone();
-        let (rest, hover) = hero_glass_colors(cx);
+        let (rest, hover) = hero_fill_colors(cx);
         let page = cx.entity();
         let field = search_field(
             "library-search",
             &self.search,
-            hero_glass(cx),
+            cx.colors().fill,
             None,
             ("icons/mingcute/close-line.svg", px(16.)),
             move |_, cx| {
@@ -278,7 +278,7 @@ impl LibraryPage {
                 .secondary()
                 .bg(rest)
                 .hover_bg(hover)
-                .w(px(52.))
+                .w(px(40.))
                 .px(px(0.))
                 .icon(SharedString::from(
                     if active { on } else { off }.to_string(),
@@ -397,8 +397,8 @@ impl Render for LibraryPage {
             .flex_wrap()
             .items_center()
             .justify_between()
-            .gap(px(12.))
-            .px(px(24.))
+            .gap(px(16.))
+            .px(layout::PAGE_EDGE)
             .pt(px(24.))
             .child(self.render_tabs(cx))
             .child(self.render_controls(cx));
@@ -431,14 +431,18 @@ impl Render for LibraryPage {
                     .track_scroll(&self.scroll)
                     .child(header)
                     .child(
-                        div().px(px(24.)).pt(px(24.)).child(measure).child(
-                            div().child(content).with_animation(
-                                gpui::ElementId::Name(fade),
-                                Animation::new(Duration::from_millis(120))
-                                    .with_easing(gpui::ease_out_quint()),
-                                |content, delta| content.opacity(delta),
+                        div()
+                            .px(layout::PAGE_EDGE)
+                            .pt(px(24.))
+                            .child(measure)
+                            .child(
+                                div().child(content).with_animation(
+                                    gpui::ElementId::Name(fade),
+                                    Animation::new(Duration::from_millis(120))
+                                        .with_easing(gpui::ease_out_quint()),
+                                    |content, delta| content.opacity(delta),
+                                ),
                             ),
-                        ),
                     ),
             )
             .child(OverlayScrollbar::new("library-scrollbar", &self.scroll))

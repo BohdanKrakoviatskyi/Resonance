@@ -172,9 +172,9 @@ impl ImportReviewDialog {
                         .gap(px(4.))
                         .px(px(8.))
                         .py(px(3.))
-                        .rounded_full()
+                        .rounded(crate::theme::radius::CONTROL)
                         .bg(colors.fill)
-                        .text_size(px(11.))
+                        .text_size(px(12.))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(colors.text_secondary)
                         .child(
@@ -203,9 +203,9 @@ impl ImportReviewDialog {
                 .child(
                     div()
                         .px(px(8.))
-                        .rounded_full()
+                        .rounded(crate::theme::radius::CONTROL)
                         .bg(colors.fill)
-                        .text_size(px(11.))
+                        .text_size(px(12.))
                         .child(t("import.skipped")),
                 )
                 .into_any_element(),
@@ -267,7 +267,7 @@ impl ImportReviewDialog {
                     .items_center()
                     .justify_center()
                     .rounded(radius::CONTROL)
-                    .bg(crate::theme::black(0.45))
+                    .bg(cx.colors().bg_canvas.opacity(0.8))
                     .when(!current, |d| {
                         d.opacity(0.).group_hover("review-cover", |s| s.opacity(1.))
                     })
@@ -279,7 +279,7 @@ impl ImportReviewDialog {
                                 "icons/mingcute/play-fill.svg"
                             })
                             .size(px(18.))
-                            .text_color(crate::theme::white(1.)),
+                            .text_color(cx.colors().text_primary),
                     ),
             );
         let decision = |approve: bool, icon: &'static str, label: &str, cx: &mut Context<Self>| {
@@ -352,7 +352,7 @@ impl ImportReviewDialog {
                                     .flex()
                                     .items_center()
                                     .gap(px(6.))
-                                    .text_size(px(11.))
+                                    .text_size(px(12.))
                                     .text_color(colors.text_tertiary)
                                     .child(div().truncate().child(track.artists_line()))
                                     .children(time.map(|time| {
@@ -428,7 +428,7 @@ impl Render for ImportReviewDialog {
                 .child(link("select-all", "import.select_all", true, cx))
                 .child(
                     div()
-                        .text_size(px(11.))
+                        .text_size(px(12.))
                         .text_color(colors.text_tertiary)
                         .child("•"),
                 )
@@ -459,7 +459,7 @@ impl Render for ImportReviewDialog {
                                     div()
                                         .px(px(8.))
                                         .py(px(2.))
-                                        .rounded_full()
+                                        .rounded(crate::theme::radius::CONTROL)
                                         .bg(colors.fill)
                                         .text_size(text::CAPTION)
                                         .font_weight(FontWeight::NORMAL)

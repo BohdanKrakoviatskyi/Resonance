@@ -1,520 +1,200 @@
-//! Port of `PlayerUiElements.tsx` and the fullscreen cover, track info, timeline, transport and
-//! volume parts.
-
-use std::time::{Duration, Instant};
+//! The parts of the fullscreen player: the cover with the controls under it, and the name.
 
 use gpui::{
-    AnimationExt as _, AnyElement, Context, FontWeight, InteractiveElement as _, IntoElement,
-    ParentElement as _, ScrollEvent, SharedString, StatefulInteractiveElement as _, Styled as _,
-    Window, div, prelude::FluentBuilder as _, px, svg,
+    AnyElement, App, Context, FontWeight, InteractiveElement as _, IntoElement, MouseButton,
+    ParentElement as _, Pixels, SharedString, Size, StatefulInteractiveElement as _, Styled as _,
+    div, prelude::FluentBuilder as _, px,
 };
 
-use super::{
-    FullscreenPlayer,
-    controls::{Bar, BarStyle, Glyph, bar, glyph},
-};
+use super::FullscreenPlayer;
 use crate::{
-    features::artist::ArtistLink,
-    i18n::t,
+    features::{
+        artist::ArtistLink,
+        player::{
+            controls::{
+                ButtonLook, PlayPauseButton, like_button, next_button, previous_button,
+                repeat_button, shuffle_button,
+            },
+            crossfade_cover::CrossfadeCover,
+            volume_picker::{VolumeControl, VolumeLook},
+        },
+    },
     models::Track,
-    player::{Player, PlayerStatus, Repeat},
-    theme::{self, black, radius, white},
-    ui::{CoverImage, ScrollableText, Spinner},
-    util::{cover, ease::cubic_bezier, format},
+    player::Player,
+    theme::{self, ActiveTheme as _, radius},
+    ui::ExplicitBadge,
 };
 
-const BASE_WIDTH: f32 = 340.;
-const CONTROLS_HEIGHT: f32 = 260.;
-const MAX_SCALE: f32 = 1.6;
-/// Height of the controls beside the cover in the horizontal layout.
-const INFO_HEIGHT: f32 = 223.;
-const FILL_EASE: Duration = Duration::from_millis(600);
-const HEART_POP: Duration = Duration::from_millis(320);
+/// What the seek bar and the buttons take under the cover.
+const CONTROLS: f32 = 146.;
 
-/// `fullscreenColumnScale`.
-fn column_scale(width: f32, height: f32) -> f32 {
-    let by_width = width * 0.32 / BASE_WIDTH;
-    let by_height = (height - 80. - CONTROLS_HEIGHT) / BASE_WIDTH;
-    by_width.min(by_height).min(MAX_SCALE).max(1.)
+/// The cover stands whole at the window's left edge, as large as the controls allow.
+pub(super) fn cover_side(window: Size<Pixels>) -> Pixels {
+    let width = window.width * 0.56;
+    width
+        .min(window.height - px(CONTROLS))
+        .max(px(320.))
+        .round()
 }
 
-/// Width of the column (vertical) or of the controls beside the cover (horizontal).
-fn column_width(width: f32, height: f32, horizontal: bool) -> f32 {
-    let scale = column_scale(width, height);
-    if scale > 1. {
-        return (BASE_WIDTH * scale).round();
-    }
-    let natural = if horizontal {
-        360f32.min(width * 0.34).min(height - 200.)
-    } else {
-        BASE_WIDTH.min(width * 0.32).min(height - 340.)
-    };
-    natural.max(240.)
+/// The size of the name beside the cover.
+fn name_size(name: &str, width: Pixels, alone: bool) -> Pixels {
+    let letters = name.chars().count().max(1) as f32;
+    let longest = name
+        .split_whitespace()
+        .map(|word| word.chars().count())
+        .max();
+    let word = f32::from(width) / (longest.unwrap_or(1).max(1) as f32 * 0.6);
+    let largest: f32 = if alone { 112. } else { 60. };
+    // without lyrics the name has the height for five lines, with them for two
+    let lines = if alone { 5. } else { 2. };
+    let area = f32::from(width) * lines / (letters * 0.62);
+    px(largest.min(word).min(area).max(28.).round())
 }
 
-/// The perceptual slider position of a linear gain, and back (`volume.ts`).
-fn volume_level(gain: f32) -> f32 {
-    gain.clamp(0., 1.).sqrt()
-}
-
-pub(super) fn volume_gain(level: f32) -> f32 {
-    level.clamp(0., 1.).powi(2)
-}
-
-fn button(id: &'static str, side: f32, opacity: f32) -> gpui::Stateful<gpui::Div> {
-    div()
-        .id(id)
-        .flex()
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .size(px(side))
-        .cursor_pointer()
-        .opacity(opacity)
-        .hover(|s| s.opacity(1.))
-}
-
-fn icon(path: &'static str, side: f32) -> impl IntoElement {
-    svg()
-        .path(path)
-        .flex_none()
-        .size(px(side))
-        .text_color(white(1.))
+fn close(cx: &mut App) {
+    Player::global(cx).update(cx, |player, cx| player.set_fullscreen(false, cx));
 }
 
 impl FullscreenPlayer {
-    pub(super) fn column(
-        &mut self,
-        horizontal: bool,
-        window: &mut Window,
+    /// The cover, the seek bar along its lower edge and the buttons.
+    pub(super) fn sleeve(
+        &self,
+        track: &Track,
+        side: Pixels,
         cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let Some(track) = Player::global(cx).read(cx).current_track().cloned() else {
-            return div().into_any_element();
-        };
-        let viewport = window.viewport_size();
-        let width = column_width(
-            f32::from(viewport.width),
-            f32::from(viewport.height),
-            horizontal,
-        );
-        let cover_side = if horizontal { INFO_HEIGHT } else { width };
-        let controls = div()
-            .flex()
-            .flex_col()
-            .flex_none()
-            .w(px(width))
-            .child(
-                div()
-                    .when(!horizontal, |this| this.mt(px(24.)))
-                    .child(self.track_info(&track, cx)),
-            )
-            .child(div().mt(px(22.)).child(self.timeline(window, cx)))
-            .child(div().mt(px(20.)).child(self.transport(cx)))
-            .child(
-                div()
-                    .mt(px(22.))
-                    .flex()
-                    .justify_center()
-                    .child(self.volume(width * 0.6, cx)),
-            );
-        let art = self.cover(&track, cover_side);
-        if horizontal {
-            div()
-                .flex()
-                .items_center()
-                .gap(px(56.))
-                .child(art)
-                .child(controls)
-                .into_any_element()
-        } else {
-            div()
-                .flex()
-                .flex_col()
-                .w(px(width))
-                .child(art)
-                .child(controls)
-                .into_any_element()
-        }
-    }
-
-    fn cover(&self, track: &Track, side: f32) -> impl IntoElement + use<> {
-        let url = track.cover_url();
-        let empty = || {
-            div()
-                .flex()
-                .items_center()
-                .justify_center()
-                .size_full()
-                .rounded(radius::ITEM)
-                .bg(white(0.05))
-                .child(
-                    svg()
-                        .path("icons/solar/music-note.svg")
-                        .size(px(64.))
-                        .text_color(white(0.4)),
-                )
-        };
+    ) -> impl IntoElement + use<> {
+        let look = ButtonLook::transport(cx);
+        let small = ButtonLook::fullscreen(cx);
+        let like =
+            (!track.is_local()).then(|| like_button("fullscreen-like", track, px(24.), small, cx));
+        let volume = VolumeLook::fullscreen(cx);
         div()
-            .flex_none()
-            .size(px(side))
-            .rounded(radius::ITEM)
-            .bg(black(0.2))
-            .map(|this| {
-                if url.is_empty() {
-                    this.child(empty())
-                } else {
-                    this.child(
-                        CoverImage::new(cover::sized(url, (side * 2.) as u32))
-                            .size(px(side))
-                            .radius(radius::ITEM)
-                            .placeholder(black(0.2))
-                            .pulse()
-                            .fallback(move |_, _| empty().into_any_element()),
-                    )
-                }
-            })
-    }
-
-    fn track_info(&mut self, track: &Track, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let player = cx.entity().downgrade();
-        let explicit = track.explicit.then(|| {
-            div()
-                .flex()
-                .flex_none()
-                .items_center()
-                .justify_center()
-                .size(px(18.))
-                .rounded(px(5.))
-                .bg(white(0.7))
-                .child(
-                    div()
-                        .text_size(px(11.))
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(black(0.8))
-                        .child("E"),
-                )
-        });
-        let text = div()
             .flex()
             .flex_col()
-            .flex_1()
-            .min_w_0()
-            .gap(px(4.))
+            .flex_none()
+            .w(side)
+            .h_full()
             .child(
-                ScrollableText::new(
-                    SharedString::from(format!("fullscreen-title-{}", track.id)),
-                    track.title.clone(),
-                )
-                .no_fade()
-                .font_family(theme::font::DISPLAY)
-                .text_size(px(20.))
-                .line_height(px(24.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(white(1.)),
+                div()
+                    .id("fullscreen-cover")
+                    .flex_none()
+                    .size(side)
+                    .cursor_pointer()
+                    .on_click(|_, _, cx| close(cx))
+                    .child(CrossfadeCover::new(
+                        "fullscreen-cover-image",
+                        track.cover_url().to_owned(),
+                        side,
+                        radius::CONTROL,
+                    )),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_h_0()
+                    .justify_center()
+                    .px(px(28.))
+                    .child(self.timeline.clone())
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(10.))
+                            .mt(px(2.))
+                            .ml(px(-10.))
+                            .mr(px(-8.))
+                            .child(previous_button("fullscreen-previous", px(26.), look))
+                            .child(
+                                PlayPauseButton::fullscreen("fullscreen-play", cx)
+                                    .size(px(64.), px(28.)),
+                            )
+                            .child(next_button("fullscreen-next", px(26.), look))
+                            .child(
+                                div()
+                                    .ml_auto()
+                                    .w(px(150.))
+                                    .child(VolumeControl::new("fullscreen-volume", volume)),
+                            )
+                            .child(div().w(px(8.)))
+                            .child(shuffle_button("fullscreen-shuffle", px(20.), small, cx))
+                            .child(repeat_button("fullscreen-repeat", px(20.), small, true, cx))
+                            .children(like),
+                    ),
+            )
+    }
+
+    /// The name and the artists. `alone` when there are no lyrics under them.
+    pub(super) fn name(&self, track: &Track, width: Pixels, alone: bool, cx: &App) -> AnyElement {
+        let colors = cx.colors();
+        let title: SharedString = track.title.clone().into();
+        let size = name_size(&title, width, alone);
+        div()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .w(width)
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .child(
+                div()
+                    .font_family(theme::font::DISPLAY)
+                    .font_weight(FontWeight::EXTRA_BOLD)
+                    .text_size(size)
+                    .line_height(size * 0.94)
+                    .pb(size * 0.16)
+                    .line_clamp(if alone { 6 } else { 3 })
+                    .text_ellipsis()
+                    .text_color(colors.text_primary)
+                    .child(title),
             )
             .child(
                 div()
                     .flex()
                     .items_center()
                     .min_w_0()
-                    .h(px(19.))
-                    .gap(px(6.))
-                    .text_size(theme::text::LABEL)
-                    .line_height(px(19.))
+                    .mt(px(if alone { 20. } else { 10. }))
+                    .text_size(px(if alone { 24. } else { 19. }))
+                    .line_height(px(if alone { 30. } else { 24. }))
                     .font_weight(FontWeight::MEDIUM)
-                    .text_color(white(0.7))
-                    .children(explicit)
-                    .child(div().min_w_0().truncate().child(
-                        ArtistLink::new("fullscreen-artists", track.artists.clone()).on_navigate(
-                            move |_, cx| {
-                                player
-                                    .update(cx, |_, cx| {
-                                        Player::global(cx)
-                                            .update(cx, |p, cx| p.set_fullscreen(false, cx))
-                                    })
-                                    .ok();
-                            },
+                    .text_color(colors.text_secondary)
+                    .when(track.explicit, |line| {
+                        line.child(
+                            div()
+                                .flex_none()
+                                .mr(px(8.))
+                                .child(ExplicitBadge::new().md()),
+                        )
+                    })
+                    .child(
+                        div().min_w_0().truncate().child(
+                            ArtistLink::new("fullscreen-artists", track.artists.clone())
+                                .on_navigate(|_, cx| close(cx)),
                         ),
-                    )),
-            );
-        let like = (!track.is_local()).then(|| {
-            let liked = crate::state::is_liked(&track.id, cx);
-            let path = if liked {
-                "icons/mingcute/heart-fill.svg"
-            } else {
-                "icons/mingcute/heart-line.svg"
-            };
-            let popping = self
-                .liked_at
-                .is_some_and(|at: Instant| at.elapsed() < HEART_POP);
-            let heart = svg().path(path).size(px(20.)).text_color(white(1.));
-            let heart = if liked && popping {
-                heart
-                    .with_animation("heart-pop", gpui::Animation::new(HEART_POP), |heart, t| {
-                        // 0.6, 1.18, 1
-                        let scale = if t < 0.5 {
-                            0.6 + 1.16 * t
-                        } else {
-                            1.18 - 0.36 * (t - 0.5)
-                        };
-                        heart.size(px(20. * scale))
-                    })
-                    .into_any_element()
-            } else {
-                heart.into_any_element()
-            };
-            let track = track.clone();
-            div()
-                .id("fullscreen-like")
-                .flex()
-                .flex_none()
-                .items_center()
-                .justify_center()
-                .size(px(40.))
-                .rounded(px(11.))
-                .bg(white(0.06))
-                .hover(|s| s.bg(white(0.12)))
-                .cursor_pointer()
-                .tooltip(crate::ui::tooltip(t(if liked {
-                    "common.unlike"
-                } else {
-                    "common.like"
-                })))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.liked_at = Some(Instant::now());
-                    crate::features::player::controls::press_like(track.clone(), cx);
-                    cx.notify();
-                }))
-                .child(heart)
-        });
-        div()
-            .flex()
-            .items_center()
-            .gap(px(12.))
-            .w_full()
-            .child(text)
-            .children(like)
-    }
-
-    fn timeline(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
-        let player = Player::global(cx).read(cx);
-        let duration = player.state().duration_ms;
-        let position = player.position_now().min(duration);
-        let scrub = self
-            .scrub
-            .map(|ratio| (ratio as f64 * duration as f64) as u64);
-        // the fill follows whole seconds, each step eased in
-        let whole = position / 1000 * 1000;
-        let target = if duration > 0 {
-            scrub.unwrap_or(whole) as f32 / duration as f32
-        } else {
-            0.
-        };
-        let now = Instant::now();
-        let shown = self.fill.value(now);
-        if self.fill.to != target {
-            let from = if scrub.is_some() { target } else { shown };
-            self.fill = super::Ease {
-                from,
-                to: target,
-                started: now,
-                duration: FILL_EASE,
-                curve: cubic_bezier(0.22, 1., 0.36, 1.).into(),
-            };
-        }
-        let value = self.fill.value(now);
-        if value != self.fill.to {
-            window.request_animation_frame();
-        }
-        let style = BarStyle {
-            height: 6.,
-            grow: 1.35,
-            track: 0.16,
-            active_track: 0.30,
-        };
-        let label = |ms: u64| -> SharedString {
-            if ms == 0 {
-                "0:00".into()
-            } else {
-                format::duration(ms).into()
-            }
-        };
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(4.))
-            .child(div().h(px(24.)).child(bar(
-                Bar::Seek,
-                value,
-                self.scrub.is_some(),
-                style,
-                cx.entity().downgrade(),
-            )))
-            .child(
-                div()
-                    .flex()
-                    .justify_between()
-                    .text_size(theme::text::CAPTION)
-                    .line_height(px(16.))
-                    .font_weight(FontWeight::MEDIUM)
-                    .font_features(gpui::FontFeatures(std::sync::Arc::new(vec![(
-                        "tnum".into(),
-                        1,
-                    )])))
-                    .text_color(white(0.7))
-                    .child(label(scrub.unwrap_or(position)))
-                    .child(label(duration)),
+                    ),
             )
-    }
-
-    fn transport(&mut self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let state = Player::global(cx).read(cx).state();
-        let (status, shuffle, repeat) = (state.status, state.shuffle, state.repeat);
-        let playing = status == PlayerStatus::Playing;
-        let loading = status == PlayerStatus::Loading;
-        let play = if loading {
-            Spinner::new()
-                .size(px(24.))
-                .thickness(px(2.))
-                .color(white(1.))
-                .track(gpui::transparent_black())
-                .into_any_element()
-        } else {
-            div()
-                .when(!playing, |this| this.pl(px(2.)))
-                .child(glyph(
-                    if playing { Glyph::Pause } else { Glyph::Play },
-                    30.,
-                    white(1.),
-                ))
-                .into_any_element()
-        };
-        div()
-            .flex()
-            .w_full()
-            .items_center()
-            .justify_center()
-            .gap(px(18.))
-            .child(
-                button("fullscreen-shuffle", 36., if shuffle { 1. } else { 0.6 })
-                    .tooltip(crate::ui::tooltip(t(if shuffle {
-                        "player.shuffle_on"
-                    } else {
-                        "player.shuffle_off"
-                    })))
-                    .on_click(cx.listener(move |_, _, _, cx| {
-                        Player::global(cx).update(cx, |p, cx| p.set_shuffle(!shuffle, cx));
-                    }))
-                    .child(icon("icons/solar/shuffle.svg", 24.)),
-            )
-            .child(
-                button("fullscreen-previous", 36., 0.8)
-                    .on_click(|_, _, cx| Player::global(cx).update(cx, |p, cx| p.previous(cx)))
-                    .child(glyph(Glyph::SkipPrevious, 22., white(1.))),
-            )
-            .child(
-                button("fullscreen-play", 44., 0.95)
-                    .on_click(|_, _, cx| {
-                        Player::global(cx).update(cx, |p, cx| p.toggle_play_pause(cx))
-                    })
-                    .child(play),
-            )
-            .child(
-                button("fullscreen-next", 36., 0.8)
-                    .on_click(|_, _, cx| Player::global(cx).update(cx, |p, cx| p.next(cx)))
-                    .child(glyph(Glyph::SkipNext, 22., white(1.))),
-            )
-            .child(
-                button(
-                    "fullscreen-repeat",
-                    36.,
-                    if repeat == Repeat::Off { 0.6 } else { 1. },
-                )
-                .on_click(|_, _, cx| Player::global(cx).update(cx, |p, cx| p.cycle_repeat(cx)))
-                .child(icon(
-                    if repeat == Repeat::One {
-                        "icons/solar/repeat-one.svg"
-                    } else {
-                        "icons/solar/repeat.svg"
-                    },
-                    24.,
-                )),
-            )
-    }
-
-    fn volume(&mut self, width: f32, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let level = self
-            .volume_drag
-            .unwrap_or_else(|| volume_level(Player::global(cx).read(cx).state().volume));
-        let percent = (level * 100.).round();
-        let speaker = if percent == 0. {
-            Glyph::VolumeMute
-        } else if percent < 40. {
-            Glyph::VolumeLow
-        } else {
-            Glyph::VolumeHigh
-        };
-        let style = BarStyle {
-            height: 6.,
-            grow: 1.35,
-            track: 0.18,
-            active_track: 0.28,
-        };
-        div()
-            .id("fullscreen-volume")
-            .flex()
-            .items_center()
-            .gap(px(10.))
-            .w(px(width))
-            .h(px(24.))
-            .on_scroll(cx.listener(|_, event: &ScrollEvent, _, cx| {
-                let delta = f32::from(event.delta.pixel_delta(px(40.)).y);
-                if delta != 0. {
-                    let step = if delta > 0. { 0.04 } else { -0.04 };
-                    Player::global(cx).update(cx, |p, cx| {
-                        let level = volume_level(p.state().volume) + step;
-                        p.set_volume(volume_gain(level), cx);
-                    });
-                }
-                cx.stop_propagation();
-            }))
-            .child(
-                button("fullscreen-mute", 24., 0.8)
-                    .tooltip(crate::ui::tooltip(t(if level == 0. {
-                        "player.unmute"
-                    } else {
-                        "player.mute"
-                    })))
-                    .on_click(cx.listener(|_, _, _, cx| {
-                        Player::global(cx).update(cx, |p, cx| p.toggle_mute(cx));
-                    }))
-                    .child(glyph(speaker, 22., white(1.))),
-            )
-            .child(div().flex_1().h_full().child(bar(
-                Bar::Volume,
-                level,
-                self.volume_drag.is_some(),
-                style,
-                cx.entity().downgrade(),
-            )))
+            .into_any_element()
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use gpui::size;
+
     use super::*;
 
     #[test]
-    fn the_column_grows_with_large_windows_only() {
-        assert_eq!(column_width(1200., 780., false), 384.0f32.round());
-        assert_eq!(column_width(1000., 600., false), 260.);
-        assert_eq!(column_width(1200., 780., true), 384.);
-        assert_eq!(column_scale(4000., 4000.), 1.6);
-        assert_eq!(volume_gain(volume_level(0.25)), 0.25);
+    fn the_cover_leaves_room_for_the_controls() {
+        assert_eq!(cover_side(size(px(1200.), px(780.))), px(634.));
+        assert_eq!(cover_side(size(px(1920.), px(1080.))), px(934.));
+        assert_eq!(cover_side(size(px(1100.), px(705.))), px(559.));
+    }
+
+    #[test]
+    fn a_name_alone_is_set_larger() {
+        let width = px(480.);
+        assert!(name_size("Огни на шкале", width, true) > name_size("Огни на шкале", width, false));
+        assert_eq!(name_size(&"Ы".repeat(200), width, false), px(28.));
     }
 }

@@ -1,15 +1,13 @@
 //! Port of `LoginPage.tsx`. Liner's own accounts are gone: the page offers the YouTube sign-in
 //! or going on without an account.
 
-use std::{cell::RefCell, rc::Rc};
-
 use gpui::{
     App, Context, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, Render,
     SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div,
-    prelude::FluentBuilder as _, px,
+    prelude::FluentBuilder as _, px, size,
 };
 
-use super::{dithered_liner_art::ArtCache, login_brand_panel::login_brand_panel};
+use super::login_brand_panel::login_brand_panel;
 use crate::{
     i18n,
     router::{Route, Router},
@@ -17,7 +15,7 @@ use crate::{
         YoutubeAuth,
         youtube_sign_in_store::{SignInReason, YoutubeAuthEvent},
     },
-    theme::{self, ActiveTheme as _, font, radius},
+    theme::{self, ActiveTheme as _, font},
     ui::Button,
 };
 
@@ -27,7 +25,6 @@ const PRIVACY_URL: &str = "https://tryliner.fun/privacy";
 const BRAND_PANEL_FROM: f32 = 768.;
 
 pub struct LoginPage {
-    art: Rc<RefCell<ArtCache>>,
     _store: Subscription,
     _connected: Subscription,
 }
@@ -49,7 +46,6 @@ impl LoginPage {
             cx.defer(leave);
         }
         Self {
-            art: Rc::default(),
             _store: cx.observe(&youtube, |_, _, cx| cx.notify()),
             _connected: cx.subscribe(&youtube, |_, _, event, cx| {
                 if matches!(event, YoutubeAuthEvent::Connected(_)) {
@@ -81,8 +77,8 @@ fn words(text: SharedString) -> impl Iterator<Item = gpui::Div> {
 impl Render for LoginPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = cx.colors().clone();
-        let dark = cx.theme().is_dark;
-        let edge_to_edge = window.is_maximized() || window.is_fullscreen();
+        let viewport = window.viewport_size();
+        let half = size((viewport.width * 0.51).round(), viewport.height);
         let brand = f32::from(window.viewport_size().width) >= BRAND_PANEL_FROM;
         let busy = YoutubeAuth::global(cx).read(cx).open;
 
@@ -91,9 +87,9 @@ impl Render for LoginPage {
             .child(
                 div()
                     .font_family(font::DISPLAY)
-                    .text_size(px(24.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .line_height(px(27.6))
+                    .text_size(px(56.))
+                    .font_weight(FontWeight::EXTRA_BOLD)
+                    .line_height(px(56.))
                     .child(i18n::t("login.auth_title_login")),
             )
             .child(
@@ -149,7 +145,7 @@ impl Render for LoginPage {
             .flex_wrap()
             .justify_center()
             .gap_x(px(3.))
-            .text_size(px(11.))
+            .text_size(theme::text::CAPTION)
             .line_height(px(16.5))
             .text_color(colors.text_tertiary)
             .children(words(i18n::t("login.legal")))
@@ -195,28 +191,14 @@ impl Render for LoginPage {
             .flex()
             .size_full()
             .overflow_hidden()
-            .bg(if dark {
-                gpui::rgb(0x050506).into()
-            } else {
-                colors.bg_canvas
-            })
-            .when(!edge_to_edge, |page| {
-                page.rounded(radius::ITEM).border_1().border_color(if dark {
-                    theme::white(0.06)
-                } else {
-                    theme::black(0.06)
-                })
-            })
+            .bg(colors.bg_primary)
             .when(brand, |page| {
-                // grid-cols-[1.05fr_1fr]
                 page.child(
                     div()
-                        .flex_grow(1.05)
-                        .flex_shrink(1.)
-                        .flex_basis(px(0.))
+                        .flex_none()
+                        .w(half.width)
                         .h_full()
-                        .min_w_0()
-                        .child(login_brand_panel(&self.art, cx)),
+                        .child(login_brand_panel(half, cx)),
                 )
             })
             .child(

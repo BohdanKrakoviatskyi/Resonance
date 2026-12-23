@@ -109,7 +109,7 @@ impl RenderOnce for StickyHeader {
             });
         }
         let changes = state.read(cx).changes;
-        let max_width = (window.viewport_size().width - px(360.)).max(px(0.));
+        let max_width = (window.viewport_size().width - px(760.)).max(px(0.));
 
         let back = self.show_back.then(|| {
             let on_back = self.on_back;
@@ -124,10 +124,10 @@ impl RenderOnce for StickyHeader {
                 .px(px(10.))
                 .gap(px(6.))
                 .rounded(radius::CONTROL)
-                .bg(colors.bg_panel)
+                .bg(colors.text_primary)
                 .text_size(text::BODY)
                 .font_weight(FontWeight::MEDIUM)
-                .text_color(colors.text_primary)
+                .text_color(colors.bg_canvas)
                 .cursor_pointer()
                 .block_mouse_except_scroll()
                 .child(
@@ -138,7 +138,7 @@ impl RenderOnce for StickyHeader {
                             svg()
                                 .path("icons/mingcute/arrow-left-line.svg")
                                 .size(px(16.))
-                                .text_color(colors.text_primary),
+                                .text_color(colors.bg_canvas),
                         ),
                 )
                 .child(
@@ -177,7 +177,7 @@ impl RenderOnce for StickyHeader {
                 .rounded(radius::CONTROL)
                 .min_w_0()
                 .max_w(max_width)
-                .bg(colors.bg_panel)
+                .bg(colors.text_primary)
                 .when(scrolled, |pill| pill.block_mouse_except_scroll())
                 .children(self.thumbnail)
                 .children(self.title.map(|title| {
@@ -186,7 +186,7 @@ impl RenderOnce for StickyHeader {
                         .truncate()
                         .text_size(text::BODY)
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(colors.text_primary)
+                        .text_color(colors.bg_canvas)
                         .child(title)
                 }));
             let place = move |pill: gpui::Div, shown: f32| {

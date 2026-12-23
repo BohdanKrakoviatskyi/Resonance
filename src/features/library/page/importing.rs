@@ -138,7 +138,7 @@ pub(super) fn importing_card(
                             .child(
                                 div()
                                     .truncate()
-                                    .text_size(px(16.))
+                                    .text_size(px(17.))
                                     .line_height(relative(1.2))
                                     .text_color(colors.text_primary)
                                     .child(title),
@@ -155,11 +155,11 @@ pub(super) fn importing_card(
                 card.child(
                     div()
                         .flex_none()
-                        .rounded_full()
+                        .rounded(crate::theme::radius::CONTROL)
                         .px(px(8.))
                         .py(px(3.))
                         .bg(colors.fill_hover)
-                        .text_size(px(11.))
+                        .text_size(px(12.))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(colors.text_primary)
                         .child(t("import.review_action")),
@@ -189,11 +189,11 @@ pub(super) fn importing_card(
                     .absolute()
                     .top(px(8.))
                     .right(px(8.))
-                    .rounded_full()
+                    .rounded(crate::theme::radius::CONTROL)
                     .px(px(6.))
                     .py(px(2.))
                     .bg(colors.fill_hover)
-                    .text_size(px(10.))
+                    .text_size(px(11.))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(colors.text_primary)
                     .child(t("import.status_awaiting_decision")),
@@ -220,7 +220,7 @@ pub(super) fn importing_card(
                             .child(
                                 div()
                                     .font_family(font::DISPLAY)
-                                    .text_size(px(28.))
+                                    .text_size(px(36.))
                                     .line_height(relative(1.))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(colors.text_primary)

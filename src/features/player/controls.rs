@@ -54,29 +54,36 @@ impl ButtonLook {
             color: colors.text_secondary,
             hover_color: colors.text_primary,
             active_color: colors.text_primary,
-            hover_bg: Some(if cx.theme().is_dark {
-                theme::white(0.09)
-            } else {
-                theme::black(0.05)
-            }),
+            hover_bg: Some(colors.fill),
             opacity: 1.,
             off_opacity: 1.,
             dot: true,
         }
     }
 
-    /// The fullscreen player's white 36px buttons.
-    pub fn fullscreen() -> Self {
+    /// The transport of the sleeve: bigger, in full ink.
+    pub fn transport(cx: &App) -> Self {
         Self {
-            width: px(36.),
-            height: px(36.),
-            color: theme::white(1.),
-            hover_color: theme::white(1.),
-            active_color: theme::white(1.),
+            width: px(44.),
+            height: px(44.),
+            color: cx.colors().text_primary,
+            ..Self::mini(cx)
+        }
+    }
+
+    /// The fullscreen player's 40px buttons.
+    pub fn fullscreen(cx: &App) -> Self {
+        let ink = cx.colors().text_primary;
+        Self {
+            width: px(40.),
+            height: px(40.),
+            color: ink,
+            hover_color: ink,
+            active_color: ink,
             hover_bg: None,
             opacity: 0.8,
             off_opacity: 0.6,
-            dot: false,
+            dot: true,
         }
     }
 
@@ -216,6 +223,7 @@ impl RenderOnce for ControlButton {
             .opacity(opacity)
             .track_focus(&focus)
             .when_some(self.fill, |b, fill| b.bg(fill))
+            .active(move |s| s.opacity(0.6))
             .hover(move |mut s| {
                 if let Some(bg) = look.hover_bg {
                     s = s.bg(bg);
@@ -241,10 +249,10 @@ impl RenderOnce for ControlButton {
                 b.child(
                     div()
                         .absolute()
-                        .bottom(px(2.))
-                        .left((look.width - px(3.5)) / 2.)
-                        .size(px(3.5))
-                        .rounded(radius::FULL)
+                        .bottom(px(3.))
+                        .left((look.width - px(12.)) / 2.)
+                        .w(px(12.))
+                        .h(px(2.))
                         .bg(color),
                 )
             })
@@ -252,7 +260,7 @@ impl RenderOnce for ControlButton {
                 &focus,
                 window,
                 radius::CONTROL,
-                look.hover_color.opacity(0.25),
+                look.hover_color.opacity(0.8),
             ))
     }
 }
@@ -333,7 +341,10 @@ pub fn press_like(track: Track, cx: &mut App) {
         }
     });
     if let Some(service) = account {
-        let text = t_with("sign_in_window.account_like", &[("service", service.name())]);
+        let text = t_with(
+            "sign_in_window.account_like",
+            &[("service", service.name())],
+        );
         show_toast(cx, text, ToastVariant::Info, ToastOptions::default());
     }
 }
@@ -374,13 +385,7 @@ pub fn like_button(
 
 /// The background of a toggle whose popup is open or whose effect is on.
 fn lit(on: bool, cx: &App) -> Option<Hsla> {
-    on.then(|| {
-        if cx.theme().is_dark {
-            theme::white(0.1)
-        } else {
-            theme::black(0.06)
-        }
-    })
+    on.then(|| cx.colors().fill_hover)
 }
 
 /// The equalizer toggle: bold while the curve is heard, dotted when saved for the track.
@@ -401,7 +406,7 @@ pub fn equalizer_button(
     let size = px(if open { 19.5 } else { 18. });
     ControlButton::new(id, icon, size, look)
         .fill(lit(open || active, cx))
-        .badge(state.has_saved_eq().then(|| cx.colors().accent_primary))
+        .badge(state.has_saved_eq().then(|| cx.colors().text_primary))
         .tooltip(t("player.equalizer"))
 }
 
@@ -426,7 +431,7 @@ pub fn speed_button(
         .badge(
             state
                 .has_saved_speed_pitch()
-                .then(|| cx.colors().accent_primary),
+                .then(|| cx.colors().text_primary),
         )
         .tooltip(format!(
             "{}: x{:.2}",
@@ -471,7 +476,7 @@ pub fn option_row(
                 )
                 .child(
                     div()
-                        .text_size(px(11.))
+                        .text_size(px(12.))
                         .line_height(px(14.85))
                         .text_color(colors.text_tertiary)
                         .child(hint),
@@ -488,6 +493,7 @@ pub fn option_row(
 #[derive(IntoElement)]
 pub struct PlayPauseButton {
     id: ElementId,
+    width: Pixels,
     side: Pixels,
     icon_size: Pixels,
     spinner: Pixels,
@@ -498,35 +504,38 @@ pub struct PlayPauseButton {
 }
 
 impl PlayPauseButton {
-    /// The bottom player's filled 34px circle.
+    /// The sleeve's round button in solid ink.
     pub fn mini(id: impl Into<ElementId>, cx: &App) -> Self {
         Self {
             id: id.into(),
-            side: px(34.),
-            icon_size: px(16.),
-            spinner: px(16.),
-            nudge: px(0.5),
+            width: px(60.),
+            side: px(60.),
+            icon_size: px(26.),
+            spinner: px(24.),
+            nudge: px(2.),
             color: cx.colors().btn_primary_text,
             bg: Some(cx.colors().btn_primary_bg),
             opacity: 1.,
         }
     }
 
-    /// The fullscreen player's bare white 44px button.
-    pub fn fullscreen(id: impl Into<ElementId>) -> Self {
+    /// The fullscreen player's, larger.
+    pub fn fullscreen(id: impl Into<ElementId>, cx: &App) -> Self {
         Self {
             id: id.into(),
-            side: px(44.),
-            icon_size: px(30.),
-            spinner: px(24.),
+            width: px(76.),
+            side: px(76.),
+            icon_size: px(32.),
+            spinner: px(30.),
             nudge: px(2.),
-            color: theme::white(1.),
-            bg: None,
-            opacity: 0.95,
+            color: cx.colors().btn_primary_text,
+            bg: Some(cx.colors().btn_primary_bg),
+            opacity: 1.,
         }
     }
 
     pub fn size(mut self, side: Pixels, icon_size: Pixels) -> Self {
+        self.width = side;
         self.side = side;
         self.icon_size = icon_size;
         self.spinner = self.spinner.min(icon_size);
@@ -565,15 +574,16 @@ impl RenderOnce for PlayPauseButton {
             .flex_none()
             .items_center()
             .justify_center()
-            .size(self.side)
+            .w(self.width)
+            .h(self.side)
             .rounded(radius::FULL)
             .cursor_pointer()
             .opacity(self.opacity)
             .track_focus(&focus)
             .when_some(self.bg, |b, bg| {
                 b.bg(bg)
-                    .shadow(theme::shadow(1., 2., 0.05))
-                    .hover(move |s| s.bg(bg.opacity(0.9)))
+                    .hover(move |s| s.bg(bg.opacity(0.88)))
+                    .active(move |s| s.bg(bg.opacity(0.76)))
             })
             .when(self.bg.is_none(), |b| b.hover(|s| s.opacity(1.)))
             .on_mouse_down(MouseButton::Left, |_, window, cx| {
@@ -611,7 +621,7 @@ impl RenderOnce for PlayPauseButton {
                 &focus,
                 window,
                 radius::FULL,
-                cx.colors().text_primary.opacity(0.25),
+                cx.colors().text_primary.opacity(0.8),
             ))
     }
 }

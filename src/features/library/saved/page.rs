@@ -3,9 +3,9 @@
 use gpui::{AnyElement, App, Context, Subscription, Window};
 
 use crate::{
-    features::library::local::track_page::{PageKind, TrackPage, empty_state, set_backdrop},
+    features::library::local::track_page::{PageKind, TrackPage, empty_state},
     models::Track,
-    state::{SavedTracks, page_backdrop::BackdropOptions},
+    state::SavedTracks,
     ui::LibraryCoverKind,
 };
 
@@ -31,12 +31,7 @@ impl PageKind for Saved {
                 this.recompute(false, cx);
             }
         });
-        let options = BackdropOptions {
-            blur: Some(56.),
-            dim: Some(0.22),
-        };
-        let backdrop = set_backdrop(LibraryCoverKind::Likes.asset(), options, cx);
-        (Self, vec![observed, backdrop])
+        (Self, vec![observed])
     }
 
     fn tracks(cx: &App) -> Vec<Track> {

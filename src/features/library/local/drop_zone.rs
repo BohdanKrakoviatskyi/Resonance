@@ -12,7 +12,7 @@ use super::text::counted;
 use crate::{
     i18n::t,
     state::{LocalTracks, local::LOCAL_AUDIO_EXTENSIONS},
-    theme::{self, font},
+    theme::{ActiveTheme as _, font},
     ui::{LibraryCover, LibraryCoverKind, ToastOptions, ToastVariant, show_toast},
 };
 
@@ -67,7 +67,7 @@ impl Render for LocalDropZone {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let viewport = window.viewport_size();
         // no backdrop blur: the dimming is made denser
-        let shade = theme::black(0.92);
+        let shade = cx.colors().text_primary;
         let zone = div()
             .id("local-drop-zone")
             .relative()
@@ -89,20 +89,20 @@ impl Render for LocalDropZone {
             )
             .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| this.drop_paths(paths, cx)))
             .when(cx.has_active_drag(), |zone| {
-                zone.child(ring()).child(message(self.file_count))
+                zone.child(ring(cx)).child(message(self.file_count, cx))
             });
         deferred(anchored().position(point(px(0.), px(0.))).child(zone)).with_priority(9999)
     }
 }
 
 /// The pulsing outline around the window.
-fn ring() -> impl IntoElement {
+fn ring(cx: &gpui::App) -> impl IntoElement {
     div()
         .absolute()
         .inset(px(10.))
-        .rounded(px(18.))
+        .rounded(crate::theme::radius::PANEL)
         .border_2()
-        .border_color(theme::white(0.2))
+        .border_color(cx.colors().bg_canvas.opacity(0.4))
         .with_animation(
             "drop-ring",
             Animation::new(Duration::from_millis(1800)).repeat(),
@@ -118,9 +118,10 @@ fn stack(file_count: usize) -> impl IntoElement {
         div()
             .absolute()
             .size(px(132.))
-            .rounded(px(16.))
-            .shadow(theme::shadow(20., 25., 0.25))
-            .child(LibraryCover::new(LibraryCoverKind::LocalFiles).radius(px(16.)))
+            .rounded(crate::theme::radius::XL2)
+            .child(
+                LibraryCover::new(LibraryCoverKind::LocalFiles).radius(crate::theme::radius::XL2),
+            )
     };
     div()
         .relative()
@@ -130,19 +131,14 @@ fn stack(file_count: usize) -> impl IntoElement {
                 .take(fanned)
                 .map(|(x, y, opacity)| card().left(px(*x)).top(px(*y)).opacity(*opacity)),
         )
-        .child(
-            card()
-                .border_1()
-                .border_color(theme::white(0.15))
-                .with_animation(
-                    "drop-bob",
-                    Animation::new(Duration::from_millis(2400)).repeat(),
-                    |card, t| card.top(px(-3. * (1. - (t * std::f32::consts::TAU).cos()))),
-                ),
-        )
+        .child(card().with_animation(
+            "drop-bob",
+            Animation::new(Duration::from_millis(2400)).repeat(),
+            |card, t| card.top(px(-3. * (1. - (t * std::f32::consts::TAU).cos()))),
+        ))
 }
 
-fn message(file_count: usize) -> impl IntoElement {
+fn message(file_count: usize, cx: &gpui::App) -> impl IntoElement {
     div()
         .flex()
         .flex_col()
@@ -158,28 +154,28 @@ fn message(file_count: usize) -> impl IntoElement {
                 .child(
                     div()
                         .font_family(font::DISPLAY)
-                        .text_size(px(22.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(theme::white(1.))
+                        .text_size(px(56.))
+                        .font_weight(FontWeight::EXTRA_BOLD)
+                        .text_color(cx.colors().bg_canvas)
                         .child(t("library.local.drop_title")),
                 )
                 .child(
                     div()
-                        .text_size(px(13.5))
-                        .text_color(theme::white(0.6))
+                        .text_size(px(14.5))
+                        .text_color(cx.colors().bg_canvas)
                         .child(t("library.local.drop_subtitle")),
                 ),
         )
         .when(file_count > 0, |column| {
             column.child(
                 div()
-                    .rounded_full()
-                    .bg(theme::white(0.1))
+                    .rounded(crate::theme::radius::CONTROL)
+                    .bg(cx.colors().bg_canvas)
                     .px(px(12.))
                     .py(px(5.))
-                    .text_size(px(12.5))
+                    .text_size(px(13.5))
                     .font_weight(FontWeight::MEDIUM)
-                    .text_color(theme::white(0.85))
+                    .text_color(cx.colors().text_primary)
                     .child(counted("library.local.drop_count", file_count)),
             )
         })

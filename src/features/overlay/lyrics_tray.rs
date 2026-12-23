@@ -4,8 +4,8 @@
 use std::time::Duration;
 
 use gpui::{
-    Animation, AnimationExt as _, FontWeight, IntoElement, ParentElement as _, SharedString,
-    Styled as _, TextRun, Window, div, font, linear_color_stop, linear_gradient,
+    Animation, AnimationExt as _, App, FontWeight, Hsla, IntoElement, ParentElement as _,
+    SharedString, Styled as _, TextRun, Window, div, font, linear_color_stop, linear_gradient,
     prelude::FluentBuilder as _, px,
 };
 
@@ -14,7 +14,7 @@ use super::{
     presence::{LYRICS_TRAY_HEIGHT, WIDTH},
 };
 use crate::{
-    theme::{self, font as fonts},
+    theme::{ActiveTheme as _, font as fonts},
     util::ease::cubic_bezier,
 };
 
@@ -67,7 +67,7 @@ fn overflow(text: &SharedString, window: &Window) -> f32 {
     let run = TextRun {
         len: text.len(),
         font: face,
-        color: theme::white(1.),
+        color: gpui::black(),
         background_color: None,
         underline: None,
         strikethrough: None,
@@ -80,32 +80,28 @@ fn overflow(text: &SharedString, window: &Window) -> f32 {
 }
 
 /// Three dots breathing in turn.
-fn breathing_dots() -> impl IntoElement {
+fn breathing_dots(ink: Hsla) -> impl IntoElement {
     div()
         .flex()
         .items_center()
         .gap(px(5.))
         .children((0..3usize).map(|index| {
-            div()
-                .size(px(5.))
-                .rounded_full()
-                .bg(theme::white(1.))
-                .with_animation(
-                    ("overlay-dot", index),
-                    Animation::new(Duration::from_millis(1400)).repeat(),
-                    move |dot, delta| {
-                        let phase = (delta - index as f32 * 0.2 / 1.4).rem_euclid(1.);
-                        let wave = 0.5 - 0.5 * (phase * std::f32::consts::TAU).cos();
-                        dot.opacity(0.25 + 0.65 * wave)
-                    },
-                )
+            div().size(px(5.)).rounded_full().bg(ink).with_animation(
+                ("overlay-dot", index),
+                Animation::new(Duration::from_millis(1400)).repeat(),
+                move |dot, delta| {
+                    let phase = (delta - index as f32 * 0.2 / 1.4).rem_euclid(1.);
+                    let wave = 0.5 - 0.5 * (phase * std::f32::consts::TAU).cos();
+                    dot.opacity(0.25 + 0.65 * wave)
+                },
+            )
         }))
 }
 
-fn line_box(text: &SharedString, offset: Option<f32>, window: &Window) -> gpui::Div {
+fn line_box(text: &SharedString, offset: Option<f32>, ink: Hsla, window: &Window) -> gpui::Div {
     let layer = div().absolute().inset_0().flex().items_center();
     if text.is_empty() {
-        return layer.justify_center().child(breathing_dots());
+        return layer.justify_center().child(breathing_dots(ink));
     }
     let long = overflow(text, window);
     let words = div()
@@ -114,7 +110,7 @@ fn line_box(text: &SharedString, offset: Option<f32>, window: &Window) -> gpui::
         .text_size(px(TEXT_SIZE))
         .line_height(px(16.))
         .font_weight(FontWeight::SEMIBOLD)
-        .text_color(theme::white(1.))
+        .text_color(ink)
         .child(text.clone());
     if long > 0. {
         // the line on its way out stays at its end
@@ -125,7 +121,8 @@ fn line_box(text: &SharedString, offset: Option<f32>, window: &Window) -> gpui::
 }
 
 /// The tray, placed in the window under the card.
-pub fn lyrics_tray(tray: Tray, window: &Window) -> impl IntoElement {
+pub fn lyrics_tray(tray: Tray, window: &Window, cx: &App) -> impl IntoElement {
+    let (ground, ink) = (cx.colors().bg_panel, cx.colors().text_primary);
     let ease = cubic_bezier(0.22, 1., 0.36, 1.);
     let offset = scroll_offset(
         overflow(&tray.line, window),
@@ -133,13 +130,13 @@ pub fn lyrics_tray(tray: Tray, window: &Window) -> impl IntoElement {
         tray.end_ms,
         tray.position_ms,
     );
-    let entering = line_box(&tray.line, Some(offset), window).with_animation(
+    let entering = line_box(&tray.line, Some(offset), ink, window).with_animation(
         ("overlay-line-in", tray.swap),
         Animation::new(Duration::from_millis(300)).with_easing(ease.clone()),
         |layer, delta| layer.top(px(12. * (1. - delta))).opacity(delta),
     );
     let leaving = (tray.swap > 0).then(|| {
-        line_box(&tray.previous, None, window).with_animation(
+        line_box(&tray.previous, None, ink, window).with_animation(
             ("overlay-line-out", tray.swap),
             Animation::new(Duration::from_millis(300)).with_easing(ease.clone()),
             |layer, delta| layer.top(px(-12. * delta)).opacity(1. - delta),
@@ -153,8 +150,8 @@ pub fn lyrics_tray(tray: Tray, window: &Window) -> impl IntoElement {
             .w(px(24.))
             .bg(linear_gradient(
                 angle,
-                linear_color_stop(theme::black(1.), 0.),
-                linear_color_stop(theme::black(0.), 1.),
+                linear_color_stop(ground, 0.),
+                linear_color_stop(ground.alpha(0.), 1.),
             ))
     };
     let height = TUCK + LYRICS_TRAY_HEIGHT - PADDING;
@@ -165,8 +162,8 @@ pub fn lyrics_tray(tray: Tray, window: &Window) -> impl IntoElement {
         .right(px(PADDING))
         .top(px(PADDING + CARD_HEIGHT - TUCK))
         .h(px(height))
-        .rounded_b(px(16.))
-        .bg(theme::black(1.))
+        .rounded_b(crate::theme::radius::XL2)
+        .bg(ground)
         .child(
             div()
                 .absolute()

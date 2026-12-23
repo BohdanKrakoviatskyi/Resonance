@@ -6,7 +6,7 @@ use chrono::Utc;
 use gpui::{
     AnyElement, App, Context, FontWeight, InteractiveElement as _, IntoElement, MouseButton,
     MouseDownEvent, ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _,
-    div, linear_color_stop, linear_gradient, prelude::FluentBuilder as _, px, relative, rgb, svg,
+    div, linear_color_stop, linear_gradient, prelude::FluentBuilder as _, px, relative, svg,
 };
 
 use super::{
@@ -21,22 +21,18 @@ use crate::{
     player::{Player, PlayerStatus},
     router::{self, CollectionKind, Preview, Route},
     state::{library::SavedItem, profile::ProfileRange},
-    theme::{self, ActiveTheme as _, font, radius, text},
+    theme::{ActiveTheme as _, font, radius, text},
     ui::{CoverImage, ScrollableText, tooltip},
     util::cover,
 };
 
 /// The third text tone, a little darker on the light theme's white cards.
 fn tertiary(cx: &App) -> gpui::Hsla {
-    if cx.theme().is_dark {
-        cx.colors().text_tertiary
-    } else {
-        theme::black(0.58)
-    }
+    cx.colors().text_tertiary
 }
 
 /// `MODULE_SURFACE` and the shape of a card.
-pub(super) fn surface(cx: &App) -> gpui::Div {
+pub(super) fn surface() -> gpui::Div {
     div()
         .relative()
         .flex()
@@ -44,13 +40,7 @@ pub(super) fn surface(cx: &App) -> gpui::Div {
         .min_w_0()
         .gap(px(12.))
         .p(px(12.))
-        .rounded(radius::ITEM)
         .overflow_hidden()
-        .bg(if cx.theme().is_dark {
-            cx.colors().fill_subtle
-        } else {
-            theme::white(1.)
-        })
 }
 
 /// The heading of a card, with a range and something on the right.
@@ -64,7 +54,7 @@ pub(super) fn heading(
     let big = move || {
         div()
             .font_family(font::DISPLAY)
-            .text_size(px(20.))
+            .text_size(px(26.))
             .line_height(px(28.))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(color)
@@ -108,7 +98,7 @@ fn placeholder(key: &str, action: Option<AnyElement>, cx: &App) -> gpui::Div {
         PINNED => ("icons/mingcute/playlist-line.svg", "pinned_playlists"),
         _ => ("icons/mingcute/album2-line.svg", "saved_albums"),
     };
-    surface(cx)
+    surface()
         .child(heading(t(data::title_key(key)), None, None, cx))
         .child(
             div()
@@ -299,7 +289,7 @@ impl ProfileModal {
             .enumerate()
             .map(|(ix, track)| self.track_row("top", ix, track, queue.clone(), true, None, cx))
             .collect();
-        surface(cx)
+        surface()
             .child(heading(
                 t("profile.top_tracks"),
                 Some(self.data.range),
@@ -343,7 +333,7 @@ impl ProfileModal {
                 )
             })
             .collect();
-        surface(cx)
+        surface()
             .child(heading(t("profile.recent"), None, None, cx))
             .child(
                 div()
@@ -399,11 +389,7 @@ impl ProfileModal {
             )
         };
         // the card as it looks, for the fade over the cluster (`mask-image`)
-        let veil: gpui::Hsla = if dark {
-            rgb(0x1f1f21).into()
-        } else {
-            theme::white(1.)
-        };
+        let veil = cx.colors().bg_panel;
         let (from, strength) = if dark { (0.15, 0.7) } else { (0.55, 0.45) };
         let cluster = div()
             .absolute()
@@ -419,16 +405,8 @@ impl ProfileModal {
                 linear_color_stop(veil.alpha(0.), from),
                 linear_color_stop(veil.alpha(strength), 1.),
             )));
-        let chip_surface: gpui::Hsla = if dark {
-            rgb(0x2a2a2c).into()
-        } else {
-            rgb(0xf0f0f3).into()
-        };
-        let chip_hover: gpui::Hsla = if dark {
-            rgb(0x3a3a3c).into()
-        } else {
-            rgb(0xe4e4e9).into()
-        };
+        let chip_surface = cx.colors().bg_elevated;
+        let chip_hover = cx.colors().border_primary;
         let chips = artists.iter().enumerate().map(|(ix, artist)| {
             let id = artist.id.clone();
             div()
@@ -478,7 +456,7 @@ impl ProfileModal {
                         })
                 })
         });
-        surface(cx)
+        surface()
             .child(cluster)
             .child(heading(
                 t("profile.top_artists"),
@@ -506,7 +484,7 @@ impl ProfileModal {
             let full = if wide { width - 16. } else { side };
             playlist_tile(ix, playlist, full, if wide { full / 2. } else { side }, cx)
         });
-        surface(cx).p(px(8.)).flex_row().flex_wrap().children(tiles)
+        surface().p(px(8.)).flex_row().flex_wrap().children(tiles)
     }
 
     fn saved(&self, width: f32, cx: &mut Context<Self>) -> gpui::Div {
@@ -517,7 +495,7 @@ impl ProfileModal {
             .iter()
             .enumerate()
             .map(|(ix, album)| album_slot(ix, album, side, cx));
-        surface(cx)
+        surface()
             .child(heading(t("profile.saved_albums_title"), None, None, cx))
             .child(div().flex().gap(px(8.)).children(slots))
     }
@@ -533,7 +511,7 @@ impl ProfileModal {
             .filter(|track| state.status != PlayerStatus::Idle && !track.is_local());
         let Some(track) = track else {
             return (!hide_idle).then(|| {
-                surface(cx).child(
+                surface().child(
                     div()
                         .flex()
                         .items_center()
@@ -592,7 +570,7 @@ impl ProfileModal {
                 )
         });
         Some(
-            surface(cx).child(
+            surface().child(
                 div()
                     .flex()
                     .items_center()
@@ -748,20 +726,14 @@ fn playlist_tile(
                 .flex_col()
                 .gap(px(2.))
                 .px(px(10.))
-                .pt(px(28.))
-                .pb(px(10.))
-                .rounded_b(radius::CONTROL)
-                .bg(linear_gradient(
-                    180.,
-                    linear_color_stop(theme::black(0.), 0.),
-                    linear_color_stop(theme::black(0.7), 1.),
-                ))
+                .py(px(8.))
+                .bg(cx.colors().text_primary)
                 .child(
                     div()
                         .truncate()
                         .text_size(text::HEADING)
                         .font_weight(FontWeight::MEDIUM)
-                        .text_color(theme::white(1.))
+                        .text_color(cx.colors().bg_canvas)
                         .child(playlist.title.clone()),
                 )
                 .child(
@@ -769,7 +741,7 @@ fn playlist_tile(
                         .truncate()
                         .text_size(text::BODY)
                         .font_weight(FontWeight::MEDIUM)
-                        .text_color(theme::white(0.7))
+                        .text_color(cx.colors().bg_canvas)
                         .child(stats::playlist_meta(playlist.tracks, playlist.duration_ms)),
                 ),
         )
@@ -783,12 +755,12 @@ fn playlist_tile(
                 .items_center()
                 .justify_center()
                 .rounded(radius::CONTROL)
-                .bg(theme::black(0.35))
+                .bg(cx.colors().bg_canvas)
                 .child(
                     svg()
                         .path("icons/basil/pin-solid.svg")
                         .size(px(18.))
-                        .text_color(theme::white(0.9)),
+                        .text_color(cx.colors().text_primary),
                 ),
         )
         .into_any_element()

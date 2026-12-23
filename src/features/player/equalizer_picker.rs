@@ -21,7 +21,7 @@ use crate::{
             find_eq_custom_preset, find_eq_preset, format_eq_frequency,
         },
     },
-    theme::{self, ActiveTheme, radius},
+    theme::{ActiveTheme, radius},
     ui::{
         TextInput, TextInputEvent, TooltipExt as _, measure_item, measure_track, sliding_pill,
         use_pill_track,
@@ -144,7 +144,7 @@ impl EqualizerPicker {
                 .placeholder(t("player.eq_preset_name"))
                 .max_length(EQ_PRESET_NAME_MAX)
                 .bare()
-                .text_size(px(11.))
+                .text_size(px(12.))
         });
         input.update(cx, |input, cx| input.focus(window, cx));
         let events = cx.subscribe(&input, |this, input, event, cx| {
@@ -184,7 +184,9 @@ impl EqualizerPicker {
             &track,
             active,
             SpringConfig::new(450., 32., 1.),
-            div().rounded(px(6.)).bg(colors.fill_hover),
+            div()
+                .rounded(crate::theme::radius::CONTROL)
+                .bg(colors.fill_hover),
             cx,
         );
         let buttons = Tab::all().enumerate().map(|(ix, tab)| {
@@ -199,7 +201,7 @@ impl EqualizerPicker {
                 .justify_center()
                 .h(px(24.))
                 .px(px(6.))
-                .rounded(px(6.))
+                .rounded(crate::theme::radius::CONTROL)
                 .cursor_pointer()
                 .text_color(if on {
                     colors.text_primary
@@ -220,12 +222,8 @@ impl EqualizerPicker {
             .gap(px(2.))
             .p(px(2.))
             .rounded(radius::CONTROL)
-            .bg(if cx.theme().is_dark {
-                theme::white(0.04)
-            } else {
-                theme::black(0.04)
-            })
-            .text_size(px(11.))
+            .bg(cx.colors().text_primary.opacity(0.04))
+            .text_size(px(12.))
             .font_weight(FontWeight::SEMIBOLD)
             .child(measure_track(&track))
             .children(pill)
@@ -235,11 +233,7 @@ impl EqualizerPicker {
 
     fn presets(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let colors = cx.colors().clone();
-        let idle = if cx.theme().is_dark {
-            theme::white(0.06)
-        } else {
-            theme::black(0.06)
-        };
+        let idle = cx.colors().text_primary.opacity(0.06);
         let lit = colors.text_primary.opacity(0.8);
         let chip = move |id: ElementId, label: SharedString, on: bool| {
             div()
@@ -251,9 +245,9 @@ impl EqualizerPicker {
                 .px(px(6.))
                 .items_center()
                 .justify_center()
-                .rounded(px(6.))
+                .rounded(crate::theme::radius::CONTROL)
                 .cursor_pointer()
-                .text_size(px(11.))
+                .text_size(px(12.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .map(|chip| {
                     if on {
@@ -351,7 +345,7 @@ impl EqualizerPicker {
                                 .h(px(26.))
                                 .px(px(8.))
                                 .items_center()
-                                .rounded(px(6.))
+                                .rounded(crate::theme::radius::CONTROL)
                                 .bg(idle)
                                 .font_weight(FontWeight::MEDIUM)
                                 .child(input.clone()),
@@ -365,7 +359,7 @@ impl EqualizerPicker {
                                 .h(px(26.))
                                 .items_center()
                                 .justify_center()
-                                .rounded(px(6.))
+                                .rounded(crate::theme::radius::CONTROL)
                                 .bg(lit)
                                 .map(|b| {
                                     if empty {
@@ -394,15 +388,11 @@ impl EqualizerPicker {
                         .items_center()
                         .justify_center()
                         .gap(px(4.))
-                        .rounded(px(6.))
+                        .rounded(crate::theme::radius::CONTROL)
                         .border_1()
                         .border_dashed()
-                        .border_color(if cx.theme().is_dark {
-                            theme::white(0.12)
-                        } else {
-                            theme::black(0.12)
-                        })
-                        .text_size(px(11.))
+                        .border_color(cx.colors().text_primary.opacity(0.12))
+                        .text_size(px(12.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(colors.text_secondary)
                         .map(|b| {
@@ -432,7 +422,7 @@ impl EqualizerPicker {
             };
         let hint = (shown.presets.is_empty() && self.naming.is_none()).then(|| {
             div()
-                .text_size(px(11.))
+                .text_size(px(12.))
                 .line_height(px(14.85))
                 .text_color(colors.text_tertiary)
                 .child(t("player.eq_custom_empty"))
@@ -463,11 +453,7 @@ impl EqualizerPicker {
             .w(px(4.))
             .h_full()
             .rounded(radius::FULL)
-            .bg(if cx.theme().is_dark {
-                theme::white(0.08)
-            } else {
-                theme::black(0.08)
-            });
+            .bg(cx.colors().text_primary.opacity(0.08));
         let thumb_color = colors.text_primary;
         let fill_color = colors.text_primary.opacity(0.8);
         let level = move |layer: gpui::Div, ratio: f32| {
@@ -490,9 +476,8 @@ impl EqualizerPicker {
                         .bottom(px(ratio * HEIGHT - 5.))
                         .w(px(14.))
                         .h(px(10.))
-                        .rounded(px(4.))
-                        .bg(thumb_color)
-                        .shadow(theme::shadow(1., 2., 0.2)),
+                        .rounded(crate::theme::radius::XS)
+                        .bg(thumb_color),
                 )
         };
         let layer = div().absolute().top_0().left_0().size_full();
@@ -532,7 +517,7 @@ impl EqualizerPicker {
             .child(
                 div()
                     .h(px(13.))
-                    .text_size(px(10.))
+                    .text_size(px(11.))
                     .line_height(px(13.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(if value.abs() > 0.01 {
@@ -569,7 +554,7 @@ impl EqualizerPicker {
             )
             .child(
                 div()
-                    .text_size(px(10.))
+                    .text_size(px(11.))
                     .line_height(px(15.))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(colors.text_tertiary)

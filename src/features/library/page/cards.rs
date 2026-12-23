@@ -20,15 +20,16 @@ use crate::{
     router::{CollectionKind, Preview, Route, navigate},
     state::{
         CachedTracks, Import, LocalTracks, Modals, SavedKind, SidebarPrefs,
-        import_store::ImportStatus, liked_songs,
+        import_store::ImportStatus,
+        liked_songs,
         modal_store::{Modal, RemoveLibraryDetail},
     },
-    theme::{ActiveTheme as _, radius, text, white},
+    theme::{ActiveTheme as _, radius, text},
     ui::{CoverCollage, CoverImage, LibraryCover, LibraryCoverKind, MenuItem, SourceBadge},
 };
 
-const MIN_TILE: f32 = 165.;
-const GRID_GAP: f32 = 24.;
+const MIN_TILE: f32 = 172.;
+const GRID_GAP: f32 = 14.;
 
 /// Columns and tile width of `repeat(auto-fill, minmax(165px, 1fr))` in `width`.
 pub(super) fn columns(width: f32) -> (usize, f32) {
@@ -45,7 +46,7 @@ fn cover_box(width: Pixels, round: bool, content: impl IntoElement, cx: &App) ->
         .size(width)
         .overflow_hidden()
         .rounded(if round { radius::FULL } else { radius::CONTROL })
-        .bg(cx.colors().border_alpha_14)
+        .bg(cx.colors().fill_hover)
         .child(content)
 }
 
@@ -80,7 +81,7 @@ pub(super) fn tile(
                         .max_w_full()
                         .truncate()
                         .text_size(text::LABEL)
-                        .font_weight(FontWeight::MEDIUM)
+                        .font_weight(FontWeight::SEMIBOLD)
                         .text_color(colors.text_primary)
                         .child(title),
                 )
@@ -144,7 +145,8 @@ pub(super) fn row(
                         .child(
                             div()
                                 .truncate()
-                                .text_size(px(16.))
+                                .text_size(text::TITLE)
+                                .font_weight(FontWeight::SEMIBOLD)
                                 .line_height(relative(1.2))
                                 .text_color(colors.text_primary)
                                 .child(title),
@@ -155,8 +157,8 @@ pub(super) fn row(
                                 .min_w_0()
                                 .items_center()
                                 .gap(px(6.))
-                                .text_size(text::TITLE)
-                                .line_height(relative(1.2))
+                                .text_size(text::BODY)
+                                .line_height(relative(1.3))
                                 .text_color(colors.text_secondary)
                                 .child(line),
                         ),
@@ -401,6 +403,7 @@ fn item_tile(item: &Item, width: Pixels, cx: &mut Context<LibraryPage>) -> AnyEl
         }
         return div().w(width).child(card).into_any_element();
     }
+    let ink = cx.colors().text_primary;
     let round = item.kind == Kind::Artist;
     let corner = if round { width / 2. } else { radius::CONTROL };
     let cover = cover_box(
@@ -415,7 +418,7 @@ fn item_tile(item: &Item, width: Pixels, cx: &mut Context<LibraryPage>) -> AnyEl
             .absolute()
             .inset_0()
             .rounded(corner)
-            .group_hover("tile", |s| s.bg(white(0.08))),
+            .group_hover("tile", |s| s.bg(ink.opacity(0.14))),
     );
     let line = div()
         .flex()
@@ -623,12 +626,17 @@ impl LibraryPage {
                 let mut cells = cells.into_iter().peekable();
                 while cells.peek().is_some() {
                     grid = grid.child(
-                        div().flex().items_start().gap(px(GRID_GAP)).children(
-                            cells
-                                .by_ref()
-                                .take(count)
-                                .map(|cell| div().flex_none().w(width).child(cell)),
-                        ),
+                        div()
+                            .flex()
+                            .items_start()
+                            .gap(px(GRID_GAP))
+                            .pb(px(8.))
+                            .children(
+                                cells
+                                    .by_ref()
+                                    .take(count)
+                                    .map(|cell| div().flex_none().w(width).child(cell)),
+                            ),
                     );
                 }
                 grid.into_any_element()
@@ -643,8 +651,8 @@ mod tests {
 
     #[test]
     fn fills_the_row_and_groups_thousands() {
-        assert_eq!(columns(354.), (2, 165.));
-        assert_eq!(columns(353.).0, 1);
+        assert_eq!(columns(358.), (2, 172.));
+        assert_eq!(columns(357.).0, 1);
         assert_eq!(grouped(12_345), "12,345");
         assert_eq!(grouped(999), "999");
     }

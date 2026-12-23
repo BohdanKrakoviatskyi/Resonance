@@ -1010,8 +1010,8 @@
       "system": "Sistema"
     },
     "accent": {
-      "title": "Cor de destaque",
-      "description": "Botões, controles deslizantes e destaques."
+      "title": "Cor da janela",
+      "description": "Da capa do que está a tocar, ou sempre a mesma."
     },
     "branding": {
       "title": "Marca",

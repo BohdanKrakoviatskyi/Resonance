@@ -177,7 +177,7 @@ impl RenderOnce for UsageOverview {
                             .child(
                                 div()
                                     .font_family(font::DISPLAY)
-                                    .text_size(px(28.))
+                                    .text_size(px(36.))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .line_height(relative(1.))
                                     .text_color(colors.text_primary)

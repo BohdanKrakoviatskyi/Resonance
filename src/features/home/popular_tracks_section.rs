@@ -4,8 +4,8 @@ use std::time::Duration;
 
 use gpui::{
     AnyElement, App, ClickEvent, Context, InteractiveElement as _, IntoElement, MouseButton,
-    MouseDownEvent, ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _,
-    div, prelude::FluentBuilder as _, px,
+    MouseDownEvent, ParentElement as _, Pixels, SharedString, StatefulInteractiveElement as _,
+    Styled as _, Window, div, prelude::FluentBuilder as _, px,
 };
 
 use super::{feed::Card, page::HomePage, section_heading::section_heading};
@@ -15,7 +15,7 @@ use crate::{
     models::{Track, TrackArtist},
     player::{DoubleClick, Player},
     router::{self, CollectionKind, Preview, Route},
-    theme::{self, ActiveTheme as _, radius},
+    theme::{self, ActiveTheme as _, layout, radius},
     ui::{CoverImage, ExplicitBadge, ScrollableRow, ToastOptions, ToastVariant, show_toast},
 };
 
@@ -39,6 +39,7 @@ pub(super) fn card_frame(
     picture: impl IntoElement,
     title: SharedString,
     below: AnyElement,
+    side: Pixels,
     cx: &App,
 ) -> [AnyElement; 2] {
     let colors = cx.colors();
@@ -46,7 +47,7 @@ pub(super) fn card_frame(
         div()
             .relative()
             .flex_none()
-            .size(px(175.))
+            .size(side)
             .rounded(radius::CONTROL)
             .bg(colors.border_alpha_14)
             .child(picture)
@@ -59,8 +60,8 @@ pub(super) fn card_frame(
                 div()
                     .truncate()
                     .text_size(theme::text::LABEL)
-                    .line_height(px(21.))
-                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .line_height(px(20.))
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
                     .text_color(colors.text_primary)
                     .child(title),
             )
@@ -119,6 +120,7 @@ impl HomePage {
         section: &'static str,
         index: usize,
         item: Item,
+        side: Pixels,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let group = SharedString::from(format!("{section}-{index}"));
@@ -158,17 +160,16 @@ impl HomePage {
                 artists,
             ));
         let picture = CoverImage::new(cover)
-            .size(px(175.))
+            .size(side)
             .radius(radius::CONTROL)
-            .placeholder(theme::black(0.))
             .hover_group(group.clone());
-        let parts = card_frame(picture, title.into(), below.into_any_element(), cx);
+        let parts = card_frame(picture, title.into(), below.into_any_element(), side, cx);
         let menu_item = item.clone();
         div()
             .id(group.clone())
             .group(group)
             .flex_none()
-            .w(px(175.))
+            .w(side)
             .cursor_pointer()
             .on_click(
                 cx.listener(move |this, event: &ClickEvent, _, cx| match &item {
@@ -205,27 +206,72 @@ impl HomePage {
         title: &str,
         items: Vec<Item>,
         margin_top: f32,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         if items.is_empty() {
             return None;
         }
+        let (_, side) = layout::cards(window.viewport_size());
         let cards: Vec<AnyElement> = items
             .into_iter()
             .enumerate()
-            .map(|(index, item)| self.item_card(section, index, item, cx))
+            .map(|(index, item)| self.item_card(section, index, item, side, cx))
             .collect();
         Some(
             div()
                 .flex()
                 .flex_col()
-                .child(section_heading(t(title), px(30.), margin_top, cx))
+                .child(section_heading(t(title), margin_top, cx))
                 .child(
                     ScrollableRow::new(section)
-                        .gap(px(28.))
-                        .px(px(24.))
+                        .gap(layout::CARD_GAP)
+                        .px(layout::PAGE_EDGE)
                         .mt(px(12.))
-                        .pb(px(2.))
+                        .children(cards),
+                )
+                .into_any_element(),
+        )
+    }
+
+    /// The same cards as a wall of up to two whole rows.
+    pub(super) fn wall(
+        &self,
+        section: &'static str,
+        title: &str,
+        items: Vec<Item>,
+        margin_top: f32,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        if items.is_empty() {
+            return None;
+        }
+        let (columns, side) = layout::cards(window.viewport_size());
+        let shown = if items.len() > columns {
+            (items.len() / columns).min(2) * columns
+        } else {
+            items.len()
+        };
+        let cards: Vec<AnyElement> = items
+            .into_iter()
+            .take(shown)
+            .enumerate()
+            .map(|(index, item)| self.item_card(section, index, item, side, cx))
+            .collect();
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .child(section_heading(t(title), margin_top, cx))
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap_x(layout::CARD_GAP)
+                        .gap_y(px(18.))
+                        .px(layout::PAGE_EDGE)
+                        .mt(px(12.))
                         .children(cards),
                 )
                 .into_any_element(),

@@ -18,7 +18,7 @@ use crate::{
         library::SavedKind,
         profile::{MAX_PINNED_PLAYLISTS, MAX_SAVED_ALBUMS},
     },
-    theme::{self, ActiveTheme as _, radius, text},
+    theme::{ActiveTheme as _, radius, text},
     ui::{
         CoverImage, Dialog, DialogActions, DialogButton, DialogHeader, TextInput, TextInputEvent,
     },
@@ -183,7 +183,6 @@ impl ProfileModal {
             .open(self.picker.is_some())
             .max_width(px(420.))
             .priority(260)
-            .backdrop(theme::black(0.4))
             .bare()
             .bg(crate::features::friends::card_surface(cx))
             .on_close(move |_, cx| {

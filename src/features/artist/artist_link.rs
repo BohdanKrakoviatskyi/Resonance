@@ -118,7 +118,6 @@ impl RenderOnce for ArtistLink {
             let marquee = state.read(cx);
             (marquee.overflow, marquee.hovered, marquee.generation)
         };
-        let hover_color = cx.colors().text_primary;
         let fade_color = self.fade.unwrap_or(cx.colors().bg_primary);
 
         let mut names = Vec::new();
@@ -142,7 +141,7 @@ impl RenderOnce for ArtistLink {
                     .id(("artist-name", index))
                     .tab_index(0)
                     .cursor_pointer()
-                    .hover(move |style| style.text_color(hover_color))
+                    .hover(|style| style.underline())
                     .child(name)
                     .when_some(warm, |link, name| {
                         link.on_hover(move |hovered, _, _| {

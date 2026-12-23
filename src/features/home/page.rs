@@ -16,7 +16,6 @@ use super::{
     my_wave_hero::MyWaveHero,
     popular_tracks_section::Item,
     taste::Taste,
-    wave_backdrop::wave_backdrop,
 };
 use crate::{
     features::player::song_menu_items,
@@ -26,10 +25,11 @@ use crate::{
         AccountLikes, Connectivity, History, Library, Modals, MusicService, SavedKind, Services, YoutubeLibrary, modal_store::LibraryItemDetail,
         share_store,
     },
-    theme::{self, ActiveTheme as _},
+    theme::{self, ActiveTheme as _, layout},
     ui::{Button, DropdownMenu, MenuItem, OverlayScrollbar},
 };
 
+/// Two rows of the wall at its widest.
 const RECENT_LIMIT: usize = 20;
 
 /// What a context menu was opened on.
@@ -64,7 +64,7 @@ pub struct HomePage {
 }
 
 impl HomePage {
-    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(_window: &mut Window, cx: &mut Context<Self>) -> Self {
         let history = History::global(cx);
         let library = Library::global(cx);
         let connectivity = Connectivity::global(cx);
@@ -76,7 +76,7 @@ impl HomePage {
             feed_loading: false,
             mixes: Vec::new(),
             mixes_loading: false,
-            hero: cx.new(|cx| MyWaveHero::new(window, cx)),
+            hero: cx.new(|cx| MyWaveHero::new(cx)),
             menu: None,
             scroll: ScrollHandle::new(),
             online,
@@ -384,9 +384,9 @@ impl HomePage {
             .into_any_element()
     }
 
-    fn content(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn content(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         if self.feed.is_none() && self.feed_loading {
-            return home_page_skeleton(cx).into_any_element();
+            return home_page_skeleton(window, cx).into_any_element();
         }
         let mixes = self.visible_mixes(cx);
         let recent = self.recent(cx);
@@ -394,51 +394,36 @@ impl HomePage {
         if !self.mixes_loading && mixes.is_empty() && recent.is_empty() && feed.is_empty() {
             return self.failure(cx);
         }
-        let mixes_slot = self.mixes_loading || !mixes.is_empty();
         let albums = feed.albums.iter().cloned().map(Item::Album).collect();
         let popular = feed.tracks.iter().cloned().map(Item::Track).collect();
 
         let mixes = if self.mixes_loading {
-            Some(mixes_skeleton(cx).into_any_element())
+            Some(mixes_skeleton(window, cx).into_any_element())
         } else {
-            self.mixes_section(mixes, cx)
+            self.mixes_section(mixes, window, cx)
         };
-        let albums = self.shelf(
-            "home-albums",
-            "home.popularAlbums",
-            albums,
-            if mixes_slot { 22. } else { 14. },
-            cx,
-        );
-        let recent = self.shelf("home-recent", "home.jumpBackIn", recent, 22., cx);
+        let recent = self.wall("home-recent", "home.jumpBackIn", recent, 26., window, cx);
+        let albums = self.shelf("home-albums", "home.popularAlbums", albums, 30., window, cx);
         let title = match Services::global(cx).read(cx).current(cx) {
             MusicService::Youtube => "home.mostListened",
             MusicService::SoundCloud => "home.trendingBadge",
         };
-        let popular = self.shelf("home-popular", title, popular, 22., cx);
+        let popular = self.shelf("home-popular", title, popular, 30., window, cx);
 
         div()
             .relative()
             .w_full()
             .child(
                 div()
-                    .absolute()
-                    .top(px(-10.))
-                    .left_0()
-                    .right_0()
-                    .child(wave_backdrop(cx)),
-            )
-            .child(
-                div()
                     .relative()
                     .flex()
                     .flex_col()
                     .w_full()
-                    .pb(px(16.))
+                    .pb(layout::PAGE_EDGE)
                     .child(self.hero.clone())
+                    .children(recent)
                     .children(mixes)
                     .children(albums)
-                    .children(recent)
                     .children(popular),
             )
             .into_any_element()
@@ -446,8 +431,8 @@ impl HomePage {
 }
 
 impl Render for HomePage {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let content = self.content(cx);
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let content = self.content(window, cx);
         let menu = self.menu.clone().map(|(target, at)| {
             let items = self.menu_items(&target, cx);
             let view = cx.weak_entity();
@@ -474,7 +459,6 @@ impl Render for HomePage {
                     .size_full()
                     .overflow_y_scroll()
                     .track_scroll(&self.scroll)
-                    .pt(px(10.))
                     .child(content),
             )
             .child(OverlayScrollbar::new("home-scrollbar", &self.scroll))

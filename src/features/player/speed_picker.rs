@@ -70,11 +70,7 @@ fn step_button(
     cx: &App,
 ) -> gpui::Stateful<gpui::Div> {
     let colors = cx.colors();
-    let hover = if cx.theme().is_dark {
-        theme::white(0.16)
-    } else {
-        theme::black(0.1)
-    };
+    let hover = cx.colors().text_primary.opacity(0.16);
     div()
         .id(id)
         .flex()
@@ -82,7 +78,7 @@ fn step_button(
         .h(px(28.))
         .items_center()
         .justify_center()
-        .rounded(px(6.))
+        .rounded(crate::theme::radius::CONTROL)
         .bg(colors.fill_hover)
         .tip(label)
         .map(|b| {
@@ -143,7 +139,7 @@ impl RenderOnce for RulerControl {
             .px(px(10.))
             .items_center()
             .justify_center()
-            .rounded(px(6.))
+            .rounded(crate::theme::radius::CONTROL)
             .bg(colors.fill_hover)
             .text_size(theme::text::BODY)
             .font_weight(FontWeight::SEMIBOLD)
@@ -251,7 +247,7 @@ impl Render for SpeedPitchPicker {
                 svg()
                     .path("icons/mingcute/sparkles-fill.svg")
                     .size(px(13.))
-                    .text_color(gpui::rgb(0xfbbf24)),
+                    .text_color(cx.colors().text_primary),
             );
         let level = s.level;
 

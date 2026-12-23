@@ -154,7 +154,7 @@ impl<T: Clone + PartialEq + 'static> RenderOnce for SegmentedControl<T> {
             &track,
             active,
             SpringConfig::new(500., 38., 1.),
-            div().rounded(radius::CONTROL).bg(colors.fill_hover),
+            div().bg(colors.btn_primary_bg),
             cx,
         );
         let measured = pill.is_some();
@@ -165,7 +165,11 @@ impl<T: Clone + PartialEq + 'static> RenderOnce for SegmentedControl<T> {
             .map(|(ix, (value, label))| {
                 let is_active = active == Some(ix);
                 let on_change = self.on_change.clone();
-                let primary = colors.text_primary;
+                let hover = if is_active {
+                    colors.btn_primary_text
+                } else {
+                    colors.text_primary
+                };
                 div()
                     .id(("segment", ix))
                     .relative()
@@ -176,14 +180,16 @@ impl<T: Clone + PartialEq + 'static> RenderOnce for SegmentedControl<T> {
                     .rounded(radius::CONTROL)
                     .whitespace_nowrap()
                     .text_color(if is_active {
-                        colors.text_primary
+                        colors.btn_primary_text
                     } else {
                         colors.text_secondary
                     })
-                    .when(is_active && !measured, |this| this.bg(colors.fill_hover))
+                    .when(is_active && !measured, |this| {
+                        this.bg(colors.btn_primary_bg)
+                    })
                     .when(!self.disabled, |this| {
                         this.cursor_pointer()
-                            .hover(move |s| s.text_color(primary))
+                            .hover(move |s| s.text_color(hover))
                             .on_click(move |_, window, cx| {
                                 if let Some(on_change) = &on_change {
                                     on_change(&value, window, cx);

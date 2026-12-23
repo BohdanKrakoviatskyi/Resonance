@@ -61,11 +61,10 @@ impl Snapshot {
             cx.set_global(Theme::resolve(mode, WindowAppearance::Dark));
             Router::init(cx);
             state::init(cx);
-            // the accent store resolves the theme again from storage
-            cx.set_global(Theme::resolve(mode, WindowAppearance::Dark));
             crate::ui::init_text_input(cx);
             crate::ui::init_toasts(cx);
             crate::player::Player::init(cx);
+            state::press::init(cx);
             crate::bridge::init(cx);
         });
         let window = cx
@@ -143,7 +142,9 @@ impl Snapshot {
 
     /// Presses at the first point, moves through the others and lets go at the last.
     pub fn drag(&mut self, points: &[(f32, f32)]) {
-        let Some(&(x, y)) = points.first() else { return };
+        let Some(&(x, y)) = points.first() else {
+            return;
+        };
         self.hover(x, y);
         self.send(PlatformInput::MouseDown(MouseDownEvent {
             button: MouseButton::Left,
@@ -190,7 +191,11 @@ impl Snapshot {
 
     pub fn type_text(&mut self, text: &str) {
         for letter in text.chars() {
-            self.key(&if letter == ' ' { "space".to_owned() } else { letter.to_string() });
+            self.key(&if letter == ' ' {
+                "space".to_owned()
+            } else {
+                letter.to_string()
+            });
         }
     }
 
@@ -227,11 +232,18 @@ fn snapshot_ui_samples() {
                 .gap(px(16.))
                 .p(px(24.))
                 .child(Button::new("play").child("Play Музыка"))
-                .child(CoverImage::new("https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg").size(px(96.)).radius(px(12.)))
+                .child(
+                    CoverImage::new("https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg")
+                        .size(px(96.))
+                        .radius(crate::theme::radius::ITEM),
+                )
                 .child(Spinner::new())
         }
     }
-    for (mode, name) in [(ThemeMode::Dark, "samples-dark"), (ThemeMode::Light, "samples-light")] {
+    for (mode, name) in [
+        (ThemeMode::Dark, "samples-dark"),
+        (ThemeMode::Light, "samples-light"),
+    ] {
         let mut shot = Snapshot::open(480., 160., mode, |_, cx| cx.new(|_| Samples));
         shot.settle(Duration::from_secs(3));
         println!("{}", shot.save(name).display());

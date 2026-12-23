@@ -3,14 +3,14 @@
 use gpui::{
     AnyElement, App, Context, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
     SharedString, StatefulInteractiveElement as _, Styled as _, Window, canvas, div,
-    prelude::FluentBuilder as _, px, rgb, svg,
+    prelude::FluentBuilder as _, px, svg,
 };
 
 use super::modal::{ProfileModal, card_surface};
 use crate::{
     i18n::t,
     state::{Connectivity, Profile},
-    theme::{self, ActiveTheme as _, font, radius, text},
+    theme::{ActiveTheme as _, font, radius, text},
     ui::{CoverImage, Dialog, ScrollableText, UserAvatar},
 };
 
@@ -101,7 +101,12 @@ impl ProfileModal {
                         .p(px(3.5))
                         .rounded_full()
                         .bg(card_surface(cx))
-                        .child(div().size_full().rounded_full().bg(rgb(0x34c759))),
+                        .child(
+                            div()
+                                .size_full()
+                                .rounded_full()
+                                .bg(cx.colors().text_primary),
+                        ),
                 )
             });
 
@@ -282,7 +287,7 @@ impl ProfileModal {
                 .gap(px(8.))
                 .h(px(32.))
                 .px(px(12.))
-                .rounded_full()
+                .rounded(crate::theme::radius::CONTROL)
                 .bg(colors.fill)
                 .text_size(text::LABEL)
                 .font_weight(FontWeight::SEMIBOLD)
@@ -338,7 +343,6 @@ impl ProfileModal {
             .open(self.bio_open)
             .max_width(px(440.))
             .priority(260)
-            .backdrop(theme::black(0.4))
             .bg(crate::features::friends::card_surface(cx));
         let close = dismiss.clone();
         let dialog = dialog.on_close(move |_, cx| dismiss(cx));
@@ -411,7 +415,7 @@ impl ProfileModal {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .rounded(px(9.))
+                            .rounded(crate::theme::radius::CONTROL)
                             .cursor_pointer()
                             .hover(|s| s.bg(colors.fill))
                             .on_click(move |_, _, cx| close(cx))

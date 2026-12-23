@@ -1,4 +1,4 @@
-//! The right third of the bottom player: equalizer, speed, queue, volume and fullscreen.
+//! The last line of the sleeve: volume, equalizer, speed, queue and fullscreen.
 
 use std::{cell::Cell, rc::Rc};
 
@@ -48,7 +48,7 @@ fn shown(cx: &App) -> Shown {
     }
 }
 
-/// The buttons at the right end.
+/// The line of tools.
 pub(super) struct ToolsPane {
     shown: Shown,
     pub(super) open: Option<Picker>,
@@ -148,14 +148,14 @@ impl Render for ToolsPane {
             .flex()
             .size_full()
             .items_center()
-            .justify_end()
-            .gap(px(4.))
-            .pl(px(10.))
-            .pr(px(12.))
+            .gap(px(2.))
+            // the icons, not their boxes, stand on the text's edges
+            .ml(px(-6.))
+            .mr(px(-6.))
+            .child(div().flex_1().min_w_0().mr(px(12.)).child(volume))
             .child(eq)
             .child(speed)
             .child(queue)
-            .child(volume)
             .child(maximize)
     }
 }

@@ -70,6 +70,8 @@ pub(crate) struct Status(pub(crate) u16);
 
 /// Bytes of `url`: http(s), a local file (`file://` or a path) or an embedded `images/…` asset.
 pub(crate) async fn load_bytes(url: String) -> anyhow::Result<Vec<u8>> {
+    #[cfg(test)]
+    let url = snapshot_cover(url);
     if url.starts_with("images/") || url.starts_with("icons/") {
         return Assets::get(&url)
             .map(|file| file.data.into_owned())
@@ -95,6 +97,34 @@ pub(crate) async fn load_bytes(url: String) -> anyhow::Result<Vec<u8>> {
         }
     })
     .await?
+}
+
+/// Pictures of the network are replaced by those in the folder `LINER_SNAPSHOT_COVERS`, so that
+/// snapshots drawn without a connection still show covers.
+#[cfg(test)]
+fn snapshot_cover(url: String) -> String {
+    use std::hash::{Hash as _, Hasher as _};
+    let Some(folder) = std::env::var_os("LINER_SNAPSHOT_COVERS") else {
+        return url;
+    };
+    if !url.starts_with("http") {
+        return url;
+    }
+    let mut pictures: Vec<_> = std::fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .filter_map(|file| Some(file.ok()?.path()))
+        .collect();
+    pictures.sort();
+    if pictures.is_empty() {
+        return url;
+    }
+    let mut hash = std::hash::DefaultHasher::new();
+    // the same picture in another size has the same address up to its last part
+    url.split(['=', '?']).next().hash(&mut hash);
+    pictures[hash.finish() as usize % pictures.len()]
+        .display()
+        .to_string()
 }
 
 /// Runs cpu work on a blocking thread.

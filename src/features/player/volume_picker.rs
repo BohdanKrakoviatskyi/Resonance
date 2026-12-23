@@ -16,7 +16,7 @@ use super::{
 use crate::{
     i18n::t,
     player::{Player, volume},
-    theme::{self, ActiveTheme, radius},
+    theme::{ActiveTheme, radius},
     ui::TooltipExt as _,
 };
 
@@ -52,49 +52,33 @@ pub struct VolumeLook {
 }
 
 impl VolumeLook {
-    /// The bottom player's 80px bar.
+    /// The sleeve's bar: it takes the room the tools leave.
     pub fn mini(cx: &App) -> Self {
         let colors = cx.colors();
-        let dark = cx.theme().is_dark;
         Self {
             morph: false,
             low_below: 0.33,
             icon_size: px(18.),
-            button_width: px(28.),
+            button_width: px(30.),
             button_height: px(30.),
-            gap: px(4.),
+            gap: px(6.),
             icon_color: colors.text_secondary,
             icon_hover_color: colors.text_primary,
-            button_hover_bg: Some(if dark {
-                theme::white(0.09)
-            } else {
-                theme::black(0.05)
-            }),
+            button_hover_bg: Some(colors.fill),
             icon_opacity: 1.,
-            track_width: Some(px(80.)),
+            track_width: None,
             track_height: 4.,
             active_scale: 1.5,
-            track: if dark {
-                theme::white(0.18)
-            } else {
-                theme::black(0.1)
-            },
-            track_active: if dark {
-                theme::white(0.34)
-            } else {
-                theme::black(0.18)
-            },
-            fill: if dark {
-                colors.accent_brand
-            } else {
-                colors.accent_brand_text
-            },
+            track: colors.fill_strong,
+            track_active: colors.fill_strong,
+            fill: colors.text_primary,
             height: px(30.),
         }
     }
 
-    /// The `sm` picker of the fullscreen player: white, 22px icon.
-    pub fn fullscreen() -> Self {
+    /// The picker of the fullscreen player, with a 22px icon.
+    pub fn fullscreen(cx: &App) -> Self {
+        let colors = cx.colors();
         Self {
             morph: true,
             low_below: 0.4,
@@ -102,16 +86,16 @@ impl VolumeLook {
             button_width: px(24.),
             button_height: px(24.),
             gap: px(10.),
-            icon_color: theme::white(1.),
-            icon_hover_color: theme::white(1.),
+            icon_color: colors.text_primary,
+            icon_hover_color: colors.text_primary,
             button_hover_bg: None,
             icon_opacity: 0.8,
             track_width: None,
             track_height: 6.,
             active_scale: 1.35,
-            track: theme::white(0.18),
-            track_active: theme::white(0.28),
-            fill: theme::white(1.),
+            track: colors.fill_strong,
+            track_active: colors.fill_strong,
+            fill: colors.text_primary,
             height: px(24.),
         }
     }
@@ -240,7 +224,6 @@ impl RenderOnce for VolumeControl {
         let bar = div()
             .relative()
             .w_full()
-            .rounded(radius::FULL)
             .bg(if active {
                 look.track_active
             } else {
@@ -253,7 +236,6 @@ impl RenderOnce for VolumeControl {
                     .top_0()
                     .h_full()
                     .w(gpui::relative(level))
-                    .rounded(radius::FULL)
                     .bg(look.fill),
             )
             .with_spring(

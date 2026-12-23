@@ -1031,8 +1031,8 @@
       "system": "Système"
     },
     "accent": {
-      "title": "Couleur d’accentuation",
-      "description": "Boutons, curseurs et surlignages."
+      "title": "Couleur de la fenêtre",
+      "description": "Tirée de la pochette en cours de lecture, ou toujours la même."
     },
     "branding": {
       "title": "Logo",

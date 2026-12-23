@@ -998,8 +998,8 @@
       "system": "Sistema"
     },
     "accent": {
-      "title": "Colore d’accento",
-      "description": "Pulsanti, cursori ed evidenziazioni."
+      "title": "Colore della finestra",
+      "description": "Preso dalla copertina in riproduzione, o sempre lo stesso."
     },
     "branding": {
       "title": "Branding",

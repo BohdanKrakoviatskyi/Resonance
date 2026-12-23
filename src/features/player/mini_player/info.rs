@@ -1,28 +1,25 @@
-//! The left third of the bottom player: cover, title, artists, like and the track's menu.
+//! The printed part of the sleeve: the cover from edge to edge, the name, the artists and the
+//! track's menu.
 
 use std::time::Duration;
 
 use gpui::{
     Animation, AnimationExt as _, AnyElement, App, Context, FontWeight, IntoElement, MouseButton,
-    Pixels, Point, Render, SharedString, Subscription, Task, Window, div, prelude::*, px,
+    Pixels, Point, Render, SharedString, Subscription, Task, Window, div, prelude::*, px, size,
 };
 
-use super::{
-    super::{
-        controls::{ButtonLook, ControlButton, like_button},
-        crossfade_cover::CrossfadeCover,
-        song_menu::{MenuExtras, song_menu_items_with},
-    },
-    avatar::ArtistAvatar,
+use super::super::{
+    crossfade_cover::CrossfadeCover,
+    song_menu::{MenuExtras, song_menu_items_with},
 };
 use crate::{
     features::artist::ArtistLink,
     i18n::t,
     models::Track,
     player::Player,
-    state::{Library, Modal, Modals, lyrics_library},
-    theme::ActiveTheme,
-    ui::{DropdownMenu, ExplicitBadge, MenuItem, ScrollableText},
+    state::{Modal, Modals, lyrics_library},
+    theme::{self, ActiveTheme, layout, radius},
+    ui::{DropdownMenu, ExplicitBadge, MenuItem, house_cover},
     util::ease,
 };
 
@@ -33,53 +30,55 @@ fn open_fullscreen(cx: &mut App) {
 /// Cover, title and artists of the playing track.
 pub(super) struct InfoPane {
     track: Option<Track>,
-    liked: bool,
     /// The track that just left, for its way out, and how many swaps happened.
     left: Option<Track>,
     swaps: usize,
     pub(super) menu: Option<Point<Pixels>>,
     lyrics: bool,
     lyrics_task: Option<Task<()>>,
-    /// The background behind the pane.
-    pub(super) surface: gpui::Hsla,
-    _subscriptions: [Subscription; 4],
+    _player: Subscription,
 }
 
-fn current(cx: &App) -> (Option<Track>, bool) {
-    let track = Player::global(cx).read(cx).current_track().cloned();
-    let liked = track
-        .as_ref()
-        .is_some_and(|t| crate::state::is_liked(&t.id, cx));
-    (track, liked)
+fn current(cx: &App) -> Option<Track> {
+    Player::global(cx).read(cx).current_track().cloned()
+}
+
+/// The size of a name: as large as it can be and still end within three lines.
+fn name_size(name: &str, width: Pixels) -> Pixels {
+    let letters = name.chars().count() as f32;
+    let longest = name.split_whitespace().map(|w| w.chars().count()).max();
+    let longest = longest.unwrap_or(0).max(1) as f32;
+    // an average letter of the display cut is a little over half as wide as it is tall
+    let word = f32::from(width) / (longest * 0.6);
+    let largest = (f32::from(width) / 7.8).clamp(40., 64.);
+    let whole = if letters <= 26. {
+        largest
+    } else if letters <= 46. {
+        32.
+    } else {
+        26.
+    };
+    px(whole.min(word).max(22.).round())
 }
 
 impl InfoPane {
     pub(super) fn new(cx: &mut Context<Self>) -> Self {
         let player = Player::global(cx);
-        let library = Library::global(cx);
-        let _subscriptions = [
-            cx.observe(&player, |this, _, cx| this.refresh(cx)),
-            cx.observe(&library, |this, _, cx| this.refresh(cx)),
-            cx.observe(&crate::state::AccountLikes::global(cx), |this, _, cx| this.refresh(cx)),
-            cx.observe(&crate::state::YoutubeLibrary::global(cx), |this, _, cx| this.refresh(cx)),
-        ];
-        let (track, liked) = current(cx);
+        let _player = cx.observe(&player, |this, _, cx| this.refresh(cx));
         Self {
-            track,
-            liked,
+            track: current(cx),
             left: None,
             swaps: 0,
             menu: None,
             lyrics: false,
             lyrics_task: None,
-            surface: cx.colors().bg_primary,
-            _subscriptions,
+            _player,
         }
     }
 
     fn refresh(&mut self, cx: &mut Context<Self>) {
-        let (track, liked) = current(cx);
-        if track == self.track && liked == self.liked {
+        let track = current(cx);
+        if track == self.track {
             return;
         }
         let id = |track: &Option<Track>| track.as_ref().map(|t| t.id.clone());
@@ -90,7 +89,6 @@ impl InfoPane {
         } else {
             self.track = track;
         }
-        self.liked = liked;
         cx.notify();
     }
 
@@ -135,22 +133,17 @@ impl InfoPane {
         items
     }
 
-    /// Title over artists. `live` is the one that reacts; the leaving one is only drawn.
-    fn text(&self, track: Option<&Track>, live: bool, cx: &App) -> AnyElement {
+    /// The name over the artists. `live` is the one that reacts; the leaving one is only drawn.
+    fn text(&self, track: Option<&Track>, live: bool, width: Pixels, cx: &App) -> AnyElement {
         let colors = cx.colors();
         let title: SharedString = match track {
             Some(track) => track.title.clone().into(),
             None => t("player.nothing_playing"),
         };
         let explicit = track.is_some_and(|t| t.explicit);
-        let local = track.is_some_and(Track::is_local);
         let second = match track {
-            None => div()
-                .min_w_0()
-                .truncate()
-                .child(t("player.choose_track"))
-                .into_any_element(),
-            Some(track) if local || !live => div()
+            None => div().child(t("player.choose_track")).into_any_element(),
+            Some(track) if track.is_local() || !live => div()
                 .min_w_0()
                 .truncate()
                 .child(track.artists_line())
@@ -161,29 +154,28 @@ impl InfoPane {
                 .child(ArtistLink::new("mini-artists", track.artists.clone()))
                 .into_any_element(),
         };
-        let title = if live {
-            div()
-                .id("mini-title")
-                .flex()
-                .min_w_0()
-                .cursor_pointer()
-                .on_click(|_, _, cx| open_fullscreen(cx))
-                .child(ScrollableText::new("mini-title-text", title).fade_color(self.surface))
-                .into_any_element()
-        } else {
-            div().min_w_0().truncate().child(title).into_any_element()
-        };
+        let size = name_size(&title, width);
         div()
             .flex()
             .flex_col()
+            .w_full()
             .min_w_0()
             .child(
                 div()
-                    .flex()
-                    .min_w_0()
-                    .text_size(px(15.))
-                    .line_height(px(17.))
+                    .id(if live { "mini-title" } else { "mini-title-out" })
+                    .w_full()
+                    .font_family(theme::font::DISPLAY)
+                    .font_weight(FontWeight::EXTRA_BOLD)
+                    .text_size(size)
+                    .line_height(size)
+                    .pb(size * 0.14)
+                    .line_clamp(3)
+                    .text_ellipsis()
                     .text_color(colors.text_primary)
+                    .when(live && track.is_some(), |name| {
+                        name.cursor_pointer()
+                            .on_click(|_, _, cx| open_fullscreen(cx))
+                    })
                     .child(title),
             )
             .child(
@@ -191,27 +183,19 @@ impl InfoPane {
                     .flex()
                     .min_w_0()
                     .items_center()
-                    .gap(px(5.))
-                    .mt(px(3.))
-                    .text_size(px(13.))
-                    .line_height(px(15.))
-                    .font_weight(FontWeight::LIGHT)
-                    .text_color(colors.text_tertiary)
+                    .mt(px(9.))
+                    .text_size(px(17.))
+                    .line_height(px(22.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(colors.text_secondary)
                     .when(explicit, |line| {
                         line.child(
                             div()
                                 .flex_none()
-                                .mt(px(-2.))
+                                .mr(px(6.))
                                 .child(ExplicitBadge::new().md()),
                         )
                     })
-                    .children(track.filter(|_| !local).map(|track| {
-                        div().flex_none().mt(px(-2.)).child(ArtistAvatar::new(
-                            &track.artists,
-                            px(15.),
-                            self.surface,
-                        ))
-                    }))
                     .child(second),
             )
             .into_any_element()
@@ -219,36 +203,35 @@ impl InfoPane {
 }
 
 impl Render for InfoPane {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let cover_url: SharedString = self
-            .track
-            .as_ref()
-            .map_or("", Track::cover_url)
-            .to_owned()
-            .into();
-        let cover = div()
-            .id("mini-cover")
-            .flex_none()
-            .size(px(50.))
-            .cursor_pointer()
-            .on_click(|_, _, cx| open_fullscreen(cx))
-            .child(CrossfadeCover::new(
-                "mini-cover-image",
-                cover_url,
-                px(50.),
-                px(8.),
-            ));
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let side = layout::sleeve(window.viewport_size());
+        let width = side - 2. * super::EDGE;
+        let cover = match &self.track {
+            None => house_cover(size(side, side), cx).into_any_element(),
+            Some(track) => div()
+                .id("mini-cover")
+                .flex_none()
+                .size(side)
+                .cursor_pointer()
+                .on_click(|_, _, cx| open_fullscreen(cx))
+                .child(CrossfadeCover::new(
+                    "mini-cover-image",
+                    track.cover_url().to_owned(),
+                    side,
+                    radius::CONTROL,
+                ))
+                .into_any_element(),
+        };
 
-        let enter = Animation::new(Duration::from_millis(200)).with_easing(ease::out_quint_ui());
+        let enter = Animation::new(Duration::from_millis(240)).with_easing(ease::out_quint_ui());
         let incoming = div().flex().flex_col().min_w_0().relative();
-        let incoming = incoming.child(self.text(self.track.as_ref(), true, cx));
+        let incoming = incoming.child(self.text(self.track.as_ref(), true, width, cx));
         let swaps = self.swaps;
         let texts = div().relative().flex().flex_col().min_w_0();
         let texts = if swaps == 0 {
             texts.child(incoming)
         } else {
-            // the old one leaves upwards while the new one comes in from below
-            let leaving = self.text(self.left.as_ref(), false, cx);
+            let leaving = self.text(self.left.as_ref(), false, width, cx);
             texts
                 .child(
                     div()
@@ -257,26 +240,13 @@ impl Render for InfoPane {
                         .right_0()
                         .child(leaving)
                         .with_animation(("mini-text-out", swaps), enter.clone(), |text, t| {
-                            text.opacity(1. - t).top(px(-4. * t))
+                            text.opacity((1. - 2. * t).max(0.))
                         }),
                 )
                 .child(
-                    incoming.with_animation(("mini-text-in", swaps), enter, |text, t| {
-                        text.opacity(t).top(px(4. * (1. - t)))
-                    }),
+                    incoming
+                        .with_animation(("mini-text-in", swaps), enter, |text, t| text.opacity(t)),
                 )
-        };
-
-        let look = ButtonLook::mini(cx);
-        let like = match &self.track {
-            Some(track) if track.is_local() => None,
-            Some(track) => Some(like_button("mini-like", track, px(20.), look, cx)),
-            None => Some(ControlButton::new(
-                "mini-like",
-                "icons/mingcute/heart-line.svg",
-                px(20.),
-                look,
-            )),
         };
 
         let menu = self.menu.zip(self.track.clone()).map(|(at, track)| {
@@ -302,11 +272,8 @@ impl Render for InfoPane {
         div()
             .id("mini-info")
             .flex()
-            .size_full()
-            .items_center()
-            .gap(px(12.))
-            .pl(px(8.))
-            .pr(px(12.))
+            .flex_col()
+            .w_full()
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(|this, event: &gpui::MouseDownEvent, window, cx| {
@@ -316,8 +283,25 @@ impl Render for InfoPane {
                 }),
             )
             .child(cover)
-            .child(texts)
-            .children(like)
+            .child(div().px(super::EDGE).pt(px(20.)).child(texts))
             .children(menu)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::px;
+
+    use super::name_size;
+
+    #[test]
+    fn long_names_are_set_smaller() {
+        let size = |name| name_size(name, px(312.));
+        assert_eq!(size("Огни на шкале"), px(40.));
+        assert!(size("Электрификация всего") < px(40.));
+        assert_eq!(
+            size("Песня с очень длинным названием, концертная запись"),
+            px(26.)
+        );
     }
 }

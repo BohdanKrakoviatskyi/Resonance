@@ -21,11 +21,11 @@ use crate::{
 };
 
 /// Height of a row with its 2px margins.
-const ROW: f32 = 68.;
+const ROW: f32 = 56.;
 /// Rows built beyond each edge of the view.
 const OVERSCAN: usize = 8;
 /// `mx-[24px]` of the panel plus its `p-[4px]`.
-const PANEL_MARGIN: f32 = 24.;
+const PANEL_MARGIN: f32 = 18.;
 const PANEL_PADDING: f32 = 4.;
 const DRAG_START: f32 = 6.;
 const EDGE: f32 = 80.;
@@ -33,7 +33,7 @@ const MAX_SPEED: f32 = 22.;
 /// The click that ends a drag plays nothing.
 const CLICK_AFTER_DRAG: Duration = Duration::from_millis(100);
 /// Height of the banner before it has been laid out.
-const HERO_GUESS: f32 = 236.;
+const HERO_GUESS: f32 = 324.;
 
 /// A row held by the pointer.
 #[derive(Clone, Copy, Debug)]
@@ -389,8 +389,6 @@ impl PlaylistPage {
             .mx(px(PANEL_MARGIN))
             .mb(px(24.))
             .overflow_hidden()
-            .rounded(px(14.))
-            .bg(colors.fill_subtle)
             .p(px(PANEL_PADDING));
         if let Some(empty) = self.empty_state(window, cx) {
             return panel.child(empty);
@@ -477,11 +475,11 @@ mod tests {
 
     #[test]
     fn builds_rows_in_view_and_moves_the_others_aside() {
-        assert_eq!(window_of(-236., 700., 5000), 0..15);
-        assert_eq!(window_of(68_000., 680., 5000), 992..1018);
+        assert_eq!(window_of(-236., 700., 5000), 0..17);
+        assert_eq!(window_of(68_000., 680., 5000), 1206..1235);
         assert_eq!(window_of(900_000., 700., 10), 10..10);
-        assert_eq!(drop_slot(140., 1, 10), 1);
-        assert_eq!(drop_slot(200., 1, 10), 2);
+        assert_eq!(drop_slot(2.1 * ROW, 1, 10), 1);
+        assert_eq!(drop_slot(2.9 * ROW, 1, 10), 2);
         assert_eq!(drop_slot(9_000., 1, 10), 9);
         assert_eq!(shifted(2, 0, 2), ROW);
         assert_eq!(shifted(0, 2, 0), ROW);

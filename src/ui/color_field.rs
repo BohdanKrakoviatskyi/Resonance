@@ -119,7 +119,7 @@ impl RenderOnce for ColorField {
         let hues = [
             0xff0000, 0xffff00, 0x00ff00, 0x00ffff, 0x0000ff, 0xff00ff, 0xff0000,
         ];
-        let corner = px(10.);
+        let corner = crate::theme::radius::CONTROL;
         let segments = (0..6).map(|ix| {
             div()
                 .flex_1()

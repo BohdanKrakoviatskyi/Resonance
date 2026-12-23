@@ -1,11 +1,9 @@
-//! `ExplicitBadge.tsx`: the grey "E" tile.
+//! `ExplicitBadge.tsx`: the "E" tile.
 
 use gpui::{
     App, Bounds, IntoElement, ParentElement as _, RenderOnce, Styled as _, Window, canvas, div,
     fill, point, px, size,
 };
-
-use crate::theme::ActiveTheme as _;
 
 /// The E in a 10×10 box: left, top, width, height.
 const GLYPH: [(f32, f32, f32, f32); 4] = [
@@ -33,17 +31,17 @@ impl ExplicitBadge {
 }
 
 impl RenderOnce for ExplicitBadge {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
         let (side, glyph) = if self.medium { (15., 9.) } else { (13., 8.) };
-        let color = cx.colors().text_secondary;
+        // follows the text it stands in, which is reversed out in the row that plays
+        let color = window.text_style().color;
         div()
             .flex_none()
             .flex()
             .items_center()
             .justify_center()
             .size(px(side))
-            .rounded(px(3.))
-            .bg(cx.colors().fill_strong)
+            .bg(color.opacity(0.22))
             .child(
                 canvas(
                     |_, _, _| (),

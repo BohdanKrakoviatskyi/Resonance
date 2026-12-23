@@ -2,33 +2,51 @@
 
 use gpui::{
     AnyElement, App, Div, ElementId, FontWeight, Hsla, InteractiveElement, IntoElement,
-    ParentElement, RenderOnce, SharedString, Styled, Window, div, prelude::FluentBuilder as _, px,
-    relative,
+    ParentElement, Pixels, RenderOnce, SharedString, Styled, Window, div,
+    prelude::FluentBuilder as _, px, relative,
 };
 
 use crate::{
-    theme::{ActiveTheme as _, black, font, text, white},
+    theme::{ActiveTheme as _, font, text},
     ui::ScrollableText,
 };
 
-/// The 30px page name (`HERO_TITLE_CLASS`).
-pub fn hero_title(title: impl Into<SharedString>, cx: &App) -> Div {
+/// The name of a page, as large as its length allows, in at most two lines.
+pub fn page_title(title: impl Into<SharedString>, cx: &App) -> Div {
+    let title = title.into();
+    let size = match title.chars().count() {
+        0..=14 => 72.,
+        15..=26 => 56.,
+        _ => 42.,
+    };
     div()
         .min_w_0()
         .font_family(font::DISPLAY)
-        .font_weight(FontWeight::BOLD)
-        .text_size(px(30.))
-        .line_height(relative(1.15))
+        .font_weight(FontWeight::EXTRA_BOLD)
+        .text_size(px(size))
+        .line_height(relative(1.))
+        .pb(px(size * 0.14))
         .text_color(cx.colors().text_primary)
-        .truncate()
-        .child(title.into())
+        .line_clamp(2)
+        .text_ellipsis()
+        .child(title)
+}
+
+/// Paper and marks of a QR code: the lighter ink below the darker one, so that a phone reads it.
+pub fn qr_inks(cx: &App) -> (gpui::Hsla, gpui::Hsla) {
+    let colors = cx.colors();
+    if cx.theme().is_dark {
+        (colors.text_primary, colors.bg_canvas)
+    } else {
+        (colors.bg_canvas, colors.text_primary)
+    }
 }
 
 /// A static one-line subtitle (`HERO_SUBTITLE_CLASS`).
 pub fn hero_subtitle_line(subtitle: impl Into<SharedString>, cx: &App) -> Div {
     div()
         .min_w_0()
-        .text_size(text::HEADING)
+        .text_size(px(18.))
         .font_weight(FontWeight::NORMAL)
         .line_height(relative(1.3))
         .text_color(cx.colors().text_secondary)
@@ -55,7 +73,7 @@ impl HeroSubtitle {
 impl RenderOnce for HeroSubtitle {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         ScrollableText::new(self.id, self.text)
-            .text_size(text::HEADING)
+            .text_size(px(18.))
             .font_weight(FontWeight::NORMAL)
             .line_height(relative(1.3))
             .text_color(cx.colors().text_secondary)
@@ -100,7 +118,7 @@ impl RenderOnce for HeroMeta {
             .flex()
             .flex_wrap()
             .items_center()
-            .text_size(text::LABEL)
+            .text_size(text::TITLE)
             .font_weight(FontWeight::NORMAL)
             .line_height(relative(1.3))
             .text_color(cx.colors().text_secondary);
@@ -114,45 +132,36 @@ impl RenderOnce for HeroMeta {
     }
 }
 
-/// Layout of a hero button (`HERO_BUTTON_CLASS`).
+/// Side of the cover beside a page's name.
+pub const HERO_COVER: Pixels = px(208.);
+
+/// Layout of a button under a page's name.
 pub fn hero_button<E: Styled>(element: E) -> E {
     element
-        .h(px(32.))
-        .rounded(px(9.))
+        .h(px(40.))
+        .rounded(crate::theme::radius::CONTROL)
         .border_0()
         .text_size(text::LABEL)
+        .font_weight(FontWeight::SEMIBOLD)
         .flex()
         .flex_none()
         .items_center()
         .justify_center()
-        .gap(px(7.))
+        .gap(px(8.))
 }
 
-/// Fill and hover fill of the glass hero buttons (`HERO_GLASS_BUTTON_CLASS`).
-pub fn hero_glass_colors(cx: &App) -> (Hsla, Hsla) {
-    if cx.theme().is_dark {
-        (white(0.1), white(0.16))
-    } else {
-        (black(0.05), black(0.09))
-    }
+/// Fill and hover fill of the quiet buttons beside the main one.
+pub fn hero_fill_colors(cx: &App) -> (Hsla, Hsla) {
+    (cx.colors().fill, cx.colors().fill_hover)
 }
 
-/// Applies the glass fill to an element that has no hover style of its own.
-pub fn hero_glass_button<E: Styled + InteractiveElement>(element: E, cx: &App) -> E {
-    let (rest, hover) = hero_glass_colors(cx);
+/// Applies the quiet fill to an element that has no hover style of its own.
+pub fn hero_fill_button<E: Styled + InteractiveElement>(element: E, cx: &App) -> E {
+    let (rest, hover) = hero_fill_colors(cx);
     element.bg(rest).hover(move |style| style.bg(hover))
 }
 
-/// The glass surface of hero tiles (`HERO_GLASS_CLASS`).
-pub fn hero_glass(cx: &App) -> Hsla {
-    if cx.theme().is_dark {
-        white(0.09)
-    } else {
-        black(0.05)
-    }
-}
-
-/// 140px cover on the left; name, subtitle, facts and actions on the right.
+/// The cover on the left; name, subtitle, facts and actions on the right.
 #[derive(IntoElement, Default)]
 pub struct EntityHero {
     cover: Option<AnyElement>,
@@ -169,7 +178,7 @@ impl EntityHero {
         Self::default()
     }
 
-    /// Shown in the 140px box; round images with radius 10 yourself.
+    /// Shown in a box of [`HERO_COVER`].
     pub fn cover(mut self, cover: impl IntoElement) -> Self {
         self.cover = Some(cover.into_any_element());
         self
@@ -180,7 +189,7 @@ impl EntityHero {
         self
     }
 
-    /// Usually [`hero_title`].
+    /// Usually [`page_title`].
     pub fn title(mut self, title: impl IntoElement) -> Self {
         self.title = Some(title.into_any_element());
         self
@@ -221,11 +230,12 @@ pub(crate) fn action_row(actions: Vec<AnyElement>, trailing: Vec<AnyElement>) ->
 impl RenderOnce for EntityHero {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let has_actions = !self.actions.is_empty() || !self.trailing.is_empty();
-        div()
+        let header = div()
             .flex()
             .w_full()
             .min_w_0()
-            .gap(px(22.))
+            .items_end()
+            .gap(px(28.))
             .child(
                 div()
                     .relative()
@@ -233,9 +243,9 @@ impl RenderOnce for EntityHero {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .size(px(140.))
+                    .size(HERO_COVER)
                     .overflow_hidden()
-                    .rounded(px(10.))
+                    .rounded(crate::theme::radius::CONTROL)
                     .bg(self.cover_background.unwrap_or(cx.colors().border_alpha_14))
                     .children(self.cover),
             )
@@ -245,21 +255,22 @@ impl RenderOnce for EntityHero {
                     .flex_col()
                     .flex_1()
                     .min_w_0()
-                    // puts the cap height of the name level with the top of the cover
-                    .child(div().mt(px(-7.)).min_w_0().children(self.title))
+                    .child(div().min_w_0().children(self.title))
                     .when_some(self.subtitle, |column, subtitle| {
-                        column.child(div().mt(px(4.)).min_w_0().child(subtitle))
+                        column.child(div().mt(px(10.)).min_w_0().child(subtitle))
                     })
                     .when_some(self.meta, |column, meta| {
-                        column.child(div().mt(px(10.)).child(meta))
-                    })
-                    .when(has_actions, |column| {
-                        column.child(
-                            action_row(self.actions, self.trailing)
-                                .mt_auto()
-                                .pt(px(16.)),
-                        )
+                        column.child(div().mt(px(6.)).child(meta))
                     }),
-            )
+            );
+        div()
+            .flex()
+            .flex_col()
+            .w_full()
+            .min_w_0()
+            .child(header)
+            .when(has_actions, |hero| {
+                hero.child(action_row(self.actions, self.trailing).mt(px(24.)))
+            })
     }
 }

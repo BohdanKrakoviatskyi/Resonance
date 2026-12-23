@@ -1,10 +1,10 @@
 //! The banner of the playlist page: cover, name, facts and actions.
 
-use std::{path::PathBuf, sync::LazyLock, time::Duration};
+use std::time::Duration;
 
 use gpui::{
     AnyElement, Context, ExternalPaths, FontWeight, InteractiveElement as _, IntoElement,
-    ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, div,
+    ParentElement as _, StatefulInteractiveElement as _, Styled as _, div,
     prelude::FluentBuilder as _, px, relative, svg,
 };
 
@@ -17,27 +17,16 @@ use crate::{
     i18n::{t, t_with},
     player::Player,
     state::{Profile, SavedTracks, Services},
-    storage,
-    theme::{ActiveTheme as _, black, font, text, white},
+    theme::{ActiveTheme as _, font, radius, text},
     ui::{
-        Button, CoverBanner, CoverCollage, CoverImage, DropdownMenu, HeroMeta, LibraryCover,
-        LibraryCoverKind, MenuAlign, MenuItem, PlayIcon, Spinner, ToastOptions, ToastVariant,
-        banner_title, hero_button, hero_glass, hero_glass_colors, hero_subtitle_line, show_toast,
+        Button, CoverBanner, CoverCollage, CoverImage, DropdownMenu, HERO_COVER, HeroMeta,
+        LibraryCover, LibraryCoverKind, MenuAlign, MenuItem, PlayIcon, Spinner, ToastOptions,
+        ToastVariant, hero_button, hero_fill_colors, hero_subtitle_line, page_title, show_toast,
     },
     util::format,
 };
 
 /// A swatch of the likes artwork: the banner takes its colors from a picture, and cannot read svg.
-static LIKES_SWATCH: LazyLock<Option<SharedString>> = LazyLock::new(|| {
-    let path: PathBuf = storage::data_dir().join("covers").join("likes-banner.png");
-    let swatch = image::RgbImage::from_pixel(8, 8, image::Rgb([83, 77, 255]));
-    std::fs::create_dir_all(path.parent()?)
-        .and_then(|()| swatch.save(&path).map_err(std::io::Error::other))
-        .inspect_err(|error| log::warn!("likes banner swatch: {error}"))
-        .ok()?;
-    Some(format!("file://{}", path.display()).into())
-});
-
 const ADDED_FOR: Duration = Duration::from_millis(1200);
 
 impl PlaylistPage {
@@ -76,7 +65,7 @@ impl PlaylistPage {
         let Some(view) = &self.view else {
             return div().into_any_element();
         };
-        let corner = px(6.);
+        let corner = radius::CONTROL;
         let picture = if self.is_likes() {
             LibraryCover::new(LibraryCoverKind::Likes)
                 .radius(corner)
@@ -96,12 +85,12 @@ impl PlaylistPage {
                     )
                     .into_any_element(),
                 [one] => CoverImage::new(one.clone())
-                    .display_size(px(140.))
+                    .display_size(HERO_COVER)
                     .radius(corner)
                     .into_any_element(),
                 many => CoverCollage::new(many.to_vec())
                     .radius(corner)
-                    .display_size(px(140.))
+                    .display_size(HERO_COVER)
                     .into_any_element(),
             }
         };
@@ -110,6 +99,7 @@ impl PlaylistPage {
             return frame.into_any_element();
         }
         let busy = self.cover_busy;
+        let colors = cx.colors().clone();
         frame
             .id("playlist-cover")
             .on_drop::<ExternalPaths>(cx.listener(|this, paths: &ExternalPaths, _, cx| {
@@ -128,8 +118,8 @@ impl PlaylistPage {
                     .justify_center()
                     .gap(px(8.))
                     .rounded(corner)
-                    .bg(black(0.5))
-                    .text_color(white(1.))
+                    .bg(colors.btn_primary_bg.opacity(0.9))
+                    .text_color(colors.btn_primary_text)
                     .cursor_pointer()
                     .opacity(if busy { 1. } else { 0. })
                     .hover(|s| s.opacity(1.))
@@ -139,7 +129,7 @@ impl PlaylistPage {
                                 Spinner::new()
                                     .size(px(22.))
                                     .thickness(px(2.))
-                                    .color(white(1.)),
+                                    .color(colors.btn_primary_text),
                             )
                         } else {
                             overlay
@@ -147,7 +137,7 @@ impl PlaylistPage {
                                     svg()
                                         .path("icons/lu/lu-image-plus.svg")
                                         .size(px(24.))
-                                        .text_color(white(1.)),
+                                        .text_color(colors.btn_primary_text),
                                 )
                                 .child(
                                     div()
@@ -172,7 +162,7 @@ impl PlaylistPage {
                 .min_w_0()
                 .ml(px(-4.))
                 .px(px(4.))
-                .rounded(px(4.))
+                .rounded(crate::theme::radius::XS)
                 .bg(cx.colors().border_alpha_14)
                 .child(div().flex_1().min_w_0().child(editing.input.clone())),
         )
@@ -183,20 +173,20 @@ impl PlaylistPage {
         let title = title.unwrap_or_default();
         if let Some(editor) = self.editor(Field::Title, cx) {
             return editor
-                .h(px(50.))
-                .w(px(520.))
+                .h(px(64.))
+                .w(px(560.))
                 .max_w_full()
-                .font_family(font::DISPLAY_TIGHT)
-                .font_weight(FontWeight::BOLD)
-                .text_size(px(48.))
-                .line_height(relative(1.05))
+                .font_family(font::DISPLAY)
+                .font_weight(FontWeight::EXTRA_BOLD)
+                .text_size(px(56.))
+                .line_height(relative(1.))
                 .text_color(cx.colors().text_primary)
                 .into_any_element();
         }
         if self.is_likes() {
-            return banner_title(title, cx).into_any_element();
+            return page_title(title, cx).into_any_element();
         }
-        banner_title(title, cx)
+        page_title(title, cx)
             .id("playlist-title")
             .cursor_text()
             .on_click(cx.listener(|this, _, window, cx| this.edit(Field::Title, window, cx)))
@@ -252,7 +242,11 @@ impl PlaylistPage {
             .text(format::total_duration(view.total_ms));
         let saved = SavedTracks::global(cx);
         let saved = saved.read(cx);
-        if !self.is_likes() || !Services::global(cx).read(cx).offered(cx).is_empty() || !saved.enabled() || view.tracks.is_empty() {
+        if !self.is_likes()
+            || !Services::global(cx).read(cx).offered(cx).is_empty()
+            || !saved.enabled()
+            || view.tracks.is_empty()
+        {
             return meta;
         }
         let done = view
@@ -360,12 +354,7 @@ impl PlaylistPage {
     pub(super) fn render_hero(&mut self, cx: &mut Context<Self>) -> gpui::Div {
         let colors = cx.colors().clone();
         let empty = self.sorted.is_empty();
-        let color_source = if self.is_likes() {
-            LIKES_SWATCH.clone()
-        } else {
-            self.cover_url()
-        };
-        let (rest, hover) = hero_glass_colors(cx);
+        let (_rest, _hover) = hero_fill_colors(cx);
         let play = hero_button(Button::new("playlist-play"))
             .px(px(22.))
             .disabled(empty)
@@ -390,7 +379,7 @@ impl PlaylistPage {
         let search = search_field(
             "playlist-search",
             &self.search,
-            hero_glass(cx),
+            cx.colors().fill,
             count,
             ("icons/mingcute/close-circle-fill.svg", px(15.)),
             move |window, cx| {
@@ -406,15 +395,9 @@ impl PlaylistPage {
         } else {
             ("icons/mingcute/add-line.svg", colors.text_primary)
         };
-        let queue = hero_button(Button::new("playlist-add-to-queue"))
-            .secondary()
-            .bg(rest)
-            .hover_bg(hover)
-            .px(px(22.))
-            .text_color(colors.text_primary)
-            .icon(mark)
+        let queue = glass_square("playlist-add-to-queue", mark, cx)
             .icon_color(mark_color)
-            .label(t("playlist.add_to_queue"))
+            .tooltip(t("playlist.add_to_queue"))
             .disabled(empty)
             .on_click(cx.listener(|this, _, _, cx| this.add_to_queue(cx)));
         let recognize = batch_button(
@@ -422,8 +405,7 @@ impl PlaylistPage {
             glass_square("playlist-recognize", "icons/mingcute/mic-line.svg", cx),
             cx,
         );
-        let mut banner = CoverBanner::new("playlist-banner")
-            .color_source(color_source)
+        let mut banner = CoverBanner::new()
             .artwork(self.artwork(cx))
             .title(self.title(cx))
             .meta(self.meta(cx))
@@ -443,14 +425,14 @@ impl PlaylistPage {
     }
 }
 
-/// The 52×32 glass button with only an icon.
+/// The square button with only an icon.
 fn glass_square(id: &'static str, icon: &'static str, cx: &Context<PlaylistPage>) -> Button {
-    let (rest, hover) = hero_glass_colors(cx);
+    let (rest, hover) = hero_fill_colors(cx);
     hero_button(Button::new(id))
         .secondary()
         .bg(rest)
         .hover_bg(hover)
-        .w(px(52.))
+        .w(px(40.))
         .px(px(0.))
         .text_color(cx.colors().text_primary)
         .icon(icon)

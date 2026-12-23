@@ -132,7 +132,7 @@ impl RenderOnce for ScrollableText {
         let (overflow, at_end, generation) = (marquee.overflow, marquee.at_end, marquee.generation);
         let (from, to, duration) = (marquee.from, marquee.to, marquee.duration);
         let overflowing = overflow > 0.;
-        let ellipsis = self.no_fade && overflowing && !hovered && generation == 0;
+        let ellipsis = overflowing && !hovered && generation == 0;
         let color = self.fade.unwrap_or(cx.colors().bg_primary);
 
         let line = div().whitespace_nowrap().child(self.text.clone());
@@ -225,9 +225,10 @@ impl RenderOnce for ScrollableText {
             .when(!self.no_fade && moved && hovered, |d| {
                 d.child(edge(90.).left_0())
             })
-            .when(!self.no_fade && overflowing && !(hovered && at_end), |d| {
-                d.child(edge(270.).right_0())
-            })
+            .when(
+                !self.no_fade && overflowing && !ellipsis && !(hovered && at_end),
+                |d| d.child(edge(270.).right_0()),
+            )
             .on_hover(move |hovered, _, cx| {
                 own.update(cx, |own, cx| {
                     own.0 = *hovered;

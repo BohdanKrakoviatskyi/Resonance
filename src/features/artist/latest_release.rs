@@ -15,7 +15,7 @@ use crate::{
     models::{Release, ReleaseType},
     router::{CollectionKind, Preview},
     runtime,
-    theme::{ActiveTheme as _, black, radius, text, white},
+    theme::{ActiveTheme as _, radius, text},
     ui::{CoverImage, DropdownMenu, ExplicitBadge, PlayIcon, tooltip},
 };
 
@@ -111,14 +111,14 @@ impl RenderOnce for LatestReleaseCard {
                     .items_center()
                     .justify_center()
                     .rounded(radius::CONTROL)
-                    .bg(black(0.45))
+                    .bg(colors.btn_primary_bg)
                     .opacity(0.)
                     .group_hover("latest-play", |overlay| overlay.opacity(1.))
                     // the triangle's visual centre sits left of its box
                     .child(
                         div()
                             .pl(px(2.))
-                            .child(PlayIcon::new().size(px(16.)).color(white(1.))),
+                            .child(PlayIcon::new().size(px(16.)).color(colors.btn_primary_text)),
                     ),
             )
             .on_click(move |_, _, cx| play(cx));
@@ -154,7 +154,7 @@ impl RenderOnce for LatestReleaseCard {
                     .truncate()
                     .text_size(text::LABEL)
                     .line_height(px(21.))
-                    .font_weight(FontWeight::MEDIUM)
+                    .font_weight(FontWeight::SEMIBOLD)
                     .text_color(colors.text_primary)
                     .child(title.clone()),
             )
@@ -188,12 +188,9 @@ impl RenderOnce for LatestReleaseCard {
             .flex()
             .items_center()
             .gap(px(12.))
-            .p(px(8.))
+            .pt(px(12.))
             .pr(px(14.))
-            .rounded(radius::ITEM)
-            .bg(colors.bg_panel)
-            .border_1()
-            .border_color(colors.border_primary.opacity(0.5))
+            .pl(px(12.))
             .on_mouse_down(
                 MouseButton::Right,
                 move |event: &MouseDownEvent, window, cx| {

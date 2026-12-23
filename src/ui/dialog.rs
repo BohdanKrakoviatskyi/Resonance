@@ -288,7 +288,6 @@ impl RenderOnce for Dialog {
         let viewport = window.viewport_size();
         let colors = cx.colors().clone();
         let max_height = self.max_height.unwrap_or(viewport.height * 0.85);
-        let shadow = theme::dialog_shadow();
 
         let content = div().flex().flex_col().min_h_0().children(self.children);
         let body: AnyElement = if self.animate_height {
@@ -338,9 +337,8 @@ impl RenderOnce for Dialog {
             .max_h(max_height)
             .overflow_hidden()
             .rounded(radius::PANEL)
-            .bg(colors.surface_glass.opacity(1.).alpha(0.97))
+            .bg(colors.bg_panel)
             .text_color(colors.text_primary)
-            .shadow(shadow)
             .pt(self.padding_top);
         if let Some(min_height) = self.min_height {
             panel = panel.min_h(min_height);
@@ -358,7 +356,7 @@ impl RenderOnce for Dialog {
             .w(viewport.width)
             .h(viewport.height)
             .rounded(radius::ITEM)
-            .bg(self.backdrop.unwrap_or(theme::black(0.15)))
+            .bg(self.backdrop.unwrap_or(colors.bg_canvas.opacity(0.78)))
             // a press on the backdrop must not move the focus behind the dialog
             .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
             .on_click(move |event, window, cx| {

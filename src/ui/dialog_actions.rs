@@ -67,8 +67,9 @@ impl RenderOnce for DialogHeader {
                     .child(
                         div()
                             .text_size(theme::text::HEADING)
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .line_height(px(21.6))
+                            .font_family(theme::font::DISPLAY)
+                            .font_weight(FontWeight::EXTRA_BOLD)
+                            .line_height(px(32.))
                             .text_color(colors.text_primary)
                             .child(self.title),
                     )
@@ -246,7 +247,7 @@ impl RenderOnce for DialogButton {
         let (variant, text) = match self.variant {
             DialogButtonVariant::Primary => (ButtonVariant::Primary, colors.btn_primary_text),
             DialogButtonVariant::Secondary => (ButtonVariant::Secondary, colors.text_primary),
-            DialogButtonVariant::Danger => (ButtonVariant::Secondary, theme::white(1.)),
+            DialogButtonVariant::Danger => (ButtonVariant::Secondary, colors.bg_canvas),
         };
         let mut button = Button::new(self.id.clone())
             .variant(variant)
@@ -271,7 +272,7 @@ impl RenderOnce for DialogButton {
                 button = button
                     .bg(red)
                     .hover_bg(red.opacity(0.9))
-                    .text_color(theme::white(1.));
+                    .text_color(colors.bg_canvas);
             }
         }
         button.style().refine(&self.style);

@@ -3,10 +3,10 @@
 use std::{f32::consts::TAU, rc::Rc, sync::Arc, time::Duration};
 
 use gpui::{
-    Animation, AnimationExt, AnyElement, App, ClickEvent, Div, ElementId, FocusHandle, Hsla,
-    IntoElement, LineCap, LineJoin, MouseButton, PathBuilder, PathStyle, Pixels, Point, Refineable,
-    RenderOnce, SharedString, StrokeOptions, StyleRefinement, Window, canvas, div,
-    linear_color_stop, linear_gradient, point, prelude::*, px, svg,
+    Animation, AnimationExt, AnyElement, App, ClickEvent, Div, ElementId, FocusHandle, FontWeight,
+    Hsla, IntoElement, LineCap, LineJoin, MouseButton, PathBuilder, PathStyle, Pixels, Point,
+    Refineable, RenderOnce, SharedString, StrokeOptions, StyleRefinement, Window, canvas, div,
+    point, prelude::*, px, svg,
 };
 
 use crate::theme::{self, ActiveTheme, radius};
@@ -136,11 +136,11 @@ pub enum ButtonVariant {
     Secondary,
     /// Bordered.
     Outline,
-    /// Dark glass over artwork.
+    /// A patch of the ground over artwork.
     Glass,
-    /// White glass pill.
+    /// The ink over artwork.
     GlassPrimary,
-    /// Dark glass action.
+    /// A smaller patch over artwork.
     GlassAction,
 }
 
@@ -165,8 +165,6 @@ struct Look {
     hover_text: Hsla,
     border: Option<Hsla>,
     hover_opacity: Option<f32>,
-    gradient: Option<(f32, f32)>,
-    hover_gradient: Option<(f32, f32)>,
 }
 
 impl ButtonVariant {
@@ -179,24 +177,22 @@ impl ButtonVariant {
             hover_text: colors.text_primary,
             border: None,
             hover_opacity: None,
-            gradient: None,
-            hover_gradient: None,
         };
         match self {
             Self::Primary => Look {
                 bg: Some(colors.btn_primary_bg),
                 text: colors.btn_primary_text,
                 hover_text: colors.btn_primary_text,
-                hover_opacity: Some(0.9),
+                hover_opacity: Some(0.86),
                 ..base
             },
             Self::Secondary => Look {
-                bg: Some(colors.border_alpha_14),
-                hover_bg: Some(colors.border_alpha_33),
+                bg: Some(colors.fill),
+                hover_bg: Some(colors.fill_hover),
                 ..base
             },
             Self::Outline => Look {
-                border: Some(colors.border_alpha_14),
+                border: Some(colors.border_alpha_33),
                 hover_bg: Some(colors.border_alpha_14),
                 ..base
             },
@@ -205,31 +201,21 @@ impl ButtonVariant {
                 hover_bg: Some(colors.border_alpha_14),
                 ..base
             },
-            // no backdrop blur: the same gradient a little denser
+            // over artwork: a patch of the ground
             Self::Glass | Self::GlassAction => Look {
-                text: theme::white(1.),
-                hover_text: theme::white(1.),
-                gradient: Some((0.52, 0.42)),
-                hover_gradient: Some((0.66, 0.56)),
+                bg: Some(colors.bg_primary),
+                hover_bg: Some(colors.bg_elevated),
                 ..base
             },
             Self::GlassPrimary => Look {
-                bg: Some(theme::white(1.)),
-                hover_bg: Some(gpui::rgb(0xf0f0f2).into()),
-                text: theme::black(1.),
-                hover_text: theme::black(1.),
+                bg: Some(colors.btn_primary_bg),
+                text: colors.btn_primary_text,
+                hover_text: colors.btn_primary_text,
+                hover_opacity: Some(0.86),
                 ..base
             },
         }
     }
-}
-
-fn glass(alpha: (f32, f32)) -> gpui::Background {
-    linear_gradient(
-        135.,
-        linear_color_stop(theme::black(alpha.0), 0.),
-        linear_color_stop(theme::black(alpha.1), 1.),
-    )
 }
 
 /// A push button. `Styled` methods override the variant (height, padding, radius, width, colors).
@@ -394,13 +380,12 @@ impl ParentElement for Button {
 impl RenderOnce for Button {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let look = self.variant.look(cx);
-        let ring = cx.colors().text_primary.opacity(0.7);
+        let ring = cx.colors().text_primary.opacity(0.9);
         let focus = control_focus(&self.id, window, cx);
         let text = self.style.text.color.unwrap_or(look.text);
         let custom_text = self.style.text.color;
         let hover_text = self.hover_text.or(custom_text).unwrap_or(look.hover_text);
         let hover_bg = self.hover_bg.or(look.hover_bg);
-        let hover_gradient = look.hover_gradient.filter(|_| self.hover_bg.is_none());
         let corner = self
             .style
             .corner_radii
@@ -435,7 +420,8 @@ impl RenderOnce for Button {
             .rounded(radius::CONTROL)
             .border_1()
             .border_color(look.border.unwrap_or(gpui::transparent_black()))
-            .text_size(px(13.5))
+            .text_size(theme::text::LABEL)
+            .font_weight(FontWeight::SEMIBOLD)
             .line_height(px(16.))
             .whitespace_nowrap()
             .text_color(look.text);
@@ -447,9 +433,6 @@ impl RenderOnce for Button {
         };
         if let Some(bg) = look.bg {
             button = button.bg(bg);
-        }
-        if let Some(alpha) = look.gradient {
-            button = button.bg(glass(alpha));
         }
         button.style().refine(&self.style);
 
@@ -466,9 +449,6 @@ impl RenderOnce for Button {
                     s = s.text_color(hover_text);
                     if let Some(bg) = hover_bg {
                         s = s.bg(bg);
-                    }
-                    if let Some(alpha) = hover_gradient {
-                        s = s.bg(glass(alpha));
                     }
                     if let Some(opacity) = hover_opacity {
                         s = s.opacity(opacity);
@@ -597,7 +577,7 @@ impl RenderOnce for IconButton {
         let color = self.color.unwrap_or(colors.text_secondary);
         let hover_color = self.hover_color.unwrap_or(colors.text_primary);
         let hover_bg = self.hover_bg.unwrap_or(colors.fill);
-        let ring = colors.text_primary.opacity(0.7);
+        let ring = colors.text_primary.opacity(0.9);
         let focus = control_focus(&self.id, window, cx);
         let corner = self
             .style

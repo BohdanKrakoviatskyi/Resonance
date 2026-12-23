@@ -7,7 +7,7 @@ use gpui::{
 };
 
 use crate::{
-    theme::{ActiveTheme as _, radius, text, white},
+    theme::{ActiveTheme as _, radius, text},
     ui::{CoverImage, DropdownMenu, MenuItem},
 };
 
@@ -52,6 +52,7 @@ pub(super) fn square_card(
     let has_menu = !menu_items.is_empty();
     let group = SharedString::from(format!("release-card-{id}"));
     let colors = cx.colors().clone();
+    let ink = colors.text_primary;
 
     let cover = div()
         .relative()
@@ -59,7 +60,7 @@ pub(super) fn square_card(
         .aspect_square()
         .overflow_hidden()
         .rounded(radius::CONTROL)
-        .bg(colors.border_alpha_14)
+        .bg(colors.fill_hover)
         .when(!cover_url.is_empty(), |cover| {
             cover
                 .child(
@@ -73,7 +74,7 @@ pub(super) fn square_card(
                         .absolute()
                         .inset_0()
                         .rounded(radius::CONTROL)
-                        .group_hover(group.clone(), |overlay| overlay.bg(white(0.08))),
+                        .group_hover(group.clone(), |overlay| overlay.bg(ink.opacity(0.14))),
                 )
         });
 
@@ -95,7 +96,7 @@ pub(super) fn square_card(
                     div()
                         .truncate()
                         .text_size(text::LABEL)
-                        .font_weight(FontWeight::MEDIUM)
+                        .font_weight(FontWeight::SEMIBOLD)
                         .line_height(px(21.))
                         .text_color(colors.text_primary)
                         .child(title),

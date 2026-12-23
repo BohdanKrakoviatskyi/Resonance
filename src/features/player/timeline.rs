@@ -1,95 +1,19 @@
-//! `TimelineSlider.tsx`: the seek bar. It keeps its own clock, so that playback redraws the bar
-//! and not the player around it.
+//! The seek bar: a flat bar of ink with the elapsed time and the length under it.
+//! It keeps its own clock, so that playback redraws the bar and not the player around it.
 
 use std::time::Duration;
 
 use gpui::{
-    Animation, AnimationExt as _, App, Context, ElementId, EventEmitter, FontFeatures, Hsla,
-    IntoElement, Pixels, Render, SpringAnimation, SpringConfig, Subscription, Task, Window, div,
-    prelude::*, px,
+    Animation, AnimationExt as _, App, Context, ElementId, EventEmitter, FontWeight, IntoElement,
+    Render, Subscription, Task, Window, div, prelude::*, px, relative,
 };
 
 use super::drag::{DragPhase, DragSurface, fraction_x};
 use crate::{
     player::{Player, PlayerStatus},
-    theme::{self, ActiveTheme, radius},
+    theme::{self, ActiveTheme as _},
     util::{ease, format},
 };
-
-/// The height presets of the original.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum TimelineSize {
-    Xs,
-    Sm,
-    #[default]
-    Md,
-    Lg,
-}
-
-impl TimelineSize {
-    /// Container height, bar height and how much the bar thickens under the pointer.
-    fn metrics(self) -> (f32, f32, f32) {
-        match self {
-            Self::Xs => (16., 4., 1.5),
-            Self::Sm => (20., 5., 1.4),
-            Self::Md => (24., 6., 1.35),
-            Self::Lg => (28., 7., 1.3),
-        }
-    }
-}
-
-/// Sizes and colors of a [`Timeline`].
-#[derive(Clone, Copy, Debug)]
-pub struct TimelineStyle {
-    pub size: TimelineSize,
-    /// Overrides the preset's container height.
-    pub height: Option<Pixels>,
-    pub track: Hsla,
-    pub track_active: Hsla,
-    pub fill: Hsla,
-    /// The elapsed and total times beside the bar, in this color.
-    pub time_color: Option<Hsla>,
-}
-
-impl TimelineStyle {
-    /// The bottom player's thin bar with its times.
-    pub fn mini(cx: &App) -> Self {
-        let colors = cx.colors();
-        let dark = cx.theme().is_dark;
-        Self {
-            size: TimelineSize::Xs,
-            height: Some(px(14.)),
-            track: if dark {
-                theme::white(0.18)
-            } else {
-                theme::black(0.1)
-            },
-            track_active: if dark {
-                theme::white(0.34)
-            } else {
-                theme::black(0.18)
-            },
-            fill: if dark {
-                colors.accent_brand
-            } else {
-                colors.accent_brand_text
-            },
-            time_color: Some(colors.text_tertiary),
-        }
-    }
-
-    /// The fullscreen player's white bar; its times are drawn by the player itself.
-    pub fn fullscreen(_: &App) -> Self {
-        Self {
-            size: TimelineSize::Md,
-            height: None,
-            track: theme::white(0.16),
-            track_active: theme::white(0.3),
-            fill: theme::white(1.),
-            time_color: None,
-        }
-    }
-}
 
 /// The pointer moved over the bar while pressed (`None` once released).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -121,9 +45,8 @@ fn shown(cx: &App) -> Shown {
 
 /// The seek bar of the current track.
 pub struct Timeline {
-    style: fn(&App) -> TimelineStyle,
     shown: Shown,
-    /// The fill's last step: from, to, and which step it is.
+    /// The bar's last step: from, to, and which step it is.
     step: (f32, f32, usize),
     scrub: Option<u64>,
     hovered: bool,
@@ -134,11 +57,10 @@ pub struct Timeline {
 impl EventEmitter<TimelineScrub> for Timeline {}
 
 impl Timeline {
-    pub fn new(style: fn(&App) -> TimelineStyle, cx: &mut Context<Self>) -> Self {
+    pub fn new(cx: &mut Context<Self>) -> Self {
         let player = Player::global(cx);
         let _player = cx.observe(&player, |this, _, cx| this.refresh(cx));
         let mut this = Self {
-            style,
             shown: Shown::default(),
             step: (0., 0., 0),
             scrub: None,
@@ -221,10 +143,14 @@ impl Timeline {
     }
 }
 
+/// Height of the bar at rest and under the pointer, and of the area that can be grabbed.
+const BAR: f32 = 6.;
+const BAR_ACTIVE: f32 = 10.;
+const GRAB: f32 = 22.;
+
 impl Render for Timeline {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let style = (self.style)(cx);
-        let (container, bar, scale) = style.size.metrics();
+        let colors = cx.colors().clone();
         let duration = self.shown.duration_ms;
         let active = self.hovered || self.scrub.is_some();
         let elapsed = self
@@ -236,56 +162,32 @@ impl Render for Timeline {
             elapsed
         };
 
-        let time = |ms: u64, color: Hsla| {
+        let played = move |at: f32| {
             div()
-                .flex_none()
-                .w(px(36.))
-                .text_size(px(11.))
-                .line_height(px(11.))
-                .font_features(FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)])))
-                .text_color(color)
-                .child(format::duration(ms))
+                .absolute()
+                .top_0()
+                .left_0()
+                .h_full()
+                .w(relative(at))
+                .bg(colors.text_primary)
         };
-
-        let fill = div()
-            .absolute()
-            .left_0()
-            .top_0()
-            .h_full()
-            .rounded(radius::FULL)
-            .bg(style.fill);
         let fill = match self.scrub {
-            Some(at) if duration > 0 => fill
-                .w(gpui::relative(at as f32 / duration as f32))
-                .into_any_element(),
+            Some(at) if duration > 0 => played(at as f32 / duration as f32).into_any_element(),
             _ => {
                 let (from, to, step) = self.step;
-                fill.with_animation(
-                    ElementId::NamedInteger("timeline-step".into(), step as u64),
-                    Animation::new(Duration::from_millis(600))
-                        .with_easing(ease::out_quint_ui())
-                        .with_max_fps(30.),
-                    move |fill, t| fill.w(gpui::relative(from + (to - from) * t)),
-                )
-                .into_any_element()
+                div()
+                    .absolute()
+                    .inset_0()
+                    .with_animation(
+                        ElementId::NamedInteger("timeline-step".into(), step as u64),
+                        Animation::new(Duration::from_millis(400))
+                            .with_easing(ease::out_quint_ui())
+                            .with_max_fps(30.),
+                        move |area, t| area.child(played(from + (to - from) * t)),
+                    )
+                    .into_any_element()
             }
         };
-        let thickness = bar * if active { scale } else { 1. };
-        let track = div()
-            .relative()
-            .w_full()
-            .rounded(radius::FULL)
-            .bg(if active {
-                style.track_active
-            } else {
-                style.track
-            })
-            .child(fill)
-            .with_spring(
-                "timeline-bar",
-                SpringAnimation::new(SpringConfig::new(400., 30., 0.8)).to(thickness),
-                |track, height| track.h(px(height)),
-            );
 
         let this = cx.weak_entity();
         let seek = DragSurface::new("timeline-drag", move |phase, at, bounds, _, cx| {
@@ -296,34 +198,40 @@ impl Render for Timeline {
         div()
             .id("timeline")
             .flex()
-            .items_center()
+            .flex_col()
             .w_full()
-            .h(style.height.unwrap_or(px(container)))
-            .on_hover(cx.listener(|this, hovered, _, cx| {
-                this.hovered = *hovered;
-                cx.notify();
-            }))
-            .children(
-                style
-                    .time_color
-                    .map(|color| time(elapsed, color).flex().justify_end().pr(px(8.))),
+            .child(
+                div()
+                    .id("timeline-bar")
+                    .relative()
+                    .flex()
+                    .items_center()
+                    .h(px(GRAB))
+                    .cursor_pointer()
+                    .on_hover(cx.listener(|this, hovered, _, cx| {
+                        this.hovered = *hovered;
+                        cx.notify();
+                    }))
+                    .child(
+                        div()
+                            .relative()
+                            .w_full()
+                            .h(px(if active { BAR_ACTIVE } else { BAR }))
+                            .bg(colors.fill_strong)
+                            .child(fill),
+                    )
+                    .child(seek),
             )
             .child(
                 div()
-                    .relative()
                     .flex()
-                    .flex_1()
-                    .min_w_0()
-                    .h_full()
-                    .items_center()
-                    .cursor_pointer()
-                    .child(track)
-                    .child(seek),
-            )
-            .children(
-                style
-                    .time_color
-                    .map(|color| time(duration, color).pl(px(8.))),
+                    .justify_between()
+                    .text_size(theme::text::CAPTION)
+                    .line_height(px(17.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(colors.text_secondary)
+                    .child(format::duration(elapsed))
+                    .child(format::duration(duration)),
             )
     }
 }

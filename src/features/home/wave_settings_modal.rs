@@ -24,11 +24,29 @@ use crate::{
 };
 
 const WIDTH: f32 = 440.;
-const DISCOVERY: [WaveDiscovery; 3] = [
+pub(super) const DISCOVERY: [WaveDiscovery; 3] = [
     WaveDiscovery::Familiar,
     WaveDiscovery::Balanced,
     WaveDiscovery::Fresh,
 ];
+
+/// The name and the caption of each step of [`DISCOVERY`].
+pub(super) fn discovery_labels() -> [(SharedString, SharedString); 3] {
+    [
+        (
+            t("home.myWaveFamiliar"),
+            local("From likes", "Из лайков", "З уподобань"),
+        ),
+        (
+            t("home.myWaveBalanced"),
+            local("Your pace", "Ваш ритм", "Ваш темп"),
+        ),
+        (
+            t("home.myWaveFresh"),
+            local("With charts", "С чартами", "З чартами"),
+        ),
+    ]
+}
 
 pub struct WaveSettingsModal {
     open: bool,
@@ -129,7 +147,7 @@ impl WaveSettingsModal {
             .max_w_full()
             .py(px(7.))
             .px(px(14.))
-            .rounded(radius::FULL)
+            .rounded(radius::CONTROL)
             .text_size(theme::text::LABEL)
             .line_height(px(20.))
             .font_weight(FontWeight::MEDIUM)
@@ -235,20 +253,7 @@ impl WaveSettingsModal {
                     .with_easing(cubic_bezier(0.32, 0.72, 0., 1.)),
                 move |highlight, delta| highlight.left(px(from + (to - from) * delta)),
             );
-        let labels = [
-            (
-                t("home.myWaveFamiliar"),
-                local("From likes", "Из лайков", "З уподобань"),
-            ),
-            (
-                t("home.myWaveBalanced"),
-                local("Your pace", "Ваш ритм", "Ваш темп"),
-            ),
-            (
-                t("home.myWaveFresh"),
-                local("With charts", "С чартами", "З чартами"),
-            ),
-        ];
+        let labels = discovery_labels();
         let options = labels
             .into_iter()
             .enumerate()
@@ -337,7 +342,7 @@ impl Render for WaveSettingsModal {
             .items_center()
             .justify_center()
             .size(px(30.))
-            .rounded(px(9.))
+            .rounded(crate::theme::radius::CONTROL)
             .map(|close| {
                 if starting {
                     close.opacity(0.4)

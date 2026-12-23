@@ -23,7 +23,7 @@ use crate::{
             validate_draft,
         },
     },
-    theme::{self, ActiveTheme as _, font, radius, text},
+    theme::{ActiveTheme as _, font, radius, text},
     ui::{
         CoverImage, Spinner, TextInput, TextInputEvent, ToastOptions, ToastVariant, UserAvatar,
         show_toast, tooltip,
@@ -174,7 +174,7 @@ pub(super) fn camera_overlay(
         .items_center()
         .justify_center()
         .rounded(radius::ITEM)
-        .bg(theme::black(0.45))
+        .bg(cx.colors().bg_canvas.opacity(0.8))
         .cursor_pointer()
         .opacity(0.)
         .hover(|s| s.opacity(1.))
@@ -183,7 +183,7 @@ pub(super) fn camera_overlay(
             svg()
                 .path("icons/mingcute/camera-line.svg")
                 .size(px(size))
-                .text_color(theme::white(1.)),
+                .text_color(cx.colors().text_primary),
         )
         .into_any_element()
 }
@@ -520,7 +520,7 @@ impl ProfileModal {
                 .on_click(cx.listener(|this, _, _, cx| this.remove_image(ProfileImage::Avatar, cx)))
                 .child(icon("icons/mingcute/delete2-line.svg", 14., cx))
         });
-        surface(cx).flex_row().items_end().child(avatar).child(
+        surface().flex_row().items_end().child(avatar).child(
             div()
                 .flex()
                 .flex_col()
@@ -602,7 +602,7 @@ impl ProfileModal {
                         .child(sample.clone())
                 })
                 .collect::<Vec<_>>();
-        surface(cx)
+        surface()
             .child(heading(t("profile.edit.section_look"), None, None, cx))
             .children(preview)
             .child(
@@ -651,7 +651,7 @@ impl ProfileModal {
                 .text_color(colors.text_primary)
                 .child(input)
         };
-        let about = surface(cx)
+        let about = surface()
             .child(heading(t("profile.edit.section_about"), None, None, cx))
             .child(field(
                 t("profile.edit.display_name"),
@@ -685,7 +685,7 @@ impl ProfileModal {
                 cx,
             ));
         // Discord is proven with OAuth on Liner's server: there is nothing to connect here
-        let integrations = surface(cx)
+        let integrations = surface()
             .child(heading(
                 t("profile.edit.section_integrations"),
                 None,

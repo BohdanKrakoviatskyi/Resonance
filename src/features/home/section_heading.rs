@@ -1,37 +1,18 @@
-//! Port of `SectionHeading.tsx` and the heading of `DailyMixesSection.tsx`.
+//! The name of a shelf.
 
-use gpui::{
-    App, FontWeight, HighlightStyle, IntoElement, ParentElement as _, Pixels, SharedString,
-    Styled as _, StyledText, div, px,
-};
+use gpui::{App, FontWeight, IntoElement, ParentElement as _, SharedString, Styled as _, div, px};
 
-use crate::theme::{ActiveTheme as _, font};
+use crate::theme::{ActiveTheme as _, font, layout};
 
-/// The first word in the text color, the rest heavier in the accent.
-pub fn section_heading(
-    title: SharedString,
-    size: Pixels,
-    margin_top: f32,
-    cx: &App,
-) -> impl IntoElement {
-    let colors = cx.colors();
-    let accent = title.find(' ').map(|at| {
-        (
-            at + 1..title.len(),
-            HighlightStyle {
-                color: Some(colors.accent_brand_text),
-                font_weight: Some(FontWeight::BOLD),
-                ..Default::default()
-            },
-        )
-    });
+pub fn section_heading(title: SharedString, margin_top: f32, cx: &App) -> impl IntoElement {
     div()
         .mt(px(margin_top))
-        .px(px(24.))
-        .font_family(font::HEADING)
-        .text_size(size)
-        .line_height(size)
-        .text_color(colors.text_primary)
-        .whitespace_nowrap()
-        .child(StyledText::new(title).with_highlights(accent))
+        .px(layout::PAGE_EDGE)
+        .font_family(font::DISPLAY)
+        .font_weight(FontWeight::EXTRA_BOLD)
+        .text_size(px(28.))
+        .line_height(px(32.))
+        .text_color(cx.colors().text_primary)
+        .truncate()
+        .child(title)
 }

@@ -5,11 +5,11 @@ use gpui::{AnyElement, App, Context, IntoElement, Subscription, Window};
 use crate::{
     features::library::local::{
         text::storage_bytes,
-        track_page::{PageKind, TrackPage, empty_state, set_backdrop, square_button},
+        track_page::{PageKind, TrackPage, empty_state, square_button},
     },
     i18n::t,
     models::Track,
-    state::{CachedTracks, page_backdrop::BackdropOptions},
+    state::CachedTracks,
     ui::LibraryCoverKind,
 };
 
@@ -27,12 +27,7 @@ impl PageKind for Cached {
     fn create(_: &mut Window, cx: &mut Context<TrackPage<Self>>) -> (Self, Vec<Subscription>) {
         let store = CachedTracks::global(cx);
         let observed = cx.observe(&store, |this, _, cx| this.recompute(false, cx));
-        let backdrop = set_backdrop(
-            LibraryCoverKind::Cached.asset(),
-            BackdropOptions::default(),
-            cx,
-        );
-        (Self, vec![observed, backdrop])
+        (Self, vec![observed])
     }
 
     fn tracks(cx: &App) -> Vec<Track> {

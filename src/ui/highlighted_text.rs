@@ -5,8 +5,6 @@ use std::ops::Range;
 use gpui::{App, HighlightStyle, IntoElement, RenderOnce, SharedString, StyledText, Window};
 use unicode_normalization::{UnicodeNormalization as _, char::is_combining_mark};
 
-use crate::theme::ActiveTheme as _;
-
 /// Case and accents folded, typographic apostrophes and dashes made plain.
 fn fold_char(ch: char) -> impl Iterator<Item = char> {
     std::iter::once(ch)
@@ -76,9 +74,9 @@ impl HighlightedText {
 }
 
 impl RenderOnce for HighlightedText {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
         let mark = HighlightStyle {
-            background_color: Some(cx.colors().text_primary.opacity(0.16)),
+            background_color: Some(window.text_style().color.opacity(0.22)),
             ..Default::default()
         };
         let ranges = find_highlight_ranges(&self.text, &self.query);

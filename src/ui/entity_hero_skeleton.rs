@@ -7,7 +7,7 @@ use gpui::{
 
 use crate::{
     theme::{ActiveTheme as _, radius},
-    ui::{Skeleton, hero_subtitle_line, hero_title},
+    ui::{HERO_COVER, Skeleton, hero_subtitle_line, page_title},
 };
 
 /// [`crate::ui::EntityHero`] while the page loads; a preview fills in what is known.
@@ -42,18 +42,18 @@ impl EntityHeroSkeleton {
 pub(crate) fn button_block(width: f32) -> Skeleton {
     Skeleton::new()
         .id(("hero-button", width as u64))
-        .h(px(32.))
+        .h(px(40.))
         .w(px(width))
-        .rounded(px(9.))
+        .rounded(crate::theme::radius::CONTROL)
 }
 
 impl RenderOnce for EntityHeroSkeleton {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let subtitle = self.title.as_ref().and(self.subtitle);
         let title = match self.title {
-            Some(title) => hero_title(title, cx).mt(px(-7.)).into_any_element(),
+            Some(title) => page_title(title, cx).into_any_element(),
             None => Skeleton::new()
-                .h(px(24.))
+                .h(px(64.))
                 .w(relative(0.4))
                 .rounded(radius::CONTROL)
                 .into_any_element(),
@@ -66,7 +66,7 @@ impl RenderOnce for EntityHeroSkeleton {
                 .mt(px(8.))
                 .h(px(18.))
                 .w(relative(0.2))
-                .rounded(px(6.))
+                .rounded(crate::theme::radius::CONTROL)
                 .into_any_element(),
         };
         let buttons = |widths: [f32; 3], count: usize| {
@@ -83,19 +83,20 @@ impl RenderOnce for EntityHeroSkeleton {
         div()
             .flex()
             .w_full()
-            .gap(px(22.))
+            .items_end()
+            .gap(px(28.))
             .child(
                 div()
                     .relative()
                     .flex_none()
-                    .size(px(140.))
+                    .size(HERO_COVER)
                     .overflow_hidden()
-                    .rounded(px(10.))
+                    .rounded(crate::theme::radius::CONTROL)
                     .bg(cx.colors().border_alpha_14)
                     .child(self.cover.unwrap_or_else(|| {
                         Skeleton::new()
                             .size_full()
-                            .rounded(px(10.))
+                            .rounded(crate::theme::radius::CONTROL)
                             .into_any_element()
                     })),
             )
@@ -112,7 +113,7 @@ impl RenderOnce for EntityHeroSkeleton {
                             .mt(px(10.))
                             .h(px(14.))
                             .w(px(180.))
-                            .rounded(px(5.)),
+                            .rounded(crate::theme::radius::CONTROL),
                     )
                     .child(
                         div()

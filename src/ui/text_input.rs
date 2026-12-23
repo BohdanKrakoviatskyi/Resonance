@@ -538,20 +538,15 @@ impl Render for TextInput {
             shell = shell.items_center();
         }
         if !self.bare {
-            let edge = |light: f32, night: f32| {
-                if dark {
-                    theme::white(night)
-                } else {
-                    theme::black(light)
-                }
-            };
+            let ink = cx.colors().text_primary;
+            let edge = |light: f32, night: f32| ink.opacity(if dark { night } else { light });
             shell = shell.rounded(radius::ITEM).border_1().px(px(pad));
             shell = if self.rows.is_some() {
                 shell.py(px(10.))
             } else {
                 shell.h(px(height))
             };
-            let red: gpui::Hsla = gpui::rgb(0xef4444).into();
+            let red = cx.colors().accent_secondary;
             shell = if self.error {
                 shell.bg(red.opacity(0.12)).border_color(red.opacity(0.5))
             } else if self.transparent {

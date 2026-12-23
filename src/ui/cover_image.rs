@@ -11,7 +11,7 @@ use gpui::{
 };
 
 use crate::{
-    theme::{ActiveTheme as _, white},
+    theme::ActiveTheme as _,
     util::{blur, cover},
 };
 
@@ -247,11 +247,12 @@ impl RenderOnce for CoverImage {
             return base.children(failed(self.fallback, self.fallback_icon, window, cx));
         }
 
+        let ink = colors.text_primary;
         let overlay = self.hover_group.map(|group| {
             rounded(div(), corners)
                 .absolute()
                 .inset_0()
-                .group_hover(group, |style| style.bg(white(0.08)))
+                .group_hover(group, move |style| style.bg(ink.opacity(0.14)))
         });
 
         // vector assets go to GPUI's own renderer

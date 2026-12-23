@@ -128,7 +128,7 @@ pub mod modal_store;
 pub mod motion_prefs_store;
 pub mod notifications_store;
 pub mod overlay_settings_store;
-pub mod page_backdrop;
+pub mod press;
 pub mod profile;
 pub mod saved;
 pub mod saved_tracks_store;
@@ -146,7 +146,7 @@ pub mod youtube_sign_in_store;
 
 #[allow(unused_imports)]
 pub use self::{
-    accent_store::{Accent, accented},
+    accent_store::Accent,
     account_likes::AccountLikes,
     cached_tracks_store::{CachedTrack, CachedTracks},
     connectivity_store::{ConnectionIssue, Connectivity},
@@ -163,7 +163,7 @@ pub use self::{
     motion_prefs_store::MotionPrefs,
     notifications_store::Notifications,
     overlay_settings_store::OverlaySettings,
-    page_backdrop::PageBackdrop,
+    press::Press,
     profile::Profile,
     saved_tracks_store::SavedTracks,
     search_history_store::{SearchHistory, SearchHistoryItem},
@@ -184,16 +184,13 @@ pub fn stored_theme_mode() -> ThemeMode {
 
 /// Creates every store. Call once, after the theme and the router.
 pub fn init(cx: &mut App) {
-    let accent = install(Accent::load(), cx);
-    cx.observe(&accent, |_, cx| apply_theme(cx.window_appearance(), cx))
-        .detach();
-    apply_theme(cx.window_appearance(), cx);
+    install(Accent::load(), cx);
 
     install(MotionPrefs::load(), cx);
     install(SidebarPrefs::load(), cx);
     install(SearchHistory::load(), cx);
     install(Modals::default(), cx);
-    install(PageBackdrop::default(), cx);
+    install(Press::default(), cx);
     install(LyricsPrefs::load(), cx);
     install(DiscordSettings::load(), cx);
     install(DiscordLink::default(), cx);
@@ -229,12 +226,9 @@ pub fn init(cx: &mut App) {
 
 /// Resolves the theme again, after the system appearance or a setting changed.
 pub fn apply_theme(appearance: WindowAppearance, cx: &mut App) {
-    let mut theme = Theme::resolve(stored_theme_mode(), appearance);
-    if let Some(accent) = cx.try_global::<Handle<Accent>>() {
-        let accent = accent.0.read(cx).accent().to_owned();
-        theme.colors = accented(theme.colors, &accent, theme.is_dark);
-    }
-    cx.set_global(theme);
+    let resolved = Theme::resolve(stored_theme_mode(), appearance);
+    let print = cx.global::<Theme>().print;
+    cx.set_global(Theme::printed(resolved.mode, resolved.is_dark, print));
     cx.refresh_windows();
 }
 

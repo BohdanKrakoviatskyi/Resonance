@@ -65,7 +65,7 @@ impl Render for TextTooltip {
             .items_center()
             .h(px(30.))
             .px(px(12.))
-            .rounded(px(4.))
+            .rounded(crate::theme::radius::XS)
             .border_1()
             .border_color(colors.border_primary)
             .bg(colors.bg_elevated)
@@ -147,13 +147,9 @@ impl LinerBadges {
 
 impl RenderOnce for LinerBadges {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let tile = if cx.theme().is_dark {
-            white(0.07)
-        } else {
-            black(0.05)
-        };
-        // the cap height of the bundled SF Pro
-        let cap = self.fit.map(|size| size * 0.705);
+        let tile = cx.colors().text_primary.opacity(0.07);
+        // the cap height of the bundled Commissioner
+        let cap = self.fit.map(|size| size * 0.7);
         let badge_size = cap.map(|cap| cap * 0.84).or(self.size);
         div()
             .when(!self.badges.is_empty(), |strip| {
@@ -168,7 +164,11 @@ impl RenderOnce for LinerBadges {
                             .gap(cap * 0.22)
                             .px(cap * 0.2)
                             .rounded(cap * 0.32),
-                        None => strip.gap(px(5.)).px(px(6.)).py(px(3.)).rounded(px(8.)),
+                        None => strip
+                            .gap(px(5.))
+                            .px(px(6.))
+                            .py(px(3.))
+                            .rounded(crate::theme::radius::CONTROL),
                     })
             })
             .children(self.badges.into_iter().map(|badge| {

@@ -1,12 +1,12 @@
-//! `AppFrame.tsx`: where the sidebar, header, page, player and layers sit, and how they move.
+//! `AppFrame.tsx`: where the sleeve, header, page, rail and layers sit, and how they move.
 
 use std::time::{Duration, Instant};
 
 use gpui::{
     Animation, AnimationExt as _, AppContext as _, Context, DragMoveEvent, Entity, ExternalPaths,
     FocusHandle, InteractiveElement as _, IntoElement, Modifiers, MouseButton, MouseMoveEvent,
-    ParentElement as _, PathBuilder, Pixels, PlatformInput, Render, Styled as _, Subscription,
-    Window, canvas, div, point, prelude::FluentBuilder as _, px,
+    ParentElement as _, Pixels, PlatformInput, Render, Styled as _, Subscription, Window, div,
+    prelude::FluentBuilder as _, px,
 };
 
 use super::{
@@ -14,19 +14,18 @@ use super::{
     header::Header,
     layers::Layers,
     outlet::Outlet,
-    sidebar::Sidebar,
+    rail::Rail,
     toasts::{self, ImportCard},
-    window_controls::{uses_native_controls, window_controls_capsule, window_controls_notch},
+    window_controls::{uses_native_controls, window_controls_corner},
 };
 use crate::{
-    player::{Player, PlayerStatus},
+    player::Player,
     router::{Route, Router},
     state::Modals,
-    theme::{self, ActiveTheme as _, layout, radius},
+    theme::{ActiveTheme as _, layout},
     util::ease,
 };
 
-const GAP: f32 = 6.;
 const SLIDE: Duration = Duration::from_millis(280);
 
 /// A 0..1 value easing towards open or closed over [`SLIDE`].
@@ -66,7 +65,6 @@ impl Slide {
 /// The playback facts the frame's layout depends on.
 #[derive(Clone, Copy, Default, PartialEq)]
 struct Playing {
-    mini_player: bool,
     has_track: bool,
     fullscreen: bool,
 }
@@ -77,7 +75,6 @@ fn playing(cx: &gpui::App) -> Playing {
     let state = player.state();
     let has_track = player.current_track().is_some();
     Playing {
-        mini_player: has_track && state.status != PlayerStatus::Idle,
         has_track,
         fullscreen: state.fullscreen,
     }
@@ -85,7 +82,7 @@ fn playing(cx: &gpui::App) -> Playing {
 
 /// The main window's content.
 pub struct AppFrame {
-    sidebar: Entity<Sidebar>,
+    rail: Entity<Rail>,
     header: Entity<Header>,
     outlet: Entity<Outlet>,
     layers: Layers,
@@ -126,7 +123,7 @@ impl AppFrame {
         ]);
 
         Self {
-            sidebar: cx.new(Sidebar::new),
+            rail: cx.new(Rail::new),
             header: cx.new(Header::new),
             outlet: cx.new(|cx| Outlet::new(window, cx)),
             layers,
@@ -187,59 +184,20 @@ fn wake_hover(event: &DragMoveEvent<ExternalPaths>, window: &mut Window, cx: &mu
     });
 }
 
-/// The canvas color outside the 14px arc of one corner of the page.
-fn corner(right: bool, bottom: bool, color: gpui::Hsla) -> impl IntoElement {
-    let r = f32::from(layout::PAGE_RADIUS);
-    let paint = canvas(
-        |_, _, _| (),
-        move |bounds, (), window, _| {
-            let at = |x: f32, y: f32| {
-                let x = if right { r - x } else { x };
-                let y = if bottom { r - y } else { y };
-                bounds.origin + point(px(x), px(y))
-            };
-            let mut path = PathBuilder::fill();
-            path.move_to(at(0., 0.));
-            path.line_to(at(r, 0.));
-            // mirrored once, the arc runs the other way
-            path.arc_to(
-                point(px(r), px(r)),
-                px(0.),
-                false,
-                right != bottom,
-                at(0., r),
-            );
-            path.close();
-            if let Ok(path) = path.build() {
-                window.paint_path(path, color);
-            }
-        },
-    )
-    .size_full();
-    div()
-        .absolute()
-        .size(layout::PAGE_RADIUS)
-        .map(|d| if right { d.right_0() } else { d.left_0() })
-        .map(|d| if bottom { d.bottom_0() } else { d.top_0() })
-        .child(paint)
+/// A press beside the search popup closes it.
+fn close_search(_: &gpui::MouseDownEvent, _: &mut Window, cx: &mut gpui::App) {
+    Modals::global(cx).update(cx, |modals, cx| {
+        if modals.search_open {
+            modals.close_search(cx);
+        }
+    });
 }
 
 impl AppFrame {
-    /// The header, page, drawer and mini player.
+    /// The header, the page, the rail and the drawer.
     fn main_column(&mut self, width: Pixels, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let colors = cx.colors().clone();
         let search_open = Modals::global(cx).read(cx).search_open;
-        let fullscreen = self.playing.fullscreen;
-        let covered = self.layers.drawer.read(cx).inset();
-
-        let close_search = |_: &gpui::MouseDownEvent, _: &mut Window, cx: &mut gpui::App| {
-            Modals::global(cx).update(cx, |modals, cx| {
-                if modals.search_open {
-                    modals.close_search(cx);
-                }
-            });
-        };
-
+        let covered = self.layers.drawer.read(cx).inset().max(layout::RAIL);
         let page = div()
             .absolute()
             .top_0()
@@ -247,8 +205,6 @@ impl AppFrame {
             .left_0()
             .w(width - covered)
             .overflow_hidden()
-            .rounded(layout::PAGE_RADIUS)
-            .bg(colors.bg_primary)
             // the queue does not squeeze the page: it keeps its width and is clipped
             .child(
                 div()
@@ -256,41 +212,36 @@ impl AppFrame {
                     .top_0()
                     .bottom_0()
                     .left_0()
-                    .w(width)
-                    .child(
-                        div()
-                            .absolute()
-                            .inset_0()
-                            .child(self.layers.backdrop.clone()),
-                    )
-                    .child(div().relative().size_full().child(self.outlet.clone())),
-            )
-            .child(corner(false, false, colors.bg_canvas))
-            .child(corner(true, false, colors.bg_canvas))
-            .child(corner(false, true, colors.bg_canvas))
-            .child(corner(true, true, colors.bg_canvas));
-
+                    .w(width - layout::RAIL)
+                    .child(self.outlet.clone()),
+            );
         div()
             .flex()
             .flex_col()
             .flex_1()
             .min_w_0()
             .h_full()
-            .gap(px(4.))
-            .when(!fullscreen, |column| {
-                column.child(
-                    div()
-                        .flex_none()
-                        .capture_any_mouse_down(close_search)
-                        .child(self.header.clone()),
-                )
-            })
+            .child(
+                div()
+                    .flex_none()
+                    .capture_any_mouse_down(close_search)
+                    .child(self.header.clone()),
+            )
             .child(
                 div()
                     .relative()
                     .flex_1()
                     .min_h_0()
+                    .overflow_hidden()
                     .child(page)
+                    .child(
+                        div()
+                            .absolute()
+                            .top_0()
+                            .bottom_0()
+                            .right_0()
+                            .child(self.rail.clone()),
+                    )
                     // the page is guarded while search is open
                     .when(search_open, |area| {
                         area.child(
@@ -305,16 +256,6 @@ impl AppFrame {
                     // it places itself at the right edge and closes itself
                     .child(self.layers.drawer.clone()),
             )
-            .when(self.playing.mini_player, |column| {
-                column.child(
-                    div()
-                        .flex_none()
-                        .relative()
-                        .w_full()
-                        .capture_any_mouse_down(close_search)
-                        .child(self.layers.mini_player.clone()),
-                )
-            })
     }
 }
 
@@ -322,7 +263,6 @@ impl Render for AppFrame {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = cx.colors().clone();
         let viewport = window.viewport_size();
-        let edge_to_edge = window.is_maximized() || window.is_fullscreen();
         let login = *Router::global(cx).read(cx).current() == Route::Login;
         let fullscreen = self.playing.fullscreen;
         let slide = self.fullscreen.advance(fullscreen, window);
@@ -336,18 +276,14 @@ impl Render for AppFrame {
             .relative()
             .size_full()
             .overflow_hidden()
-            .when(!edge_to_edge, |root| root.rounded(radius::ITEM))
-            .bg(if fullscreen {
-                theme::black(1.)
-            } else {
-                colors.bg_canvas
-            });
+            .bg(colors.bg_canvas)
+            .text_color(colors.text_primary);
 
         let root = if login {
             let controls = if uses_native_controls(window) {
                 None
             } else {
-                Some(window_controls_capsule(window, cx))
+                Some(window_controls_corner(window, cx))
             };
             root.child(div().size_full().child(self.outlet.clone()))
                 .child(
@@ -356,42 +292,33 @@ impl Render for AppFrame {
                         .top_0()
                         .left_0()
                         .right_0()
-                        .h(px(32.)),
+                        .h(px(48.)),
                 )
-                .children(controls.map(|c| div().absolute().top(px(GAP)).right(px(GAP)).child(c)))
+                .children(controls.map(|c| div().absolute().top(px(14.)).right(px(14.)).child(c)))
                 .children(self.layers.overlays.iter().cloned())
         } else {
-            // window minus both paddings, the sidebar and the gap after it
-            let width = viewport.width - px(3. * GAP) - layout::SIDEBAR;
-            let strip_top = drag_area("window-top", window, cx)
-                .absolute()
-                .top_0()
-                .left_0()
-                .right_0()
-                .h(px(GAP));
-            let strip_logo = drag_area("window-logo", window, cx)
-                .absolute()
-                .top_0()
-                .left_0()
-                .w(px(2. * GAP) + layout::SIDEBAR)
-                .h(px(16.));
+            let sleeve = layout::sleeve(viewport);
             let row = div()
                 .flex()
                 .size_full()
-                .gap(px(GAP))
-                .p(px(GAP))
                 .child(
                     div()
-                        .relative()
                         .flex_none()
-                        .w(layout::SIDEBAR)
+                        .w(sleeve)
                         .h_full()
-                        .child(self.sidebar.clone()),
+                        .capture_any_mouse_down(close_search)
+                        .child(self.layers.sleeve.clone()),
                 )
-                .child(self.main_column(width, cx));
+                .child(self.main_column(viewport.width - sleeve, cx));
+            // the window can be taken by the top of the cover too
+            let strip = drag_area("window-top", window, cx)
+                .absolute()
+                .top_0()
+                .left_0()
+                .w(sleeve)
+                .h(px(28.));
             root.child(row)
-                .child(strip_top)
-                .child(strip_logo)
+                .child(strip)
                 .when(slide > 0., |root| {
                     root.child(
                         div()
@@ -401,8 +328,7 @@ impl Render for AppFrame {
                             .top(viewport.height * (1. - slide))
                             .h(viewport.height)
                             .overflow_hidden()
-                            .when(!edge_to_edge, |d| d.rounded(radius::ITEM))
-                            .bg(theme::black(1.))
+                            .bg(colors.bg_canvas)
                             .occlude()
                             .child(self.layers.fullscreen.clone()),
                     )
@@ -412,9 +338,9 @@ impl Render for AppFrame {
                     root.child(
                         div()
                             .absolute()
-                            .top(px(GAP))
-                            .right(px(GAP))
-                            .child(window_controls_notch(window, cx)),
+                            .top(px(14.))
+                            .right(px(14.))
+                            .child(window_controls_corner(window, cx)),
                     )
                 })
         };

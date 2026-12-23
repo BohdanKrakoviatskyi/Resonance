@@ -1120,8 +1120,8 @@
       "system": "Sistema"
     },
     "accent": {
-      "title": "Color de énfasis",
-      "description": "Botones, controles deslizantes y resaltados."
+      "title": "Color de la ventana",
+      "description": "Se toma de la portada de lo que suena, o se queda igual."
     },
     "branding": {
       "title": "Color de énfasis",

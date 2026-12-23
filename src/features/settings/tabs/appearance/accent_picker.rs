@@ -1,4 +1,5 @@
-//! `AccentPicker.tsx`: preset swatches, a color wheel for a custom one, and a gliding ring.
+//! `AccentPicker.tsx`: the inks of the playing cover, preset pairs of inks, a color wheel for a
+//! custom one, and a gliding frame.
 
 use std::{f32::consts::TAU, rc::Rc};
 
@@ -10,15 +11,15 @@ use gpui::{
 
 use crate::{
     state::{
-        Accent,
-        accent_store::{ACCENT_COLORS, MONO_ACCENT, accent_tones, is_custom_accent},
+        Accent, Press,
+        accent_store::{ACCENT_COLORS, FROM_COVER, MONO_ACCENT, is_custom_accent, print_of},
     },
-    theme::{self, ActiveTheme},
+    theme::ActiveTheme,
     ui::{ColorField, sync_layer, use_layer},
     util::ease,
 };
 
-const SIZE: f32 = 22.;
+const SIZE: f32 = 26.;
 const GAP: f32 = 10.;
 const RING_PAD: f32 = 4.;
 const RING_WIDTH: f32 = 2.;
@@ -118,9 +119,8 @@ impl AccentPicker {
             .occlude()
             .w(px(POPOVER_WIDTH))
             .p(px(14.))
-            .rounded(px(14.))
+            .rounded(crate::theme::radius::XL2)
             .bg(cx.colors().bg_panel)
-            .shadow(theme::shadow(12., 32., 0.35))
             .on_mouse_down_out(move |event, _, cx| {
                 // the swatches handle their own clicks
                 if !row.contains(&event.position) {
@@ -171,8 +171,10 @@ impl Render for AccentPicker {
 
         let dark = cx.theme().is_dark;
         let value = Accent::global(cx).read(cx).accent().to_owned();
-        let presets: Vec<&'static str> =
-            std::iter::once(MONO_ACCENT).chain(ACCENT_COLORS).collect();
+        let presets: Vec<&'static str> = [FROM_COVER, MONO_ACCENT]
+            .into_iter()
+            .chain(ACCENT_COLORS)
+            .collect();
         let custom = is_custom_accent(&value);
         let index = if custom {
             presets.len()
@@ -184,24 +186,41 @@ impl Render for AccentPicker {
             .absolute()
             .top(px(-RING_PAD))
             .size(px(HEIGHT))
-            .rounded_full()
             .border(px(RING_WIDTH))
-            .border_color(rgb(accent_tones(&value, dark).fill))
+            .border_color(cx.colors().text_primary)
             .with_spring(
                 "accent-ring",
-                SpringAnimation::new(SpringConfig::new(380., 38., 1.))
+                SpringAnimation::new(SpringConfig::new(420., 41., 1.))
                     .to(px(index as f32 * (SIZE + GAP) - RING_PAD)),
                 |ring, left| ring.left(left),
             );
 
+        let sleeve = Press::global(cx).read(cx).sleeve();
         let swatches = presets.into_iter().enumerate().map(|(ix, color)| {
+            let print = if color == FROM_COVER {
+                sleeve
+            } else {
+                print_of(color)
+            };
+            let inks = if dark { print.dark } else { print.light };
             div()
                 .id(("accent", ix))
+                .relative()
                 .flex_shrink_0()
                 .size(px(SIZE))
-                .rounded_full()
+                .overflow_hidden()
                 .cursor_pointer()
-                .bg(rgb(accent_tones(color, dark).fill))
+                .bg(inks.ink.color())
+                // a small sleeve: the ground rises in the corner of the ink
+                .child(
+                    div()
+                        .absolute()
+                        .left(px(SIZE * 0.25))
+                        .top(px(SIZE * 0.25))
+                        .size(px(SIZE * 1.5))
+                        .rounded_full()
+                        .bg(inks.ground.color()),
+                )
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.open = false;
                     this.set(color, cx);

@@ -5,14 +5,14 @@ use std::time::Duration;
 use gpui::{
     AnyElement, ClipboardItem, Context, FontWeight, InteractiveElement as _, IntoElement,
     ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _,
-    Subscription, Task, Window, div, prelude::FluentBuilder as _, px, relative, rgb, svg,
+    Subscription, Task, Window, div, prelude::FluentBuilder as _, px, relative, svg,
 };
 
 use crate::{
     i18n::t,
     player::{NerdStats, Player, StreamSource},
     state::{CachedTracks, Modal, Modals, YoutubeAuth},
-    theme::{self, ActiveTheme as _, black, radius, white},
+    theme::{self, ActiveTheme as _, black, radius},
     ui::{
         Dialog, DialogActions, DialogButton, DialogHeader, ToastOptions, ToastVariant, show_toast,
     },
@@ -410,13 +410,7 @@ impl StatsModal {
             )
             .children(copy)
             .into_any_element();
-        let cache_color = if stats.from_cache {
-            if dark { rgb(0x34d399) } else { rgb(0x059669) }.into()
-        } else if report.cached {
-            if dark { rgb(0x38bdf8) } else { rgb(0x0284c7) }.into()
-        } else {
-            colors.text_primary
-        };
+        let cache_color = colors.text_primary;
         let health = div()
             .flex()
             .items_center()
@@ -425,9 +419,9 @@ impl StatsModal {
                 div()
                     .flex_1()
                     .h(px(10.))
-                    .rounded(px(2.))
+                    .rounded(crate::theme::radius::XS)
                     .overflow_hidden()
-                    .bg(if dark { white(0.1) } else { black(0.15) })
+                    .bg(cx.colors().text_primary.opacity(0.1))
                     .child(
                         div()
                             .h_full()

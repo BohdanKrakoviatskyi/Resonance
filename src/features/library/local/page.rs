@@ -19,7 +19,7 @@ use crate::{
     theme::ActiveTheme as _,
     ui::{
         Button, Dialog, DialogActions, DialogButton, DialogHeader, LibraryCoverKind, ToastOptions,
-        ToastVariant, hero_button, hero_glass_colors, show_toast,
+        ToastVariant, hero_button, hero_fill_colors, show_toast,
     },
     util::format,
 };
@@ -78,7 +78,7 @@ impl PageKind for Local {
                     .into_any_element(),
             );
         }
-        let (rest, hover) = hero_glass_colors(cx);
+        let (rest, hover) = hero_fill_colors(cx);
         let plus = svg()
             .path("icons/mingcute/add-line.svg")
             .size(px(16.))

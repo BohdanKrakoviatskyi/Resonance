@@ -1,8 +1,8 @@
-//! `widgets/header`: history arrows on the left, the window controls on the right.
+//! `widgets/header`: the names of the pages, history arrows and the window controls.
 
 use gpui::{
-    Context, InteractiveElement as _, IntoElement, MouseButton, ParentElement as _, Render,
-    StatefulInteractiveElement as _, Styled as _, Subscription, Window, div,
+    Context, FontWeight, InteractiveElement as _, IntoElement, MouseButton, ParentElement as _,
+    Render, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div,
     prelude::FluentBuilder as _, px, svg,
 };
 
@@ -12,23 +12,99 @@ use super::{
 };
 use crate::{
     i18n::t,
-    router::Router,
-    theme::{ActiveTheme as _, radius},
+    router::{Route, Router, navigate},
+    state::Modals,
+    theme::{ActiveTheme as _, layout},
     ui::{TOOLTIP_DELAY, tooltip},
 };
 
-/// The 28px strip above the page.
+/// The strip above the page.
 pub struct Header {
-    _router: Subscription,
+    _subscriptions: [Subscription; 2],
 }
 
 impl Header {
     pub fn new(cx: &mut Context<Self>) -> Self {
         let router = Router::global(cx);
+        let modals = Modals::global(cx);
         Self {
-            _router: cx.observe(&router, |_, _, cx| cx.notify()),
+            _subscriptions: [
+                cx.observe(&router, |_, _, cx| cx.notify()),
+                cx.observe(&modals, |_, _, cx| cx.notify()),
+            ],
         }
     }
+}
+
+/// The name of a page; the current one is set heavy, in full ink.
+fn word(id: &'static str, label: &str, active: bool, cx: &gpui::App) -> gpui::Stateful<gpui::Div> {
+    let colors = cx.colors();
+    let ink = colors.text_primary;
+    div()
+        .id(id)
+        .flex_none()
+        .py(px(8.))
+        .cursor_pointer()
+        .text_size(px(17.))
+        .line_height(px(22.))
+        .font_weight(if active {
+            FontWeight::EXTRA_BOLD
+        } else {
+            FontWeight::SEMIBOLD
+        })
+        .text_color(if active { ink } else { colors.text_tertiary })
+        .hover(move |s| s.text_color(ink))
+        .on_mouse_down(MouseButton::Left, |_, window, cx| {
+            window.prevent_default();
+            cx.stop_propagation();
+        })
+        .child(t(label))
+}
+
+fn words(cx: &gpui::App) -> impl IntoElement + use<> {
+    let (search, settings) = {
+        let modals = Modals::global(cx).read(cx);
+        (modals.search_open, modals.settings_open)
+    };
+    // one name is marked at a time: search and settings lie over the page
+    let covered = search || settings;
+    let route = Router::global(cx).read(cx).current();
+    let home = *route == Route::Home;
+    let library = matches!(
+        route,
+        Route::Library
+            | Route::Playlist { .. }
+            | Route::LocalTracks
+            | Route::CachedTracks
+            | Route::SavedLikes
+    );
+    div()
+        .flex()
+        .flex_none()
+        .gap(px(24.))
+        .child(
+            word("nav-home", "common.sidebar.home", home && !covered, cx)
+                .on_click(|_, _, cx| navigate(Route::Home, cx)),
+        )
+        .child(
+            word("nav-search", "common.sidebar.search", search, cx).on_click(|_, _, cx| {
+                Modals::global(cx).update(cx, |modals, cx| modals.toggle_search(cx));
+            }),
+        )
+        .child(
+            word(
+                "nav-library",
+                "common.sidebar.library",
+                library && !covered,
+                cx,
+            )
+            .on_click(|_, _, cx| navigate(Route::Library, cx)),
+        )
+        .child(
+            word("nav-settings", "common.sidebar.settings", settings, cx).on_click(|_, _, cx| {
+                Modals::global(cx).update(cx, |modals, cx| modals.toggle_settings(cx));
+            }),
+        )
 }
 
 /// One history arrow.
@@ -47,8 +123,7 @@ fn arrow(
         .flex_none()
         .items_center()
         .justify_center()
-        .size(px(26.))
-        .rounded(radius::CONTROL)
+        .size(px(32.))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .map(|button| {
             if enabled {
@@ -76,8 +151,9 @@ impl Render for Header {
             .flex()
             .flex_none()
             .items_center()
-            .gap(px(8.))
-            .ml(px(8.))
+            .gap(px(2.))
+            .ml_auto()
+            .mr(px(16.))
             .child(
                 arrow(
                     "history-back",
@@ -110,23 +186,18 @@ impl Render for Header {
             div()
                 .flex()
                 .items_center()
-                .gap(px(10.))
-                .children(window_control_buttons(false, window, cx))
+                .gap(px(6.))
+                .children(window_control_buttons(window, cx))
         });
         drag_area("app-header", window, cx)
             .flex()
             .items_center()
-            .justify_between()
             .w_full()
-            .h(px(28.))
+            .h(layout::HEADER)
+            .pl(layout::PAGE_EDGE)
+            .pr(px(14.))
+            .child(words(cx))
             .child(history)
-            .child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .mr(px(6.))
-                    .children(controls),
-            )
+            .children(controls)
     }
 }

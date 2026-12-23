@@ -252,15 +252,11 @@ impl RenderOnce for Slider {
             self.max - self.min
         };
         let fraction = ((value - self.min) / range).clamp(0., 1.);
-        let dark = cx.theme().is_dark;
+        let _dark = cx.theme().is_dark;
         let colors = cx.colors();
         let (min, max, step, disabled) = (self.min, self.max, self.step, self.disabled);
         let group: SharedString = "slider".into();
-        let active_track = if dark {
-            theme::white(0.24)
-        } else {
-            theme::black(0.2)
-        };
+        let active_track = colors.text_primary.opacity(0.32);
 
         let pick: MoveHandler = {
             let (state, on_change) = (state.clone(), self.on_change.clone());
@@ -286,29 +282,49 @@ impl RenderOnce for Slider {
             })
         };
 
+        let slot = if dragging && !disabled {
+            active_track
+        } else {
+            colors.fill_strong
+        };
+        // a flat bar, inked up to a square mark
         let bar = div()
             .relative()
             .w_full()
-            .h(px(6.))
-            .rounded(radius::FULL)
-            .overflow_hidden()
-            .bg(if dragging && !disabled {
-                active_track
-            } else {
-                colors.fill_strong
-            })
-            .when(!disabled, |bar| {
-                bar.group_hover(group.clone(), move |s| s.bg(active_track))
-            })
+            .h(px(18.))
             .child(
                 div()
                     .absolute()
-                    .top_0()
-                    .bottom_0()
+                    .top(px(7.))
                     .left_0()
-                    .rounded(radius::FULL)
-                    .bg(colors.text_primary)
+                    .right_0()
+                    .h(px(4.))
+                    .rounded(radius::XS)
+                    .bg(slot)
+                    .when(!disabled, |bar| {
+                        bar.group_hover(group.clone(), move |s| s.bg(active_track))
+                    }),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .top(px(7.))
+                    .left_0()
+                    .h(px(4.))
+                    .rounded(radius::XS)
+                    .bg(colors.accent_brand_text)
                     .w(relative(fraction)),
+            )
+            .child(
+                div().absolute().top_0().left(relative(fraction)).child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left(px(-5. - 10. * (fraction - 0.5)))
+                        .w(px(10.))
+                        .h(px(18.))
+                        .bg(colors.accent_brand_text),
+                ),
             );
 
         let (on_change, on_release) = (self.on_change.clone(), self.on_release.clone());

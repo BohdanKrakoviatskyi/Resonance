@@ -6,6 +6,7 @@ mod assets;
 mod bridge;
 mod features;
 mod i18n;
+mod inks;
 mod innertube;
 mod lyrics;
 mod models;

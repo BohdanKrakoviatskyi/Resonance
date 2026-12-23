@@ -159,14 +159,13 @@ impl RenderOnce for ConfirmPill {
             (state.previous.clone(), state.swaps)
         };
 
-        let dark = cx.theme().is_dark;
         let colors = cx.colors();
-        let red: gpui::Hsla = gpui::rgb(if dark { 0xff453a } else { 0xff3b30 }).into();
-        let tint: gpui::Hsla = gpui::rgba(0xff3b301f).into();
+        let red = colors.accent_secondary;
+        let tint = red.opacity(0.12);
         let (bg, text) = match mode {
             Mode::Idle => (colors.fill, colors.text_secondary),
             Mode::Hover => (tint, red),
-            Mode::Armed => (red, theme::white(1.)),
+            Mode::Armed => (red, colors.bg_canvas),
         };
 
         // every label takes its width, none of its height
@@ -231,7 +230,7 @@ impl RenderOnce for ConfirmPill {
             .h(px(30.))
             .px(px(12.))
             .overflow_hidden()
-            .rounded(radius::FULL)
+            .rounded(radius::CONTROL)
             .bg(bg)
             .text_color(text)
             .text_size(theme::text::BODY)

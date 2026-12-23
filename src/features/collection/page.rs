@@ -6,7 +6,7 @@ use gpui::{
     Animation, AnimationExt as _, AppContext as _, Context, Entity, Focusable as _, FontWeight,
     InteractiveElement as _, IntoElement, ParentElement as _, Render, ScrollHandle, SharedString,
     StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window, div, point,
-    prelude::FluentBuilder as _, px, svg,
+    prelude::FluentBuilder as _, px,
 };
 
 use super::{
@@ -32,9 +32,9 @@ use crate::{
     },
     theme::{ActiveTheme as _, radius, text},
     ui::{
-        Button, CoverBanner, CoverImage, DropdownMenu, HeroMeta, HeroSubtitle, ListPanel,
-        MenuAlign, MenuItem, OverlayScrollbar, PlayIcon, TextInput, TextInputEvent, ToastOptions,
-        ToastVariant, banner_title, hero_subtitle_line, show_toast,
+        Button, CoverBanner, CoverImage, DropdownMenu, HERO_COVER, HeroMeta, HeroSubtitle,
+        ListPanel, MenuAlign, MenuItem, OverlayScrollbar, PlayIcon, TextInput, TextInputEvent,
+        ToastOptions, ToastVariant, hero_subtitle_line, page_title, show_toast,
     },
     util::format,
 };
@@ -43,9 +43,9 @@ use crate::{
 const OVERSCAN: f32 = 400.;
 /// The next page is asked for when this many rows are left below.
 const PAGE_AHEAD: usize = 20;
-const ROW: f32 = 64.;
+const ROW: f32 = 56.;
 /// A row without the artists line.
-const SHORT_ROW: f32 = 56.;
+const SHORT_ROW: f32 = 44.;
 
 pub struct CollectionPage {
     kind: CollectionKind,
@@ -683,25 +683,15 @@ impl CollectionPage {
         let found = (!self.query.is_empty()).then_some(self.visible.len());
         let search = search_field(&self.input, found, self.tracks.len(), cx);
 
-        let (glass, glass_hover) = crate::ui::hero_glass_colors(cx);
         let (icon, icon_color) = if self.added.is_some() {
             ("icons/mingcute/check-line.svg", colors.accent_brand_text)
         } else {
             ("icons/mingcute/add-line.svg", colors.text_primary)
         };
-        let queue = hero_sized(Button::new("collection-queue").secondary())
-            .px(px(22.))
-            .bg(glass)
-            .hover_bg(glass_hover)
+        let queue = glass_action("collection-queue", icon, 18., cx)
+            .icon_color(icon_color)
             .disabled(empty)
-            .child(
-                svg()
-                    .path(icon)
-                    .size(px(16.))
-                    .flex_none()
-                    .text_color(icon_color),
-            )
-            .child(t("common.add_to_queue"))
+            .tooltip(t("common.add_to_queue"))
             .on_click(cx.listener(|page, _, _, cx| page.add_to_queue(cx)));
 
         let current = self.sort;
@@ -755,9 +745,8 @@ impl CollectionPage {
         });
 
         let title = self.title();
-        let mut banner = CoverBanner::new("collection-banner")
-            .color_source(cover.clone())
-            .title(banner_title(title, cx))
+        let mut banner = CoverBanner::new()
+            .title(page_title(title, cx))
             .meta(meta)
             .action(play)
             .action(shuffle)
@@ -765,7 +754,11 @@ impl CollectionPage {
             .trailing(queue)
             .trailing(sort);
         if let Some(url) = cover {
-            banner = banner.artwork(CoverImage::new(url).display_size(px(140.)).radius(px(6.)));
+            banner = banner.artwork(
+                CoverImage::new(url)
+                    .display_size(HERO_COVER)
+                    .radius(crate::theme::radius::CONTROL),
+            );
         }
         if let Some(byline) = self.byline(data, cx) {
             banner = banner.subtitle(byline);

@@ -39,19 +39,19 @@ use crate::{
         modal_store::{LibraryItemDetail, RemoveLibraryDetail},
         share_store::{ShareKind, SharedItem, open_share},
     },
-    theme::{ActiveTheme as _, font, text},
+    theme::{ActiveTheme as _, font, layout, text},
     ui::{
         Button, CoverImage, OverlayScrollbar, PlayIcon, ScrollableRow, StickyHeader,
-        hero_subtitle_line,
+        hero_subtitle_line, page_title,
     },
     util::{cover, ease::cubic_bezier, format},
 };
 
 const STALE: Duration = Duration::from_secs(10 * 60);
 const SHOWN_TRACKS: usize = 5;
-const ROW: f32 = 64.;
+const ROW: f32 = 56.;
 /// The name pill appears once the name has scrolled away.
-const PILL_AFTER: f32 = 240.;
+const PILL_AFTER: f32 = 300.;
 
 type Cache = HashMap<String, (Instant, Arc<ArtistDetails>)>;
 
@@ -325,19 +325,9 @@ impl ArtistPage {
             .items_center()
             .gap(px(8.))
             .min_w_0()
-            .child(
-                div()
-                    .min_w_0()
-                    .truncate()
-                    .font_family(font::DISPLAY_TIGHT)
-                    .font_weight(FontWeight::BOLD)
-                    .text_size(px(48.))
-                    .line_height(relative(1.05))
-                    .text_color(colors.text_primary)
-                    .child(data.name.clone()),
-            )
+            .child(page_title(data.name.clone(), cx))
             .when(data.verified, |title| {
-                title.child(div().flex_none().pt(px(6.)).child(verified_badge(32.)))
+                title.child(div().flex_none().pt(px(6.)).child(verified_badge(32., cx)))
             });
 
         let (label, about) = (audience(data), bio(data));
@@ -419,7 +409,6 @@ impl ArtistPage {
             subtitle,
             actions,
             aside,
-            scrolled: -f32::from(self.scroll.offset().y),
         }
         .render(window, cx)
     }
@@ -615,7 +604,7 @@ impl ArtistPage {
                 div().size(px(24.)).child(
                     CoverImage::new(cover::sized(&url, 96))
                         .size(px(24.))
-                        .radius(px(12.)),
+                        .radius(crate::theme::radius::ITEM),
                 ),
             );
         }
@@ -637,8 +626,8 @@ impl ArtistPage {
                             .flex_col()
                             .flex_none()
                             .min_w_0()
-                            .px(px(24.))
-                            .pt(px(28.))
+                            .px(layout::PAGE_EDGE)
+                            .pt(px(36.))
                             .gap(px(40.))
                             .child(songs)
                             .children(albums)
@@ -722,9 +711,9 @@ fn card_cover(release: &Release) -> SharedString {
 fn section_title(title: SharedString, cx: &gpui::App) -> gpui::Div {
     div()
         .font_family(font::DISPLAY)
-        .text_size(px(22.))
-        .font_weight(FontWeight::MEDIUM)
-        .line_height(relative(1.5))
+        .text_size(px(28.))
+        .font_weight(FontWeight::EXTRA_BOLD)
+        .line_height(relative(1.1))
         .text_color(cx.colors().text_primary)
         .child(title)
 }

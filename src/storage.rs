@@ -34,7 +34,8 @@ fn storage() -> &'static Arc<Storage> {
     })
 }
 
-/// `~/Library/Application Support/liner-gpui` on macOS. `LINER_DATA_DIR` overrides it.
+/// The copy with the "Liner Notes" look keeps its own data, apart from the original player.
+/// `~/Library/Application Support/liner-notes` on macOS. `LINER_DATA_DIR` overrides it.
 pub fn data_dir() -> PathBuf {
     if let Some(dir) = std::env::var_os("LINER_DATA_DIR") {
         return PathBuf::from(dir);
@@ -45,7 +46,7 @@ pub fn data_dir() -> PathBuf {
     }
     dirs::data_dir()
         .unwrap_or_else(std::env::temp_dir)
-        .join("liner-gpui")
+        .join("liner-notes")
 }
 
 fn app_data_root_dir() -> PathBuf {

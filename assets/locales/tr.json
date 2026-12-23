@@ -998,8 +998,8 @@
       "system": "Sistem"
     },
     "accent": {
-      "title": "Vurgu rengi",
-      "description": "Düğmeler, kaydırıcılar ve vurgular."
+      "title": "Pencere rengi",
+      "description": "Çalan parçanın kapağından alınır ya da hep aynı kalır."
     },
     "branding": {
       "title": "Marka",

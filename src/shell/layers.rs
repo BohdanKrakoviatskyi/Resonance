@@ -2,7 +2,7 @@
 
 use gpui::{AnyView, AppContext as _, Context, Entity, Window};
 
-use super::{PageBackdropLayer, RightDrawer};
+use super::RightDrawer;
 use crate::{
     features::{
         connectivity::ConnectivityBanner,
@@ -23,8 +23,7 @@ use crate::{
 
 /// The entities the frame places around the page.
 pub(super) struct Layers {
-    pub backdrop: AnyView,
-    pub mini_player: AnyView,
+    pub sleeve: AnyView,
     pub drawer: Entity<RightDrawer>,
     pub fullscreen: AnyView,
     /// Search and the dialogs, bottom to top.
@@ -34,8 +33,7 @@ pub(super) struct Layers {
 impl Layers {
     pub fn new<T: 'static>(window: &mut Window, cx: &mut Context<T>) -> Self {
         Self {
-            backdrop: cx.new(|cx| PageBackdropLayer::new(window, cx)).into(),
-            mini_player: cx.new(|cx| MiniPlayer::new(window, cx)).into(),
+            sleeve: cx.new(|cx| MiniPlayer::new(window, cx)).into(),
             drawer: cx.new(|cx| RightDrawer::new(window, cx)),
             fullscreen: cx.new(|cx| FullscreenPlayer::new(window, cx)).into(),
             overlays: vec![

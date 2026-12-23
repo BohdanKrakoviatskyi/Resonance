@@ -1183,8 +1183,8 @@
       "system": "System"
     },
     "accent": {
-      "title": "Accent color",
-      "description": "Buttons, sliders and highlights."
+      "title": "Window colour",
+      "description": "Taken from the cover of what is playing, or kept the same."
     },
     "branding": {
       "title": "Branding",

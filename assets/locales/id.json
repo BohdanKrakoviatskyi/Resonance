@@ -1001,8 +1001,8 @@
       "system": "Sistem"
     },
     "accent": {
-      "title": "Warna aksen",
-      "description": "Tombol, penggeser, dan sorotan."
+      "title": "Warna jendela",
+      "description": "Diambil dari sampul lagu yang diputar, atau tetap sama."
     },
     "branding": {
       "title": "Branding",

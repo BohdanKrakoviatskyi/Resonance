@@ -10,7 +10,7 @@ use crate::{
     i18n::{t, t_with},
     models::Track,
     theme::{ActiveTheme as _, text},
-    ui::{TextInput, find_highlight_ranges, hero_glass},
+    ui::{TextInput, find_highlight_ranges},
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -111,12 +111,12 @@ pub fn search_field(
         .flex()
         .flex_none()
         .items_center()
-        .h(px(32.))
+        .h(px(40.))
         .w(px(220.))
         .gap(px(8.))
         .px(px(10.))
-        .rounded(px(9.))
-        .bg(hero_glass(cx))
+        .rounded(crate::theme::radius::CONTROL)
+        .bg(cx.colors().fill)
         .child(
             svg()
                 .path("icons/mingcute/search2-line.svg")

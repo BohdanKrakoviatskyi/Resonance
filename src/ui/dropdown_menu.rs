@@ -341,8 +341,8 @@ impl RenderOnce for DropdownMenu {
             let rows = self.items.into_iter().map(|item| {
                 let close = close.clone();
                 let (text, hover_bg, icon_color, icon_hover) = if item.danger {
-                    let red: gpui::Hsla = gpui::rgb(0xf87171).into();
-                    let tint: gpui::Hsla = gpui::rgba(0xef44441a).into();
+                    let red = colors.accent_secondary;
+                    let tint = red.opacity(0.12);
                     (red, tint, red, red)
                 } else {
                     (
@@ -412,7 +412,7 @@ impl RenderOnce for DropdownMenu {
                 .p(px(PADDING))
                 .max_h(px(max_height))
                 .overflow_y_scroll()
-                .rounded(px(11.))
+                .rounded(crate::theme::radius::ITEM)
                 // no backdrop blur: the panel color stays solid
                 .bg(colors.bg_panel)
                 .font_family(theme::font::SANS)

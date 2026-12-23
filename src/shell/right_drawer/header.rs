@@ -68,7 +68,7 @@ fn action(
         .justify_center()
         .w(px(36.))
         .h(px(32.))
-        .rounded(px(7.));
+        .rounded(crate::theme::radius::CONTROL);
     if active {
         button = button.bg(colors.fill_hover);
     }
@@ -120,9 +120,10 @@ pub(super) fn queue_header(cx: &App) -> impl IntoElement + use<> {
                 .child(
                     div()
                         .truncate()
-                        .text_size(px(16.))
-                        .line_height(px(20.))
-                        .font_weight(FontWeight::SEMIBOLD)
+                        .font_family(theme::font::DISPLAY)
+                        .text_size(px(30.))
+                        .line_height(px(36.))
+                        .font_weight(FontWeight::EXTRA_BOLD)
                         .text_color(colors.text_primary)
                         .child(i18n::t("player.queue")),
                 )
