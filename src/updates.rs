@@ -210,12 +210,17 @@ pub async fn check() -> Result<Option<Update>, UpdateError> {
         .json()
         .await?;
     let current = Version::parse(VERSION).expect("the package version is a semantic version");
-    Ok(newest(
+    Ok(newest_for_this_system(releases, &current))
+}
+
+/// The newest release holding the file this system installs, not the one of another system.
+fn newest_for_this_system(releases: Vec<Release>, current: &Version) -> Option<Update> {
+    newest(
         releases,
-        &current,
-        windows_file_name,
+        current,
+        |version| file_name(version).unwrap_or_default(),
         legacy_windows_file_name,
-    ))
+    )
 }
 
 /// Downloads an update, checks it and puts it beside the running executable.
