@@ -318,7 +318,8 @@ pub fn repeat_button(
         .on_click(|_, _, cx| Player::global(cx).update(cx, |p, cx| p.cycle_repeat(cx)))
 }
 
-/// Likes or unlikes a track in the player. The like of an account stays: it is only shown here.
+/// Likes or unlikes a track in the player. YouTube Music changes the account when the web
+/// session can; other account likes stay read-only.
 pub fn press_like(track: Track, cx: &mut App) {
     if !track.is_local() && !track.is_soundcloud() && YoutubeLibrary::can_mutate() {
         YoutubeLibrary::global(cx).update(cx, |library, cx| library.toggle_like(track, cx));

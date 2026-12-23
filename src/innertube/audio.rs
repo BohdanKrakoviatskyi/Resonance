@@ -51,6 +51,7 @@ const WHOLE_TIMEOUT: Duration = Duration::from_secs(300);
 /// A cached stream is dropped this long before its url expires.
 const EXPIRY_MARGIN: Duration = Duration::from_secs(5 * 60);
 const DISK_EXPIRY_MARGIN: Duration = Duration::from_secs(15 * 60);
+const NO_EXPIRE_TTL: Duration = Duration::from_secs(45 * 60);
 const MAX_CACHED_STREAMS: usize = 256;
 const DISK_CACHE_FILE: &str = "yt_stream_url_cache.json";
 const CLIENT_TIMEOUT: Duration = Duration::from_millis(850);
@@ -200,7 +201,11 @@ fn load_disk_cache(path: &Path) -> HashMap<String, AudioStream> {
         let Some(video_id) = to_video_id(&entry.video_id).map(str::to_owned) else {
             continue;
         };
-        let stream = entry.into_stream();
+        let saved_at_unix = entry.saved_at_unix;
+        let mut stream = entry.into_stream();
+        if stream.expires_at.is_none() {
+            stream.expires_at = from_unix(saved_at_unix.saturating_add(NO_EXPIRE_TTL.as_secs()));
+        }
         if disk_fresh(&stream, now) {
             streams.insert(video_id, stream);
         }
@@ -215,8 +220,15 @@ fn save_disk_cache(path: &Path, streams: &HashMap<String, AudioStream>) {
     let mut entries: Vec<PersistedStream> = streams
         .iter()
         .filter(|(_, stream)| !stream.client.contains("WEB_REMIX"))
-        .filter(|(_, stream)| disk_fresh(stream, now))
-        .map(|(video_id, stream)| PersistedStream::from_stream(video_id, stream, saved_at_unix))
+        .filter(|(_, stream)| stream.expires_at.is_none() || disk_fresh(stream, now))
+        .map(|(video_id, stream)| {
+            let mut stream = stream.clone();
+            if stream.expires_at.is_none() {
+                stream.expires_at =
+                    from_unix(saved_at_unix.saturating_add(NO_EXPIRE_TTL.as_secs()));
+            }
+            PersistedStream::from_stream(video_id, &stream, saved_at_unix)
+        })
         .collect();
     entries.sort_by_key(|entry| entry.expires_at_unix);
     if entries.len() > MAX_CACHED_STREAMS {
@@ -813,8 +825,12 @@ fn remember_resolved(video_id: &str, stream: AudioStream) {
         let mut state = STATE.lock();
         ensure_loaded(&mut state);
         state.streams.retain(|_, cached| fresh(cached, now));
-        if fresh(&stream, now) {
-            state.streams.insert(video_id.to_owned(), stream);
+        let mut cached = stream;
+        if cached.expires_at.is_none() {
+            cached.expires_at = Some(now + NO_EXPIRE_TTL);
+        }
+        if fresh(&cached, now) {
+            state.streams.insert(video_id.to_owned(), cached);
         }
         cap_streams(&mut state.streams);
         state.streams.clone()

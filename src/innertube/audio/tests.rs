@@ -487,6 +487,33 @@ fn disk_cache_drops_streams_within_fifteen_minutes_of_expiry() {
 }
 
 #[test]
+fn disk_cache_persists_streams_without_an_expiry() {
+    let path = temp_cache_path("no-expiry");
+    let now = SystemTime::now();
+    let mut stream = stream_with_expiry(now + Duration::from_secs(3600));
+    stream.expires_at = None;
+    let streams = HashMap::from([(ID.to_owned(), stream)]);
+    save_disk_cache(&path, &streams);
+    let loaded = load_disk_cache(&path);
+    let loaded_stream = loaded.get(ID).expect("persisted");
+    assert!(loaded_stream.expires_at.is_some());
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
+fn disk_cache_drops_streams_without_an_expiry_after_forty_five_minutes() {
+    let path = temp_cache_path("no-expiry-old");
+    let now = SystemTime::now();
+    let saved = unix_secs(now).unwrap();
+    let mut stream = stream_with_expiry(now + Duration::from_secs(3600));
+    stream.expires_at = None;
+    let entry = PersistedStream::from_stream(ID, &stream, saved.saturating_sub(46 * 60));
+    std::fs::write(&path, serde_json::to_vec(&vec![entry]).unwrap()).unwrap();
+    assert!(load_disk_cache(&path).is_empty());
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
 fn disk_cache_skips_web_remix_streams() {
     let path = temp_cache_path("web-remix");
     let now = SystemTime::now();

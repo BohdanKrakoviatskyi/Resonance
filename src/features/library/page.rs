@@ -137,7 +137,10 @@ impl LibraryPage {
     /// The account's playlists; a failure leaves them out, as in the original.
     fn ensure_youtube(&mut self, cx: &mut Context<Self>) {
         if youtube_session(cx).is_some() {
-            YoutubeLibrary::global(cx).update(cx, |library, cx| library.ensure(cx));
+            YoutubeLibrary::global(cx).update(cx, |library, cx| {
+                library.forgive(cx);
+                library.ensure(cx);
+            });
         }
     }
 

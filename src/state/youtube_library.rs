@@ -23,6 +23,7 @@ const MAX_PAGES: usize = 500;
 #[serde(rename_all = "camelCase", default)]
 struct Cache {
     account: Option<String>,
+    profile: Option<account::AccountInfo>,
     playlists: Vec<Release>,
     liked: Vec<Track>,
     playlist_tracks: HashMap<String, Vec<Track>>,
@@ -32,6 +33,7 @@ struct Cache {
 #[serde(rename_all = "camelCase")]
 struct CacheRef<'a> {
     account: Option<&'a str>,
+    profile: Option<&'a account::AccountInfo>,
     playlists: &'a [Release],
     liked: &'a [Track],
     playlist_tracks: &'a HashMap<String, Vec<Track>>,
@@ -40,29 +42,19 @@ struct CacheRef<'a> {
 /// What the views show as a toast.
 #[derive(Clone, Debug, PartialEq)]
 pub enum YoutubeLibraryEvent {
-    LikeConfirmed {
-        liked: bool,
-    },
+    LikeConfirmed { liked: bool },
     LikeUnverified,
     LikeFailed(innertube::Error),
-    PlaylistTrackAdded {
-        playlist_title: Option<String>,
-    },
-    PlaylistTrackRemoved {
-        playlist_title: Option<String>,
-    },
-    PlaylistUnverified {
-        add: bool,
-    },
-    PlaylistFailed {
-        add: bool,
-        error: innertube::Error,
-    },
+    PlaylistTrackAdded { playlist_title: Option<String> },
+    PlaylistTrackRemoved { playlist_title: Option<String> },
+    PlaylistUnverified { add: bool },
+    PlaylistFailed { add: bool, error: innertube::Error },
 }
 
 #[derive(Default)]
 pub struct YoutubeLibrary {
     account: Option<String>,
+    profile: Option<account::AccountInfo>,
     playlists: Vec<Release>,
     liked: Vec<Track>,
     playlist_tracks: HashMap<String, Vec<Track>>,
@@ -98,7 +90,10 @@ async fn fetch_liked() -> innertube::Result<Vec<Track>> {
     let mut next = None;
     for _ in 0..MAX_PAGES {
         let (page, token) = account::liked(next.take()).await?;
-        tracks.extend(page.into_iter().filter(|track| seen.insert(track.id.clone())));
+        tracks.extend(
+            page.into_iter()
+                .filter(|track| seen.insert(track.id.clone())),
+        );
         next = token;
         if next.is_none() {
             break;
@@ -134,6 +129,7 @@ pub(super) fn init(cx: &mut App) {
         && let Some(cache) = cached
     {
         store.account = cache.account;
+        store.profile = cache.profile;
         store.playlists = cache.playlists;
         store.liked = cache.liked;
         store.playlist_tracks = cache.playlist_tracks;
@@ -146,8 +142,11 @@ pub(super) fn init(cx: &mut App) {
         });
     }
     entity.update(cx, |this, cx| {
-        cx.observe(&YoutubeAuth::global(cx), |this: &mut YoutubeLibrary, _, cx| this.on_auth(cx))
-            .detach();
+        cx.observe(
+            &YoutubeAuth::global(cx),
+            |this: &mut YoutubeLibrary, _, cx| this.on_auth(cx),
+        )
+        .detach();
         if stored_session() {
             this.sync(cx, false);
         }
@@ -155,6 +154,10 @@ pub(super) fn init(cx: &mut App) {
 }
 
 impl YoutubeLibrary {
+    pub fn profile(&self) -> Option<&account::AccountInfo> {
+        self.profile.as_ref()
+    }
+
     pub fn playlists(&self) -> &[Release] {
         &self.playlists
     }
@@ -279,6 +282,7 @@ impl YoutubeLibrary {
     fn reset(&mut self) {
         self.generation += 1;
         self.account = None;
+        self.profile = None;
         self.playlists.clear();
         self.liked.clear();
         self.playlist_tracks.clear();
@@ -308,6 +312,7 @@ impl YoutubeLibrary {
             STORAGE_KEY,
             &CacheRef {
                 account: self.account.as_deref(),
+                profile: self.profile.as_ref(),
                 playlists: &self.playlists,
                 liked: &self.liked,
                 playlist_tracks: &self.playlist_tracks,
@@ -355,6 +360,7 @@ impl YoutubeLibrary {
                     Ok(info) => {
                         any_ok = true;
                         this.account = Some(account_key(info));
+                        this.profile = Some(info.clone());
                     }
                     Err(error) => failure = Some(error.clone()),
                 }
@@ -473,7 +479,7 @@ impl YoutubeLibrary {
     }
 
     pub fn ensure_playlist_tracks(&mut self, id: &str, force: bool, cx: &mut Context<Self>) {
-        if !force && self.playlist_tracks.get(id).is_some_and(|tracks| !tracks.is_empty()) {
+        if !force && self.playlist_tracks.contains_key(id) {
             return;
         }
         if !force && self.playlist_tasks.contains_key(id) {
@@ -688,6 +694,10 @@ mod tests {
         playlist_tracks.insert("PL1".to_owned(), vec![track("a", Some("item-1"))]);
         let cache = Cache {
             account: Some("Listener".into()),
+            profile: Some(account::AccountInfo {
+                name: "Listener".into(),
+                ..Default::default()
+            }),
             playlists: vec![Release {
                 id: "PL1".into(),
                 title: "Mix".into(),
@@ -700,7 +710,10 @@ mod tests {
         let raw = serde_json::to_string(&cache).unwrap();
         let parsed: Cache = serde_json::from_str(&raw).unwrap();
         assert_eq!(parsed, cache);
-        assert_eq!(parsed.playlist_tracks["PL1"][0].set_video_id.as_deref(), Some("item-1"));
+        assert_eq!(
+            parsed.playlist_tracks["PL1"][0].set_video_id.as_deref(),
+            Some("item-1")
+        );
     }
 
     #[test]
@@ -752,9 +765,29 @@ mod tests {
         assert_eq!(library.playlist_contains("PL1", "a"), Some(true));
         assert_eq!(library.playlist_contains("PL2", "a"), None);
         assert_eq!(
-            library.playlist_track("PL1", "a").unwrap().set_video_id.as_deref(),
+            library
+                .playlist_track("PL1", "a")
+                .unwrap()
+                .set_video_id
+                .as_deref(),
             Some("item-1")
         );
+    }
+
+    #[test]
+    fn applies_an_empty_playlist_and_adds_missing_metadata() {
+        let mut library = YoutubeLibrary::default();
+        library.apply_playlist(
+            "PL0",
+            CollectionDetails {
+                id: "PL0".into(),
+                title: "Empty".into(),
+                ..Default::default()
+            },
+        );
+        assert_eq!(library.playlist("PL0").unwrap().title, "Empty");
+        assert_eq!(library.tracks_for("PL0"), Some(&[][..]));
+        assert_eq!(library.playlist_contains("PL0", "a"), Some(false));
     }
 
     #[test]

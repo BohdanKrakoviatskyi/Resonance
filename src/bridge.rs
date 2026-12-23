@@ -10,15 +10,28 @@ use parking_lot::RwLock;
 use crate::{
     i18n::{t, t_with},
     models::Track,
-    player::{self, Player, PlayerEvent, PlayerStatus},
+    player::{self, Player, PlayerEvent, PlayerStatus, audio::buffer::CacheSink},
     state::{
         CachedTracks, History, Library, LocalTracks, SavedTracks, YoutubeLibrary,
-        YoutubeLibraryEvent,
+        YoutubeLibraryEvent, audio_cache::ProgressiveWriter,
     },
     ui::{ToastOptions, ToastVariant, show_toast},
 };
 
 type Paths = Arc<RwLock<HashMap<String, PathBuf>>>;
+
+struct ProgressiveSink(ProgressiveWriter);
+
+impl CacheSink for ProgressiveSink {
+    fn write(&self, offset: u64, bytes: &[u8]) {
+        self.0.write(offset, bytes);
+    }
+
+    fn finish(self: Box<Self>, ok: bool) {
+        let ProgressiveSink(writer) = *self;
+        writer.finish(ok);
+    }
+}
 
 const TICK: Duration = Duration::from_millis(500);
 /// A play counts from this much listening on, as in the original.
@@ -172,18 +185,46 @@ fn connect_files(cx: &mut App) {
         }
     })
     .detach();
+
+    let progressive = CachedTracks::global(cx).read(cx).progressive_cache();
+    let (finished_sender, mut finished) = mpsc::unbounded::<()>();
+    let starter = progressive.clone();
+    let sender = finished_sender.clone();
+    player::audio::buffer::set_progressive_cache(move |track, content_length| {
+        let cache = starter.clone();
+        let sender = sender.clone();
+        cache
+            .begin(track.clone(), content_length, move || {
+                let _ = sender.unbounded_send(());
+            })
+            .map(|writer| Box::new(ProgressiveSink(writer)) as Box<dyn CacheSink>)
+    });
+    let reader = progressive.clone();
+    let writer = progressive;
+    player::audio::buffer::set_head_cache(
+        move |video_id| reader.head_bytes(video_id),
+        move |video_id, bytes, total| writer.store_head_bytes(video_id, bytes, total),
+    );
+    cx.spawn(async move |cx| {
+        while finished.next().await.is_some() {
+            cx.update(|cx| {
+                CachedTracks::global(cx).update(cx, |cache, cx| cache.refresh(cx));
+            });
+        }
+    })
+    .detach();
 }
 
 fn connect_youtube_library(cx: &mut App) {
     let library = YoutubeLibrary::global(cx);
     cx.subscribe(&library, |_, event, cx| match event {
         YoutubeLibraryEvent::LikeConfirmed { liked } => {
-            let key = if *liked {
-                "common.added_to_favorites"
+            let (key, variant) = if *liked {
+                ("common.added_to_favorites", ToastVariant::Checkmark)
             } else {
-                "common.removed_from_favorites"
+                ("common.removed_from_favorites", ToastVariant::Info)
             };
-            show_toast(cx, t(key), ToastVariant::Checkmark, ToastOptions::default());
+            show_toast(cx, t(key), variant, ToastOptions::default());
         }
         YoutubeLibraryEvent::LikeUnverified => {
             show_toast(

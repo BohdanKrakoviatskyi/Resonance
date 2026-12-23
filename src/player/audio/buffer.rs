@@ -149,6 +149,7 @@ impl HttpSource {
         if let Some((bytes, total)) = head
             && !bytes.is_empty()
             && total > 0
+            && bytes.len() as u64 <= total
             && (content_length == 0 || total == content_length)
         {
             inner.received = bytes.len() as u64;

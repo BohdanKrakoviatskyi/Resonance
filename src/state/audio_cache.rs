@@ -258,7 +258,10 @@ impl AudioCache {
                 self.head_cache.remove(&key);
             }
         }
-        let cap = bytes.len().min(HEAD_LIMIT_BYTES);
+        let cap = bytes
+            .len()
+            .min(HEAD_LIMIT_BYTES)
+            .min(usize::try_from(total).unwrap_or(usize::MAX));
         self.head_cache
             .insert(video_id.to_owned(), (bytes[..cap].to_vec(), total));
     }
