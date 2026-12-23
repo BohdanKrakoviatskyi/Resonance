@@ -1,6 +1,6 @@
 [package]
 name = "resonance-gpui"
-version = "2.2.0"
+version = "2.0.0"
 edition = "2024"
 description = "Resonance Music Player: GPUI port on YouTube InnerTube"
 publish = false
