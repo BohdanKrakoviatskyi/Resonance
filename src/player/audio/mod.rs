@@ -5,6 +5,7 @@ pub mod buffer;
 pub mod decode;
 pub mod dsp;
 pub mod hls;
+mod opus;
 pub mod output;
 mod reverb;
 
