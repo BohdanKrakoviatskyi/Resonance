@@ -25,7 +25,11 @@ pub fn path() -> PathBuf {
 
 /// `None` when nobody signed in.
 pub fn read() -> Option<Credentials> {
-    read_from(&path())
+    read_first(&crate::storage::auth_paths(path()))
+}
+
+fn read_first(paths: &[PathBuf]) -> Option<Credentials> {
+    paths.iter().find_map(|path| read_from(path))
 }
 
 /// The account to ask for audio with, unless the listener turned that off.
@@ -101,6 +105,24 @@ mod tests {
         assert!(read_from(&path).is_none());
         std::fs::remove_file(&path).unwrap();
         assert!(read_from(&path).is_none());
+    }
+
+    #[test]
+    fn reads_a_legacy_path_when_the_current_one_is_absent() {
+        let dir = std::env::temp_dir();
+        let current = dir.join(format!("ytmusic-auth-current-{}.json", std::process::id()));
+        let legacy = dir.join(format!("ytmusic-auth-legacy-{}.json", std::process::id()));
+        let _ = std::fs::remove_file(&current);
+        let body = serde_json::json!({ "headers": { "Cookie": "a=b; __Secure-3PAPISID=secret" } });
+        std::fs::write(&legacy, body.to_string()).unwrap();
+        let credentials = read_first(&[current.clone(), legacy.clone()]).unwrap();
+        assert_eq!(cookie_value(&credentials.cookie, SAPISID), Some("secret"));
+        let unsigned = serde_json::json!({ "headers": { "Cookie": "a=b" } });
+        std::fs::write(&current, unsigned.to_string()).unwrap();
+        let credentials = read_first(&[current.clone(), legacy.clone()]).unwrap();
+        assert_eq!(cookie_value(&credentials.cookie, SAPISID), Some("secret"));
+        std::fs::remove_file(&current).unwrap();
+        std::fs::remove_file(&legacy).unwrap();
     }
 
     #[test]

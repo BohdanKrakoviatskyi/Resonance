@@ -125,16 +125,19 @@ async fn reads_many_tracks_50_per_request() {
 async fn builds_radio_from_the_queue() {
     let transport = fake(|_, _| {
         Ok(next(vec![
-            panel("aaaaaaaaaaa", "One", false),
-            panel("bbbbbbbbbbb", "Two", false),
-            panel("ccccccccccc", "Three", false),
+            panel("aaaaaaaaaaa", "Seed", false),
+            panel("bbbbbbbbbbb", "One", false),
+            panel("ccccccccccc", "Two", false),
+            panel("bbbbbbbbbbb", "One again", false),
+            panel("ddddddddddd", "Three", false),
         ]))
     });
-    let radio = radio_from(&transport, "aaaaaaaaaaa", 2).await.unwrap();
-    assert_eq!(titles(&radio), ["One", "Two"]);
+    let radio = radio_from(&transport, "aaaaaaaaaaa", 3).await.unwrap();
+    assert_eq!(titles(&radio), ["One", "Two", "Three"]);
     let (endpoint, body) = transport.calls.lock()[0].clone();
     assert_eq!(endpoint, "next");
     assert_eq!(body["playlistId"], "RDAMVMaaaaaaaaaaa");
+    assert_eq!(body["isAudioOnly"], true);
 }
 
 #[tokio::test]
