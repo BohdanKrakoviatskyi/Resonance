@@ -7,15 +7,21 @@
 
 use std::{
     collections::HashMap,
+    fs,
     future::Future,
     net::{IpAddr, Ipv4Addr, Ipv6Addr},
-    sync::{Arc, LazyLock, Once},
+    path::{Path, PathBuf},
+    sync::{
+        Arc, LazyLock, Once,
+        atomic::{AtomicU64, Ordering},
+    },
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use futures::{StreamExt, TryStreamExt, stream::FuturesUnordered};
 use parking_lot::Mutex;
 use reqwest::header;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use url::Url;
 
@@ -27,6 +33,7 @@ use super::{
     player_js::PlayerJsSolver,
     send_v4, visitor_data,
 };
+use crate::storage;
 
 /// What [`download_range`] answers.
 pub type Bytes = Vec<u8>;
@@ -43,6 +50,14 @@ const CHUNK_TIMEOUT: Duration = Duration::from_secs(30);
 const WHOLE_TIMEOUT: Duration = Duration::from_secs(300);
 /// A cached stream is dropped this long before its url expires.
 const EXPIRY_MARGIN: Duration = Duration::from_secs(5 * 60);
+const DISK_EXPIRY_MARGIN: Duration = Duration::from_secs(15 * 60);
+const MAX_CACHED_STREAMS: usize = 256;
+const DISK_CACHE_FILE: &str = "yt_stream_url_cache.json";
+const CLIENT_TIMEOUT: Duration = Duration::from_millis(850);
+const TV_TIMEOUT: Duration = Duration::from_millis(1200);
+const TV_COLD_TIMEOUT: Duration = Duration::from_millis(5000);
+const EMBEDDED_TIMEOUT: Duration = Duration::from_millis(1200);
+const STALL_TIMEOUT: Duration = Duration::from_secs(4);
 
 /// A playable audio url.
 #[derive(Clone, Debug, PartialEq)]
@@ -63,9 +78,167 @@ pub struct AudioStream {
 #[derive(Default)]
 struct State {
     streams: HashMap<String, AudioStream>,
+    loaded: bool,
 }
 
 static STATE: LazyLock<Mutex<State>> = LazyLock::new(Mutex::default);
+static INFLIGHT: LazyLock<Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>> =
+    LazyLock::new(Mutex::default);
+
+#[cfg(test)]
+pub(crate) static TEST_LOCK: Mutex<()> = Mutex::new(());
+
+#[cfg(test)]
+pub(crate) fn clear_state() {
+    let mut state = STATE.lock();
+    state.streams.clear();
+    state.loaded = true;
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PersistedStream {
+    video_id: String,
+    url: String,
+    mime_type: String,
+    bitrate: u32,
+    content_length: u64,
+    itag: u32,
+    client: String,
+    #[serde(default)]
+    expires_at_unix: Option<u64>,
+    #[serde(default)]
+    saved_at_unix: u64,
+}
+
+fn unix_secs(time: SystemTime) -> Option<u64> {
+    time.duration_since(UNIX_EPOCH)
+        .ok()
+        .map(|duration| duration.as_secs())
+}
+
+fn from_unix(secs: u64) -> Option<SystemTime> {
+    UNIX_EPOCH.checked_add(Duration::from_secs(secs))
+}
+
+fn disk_fresh(stream: &AudioStream, now: SystemTime) -> bool {
+    stream
+        .expires_at
+        .is_some_and(|expires| now + DISK_EXPIRY_MARGIN < expires)
+}
+
+impl PersistedStream {
+    fn from_stream(video_id: &str, stream: &AudioStream, saved_at_unix: u64) -> Self {
+        Self {
+            video_id: video_id.to_owned(),
+            url: stream.url.clone(),
+            mime_type: stream.mime_type.clone(),
+            bitrate: stream.bitrate,
+            content_length: stream.content_length,
+            itag: stream.itag,
+            client: stream.client.clone(),
+            expires_at_unix: stream.expires_at.and_then(unix_secs),
+            saved_at_unix,
+        }
+    }
+
+    fn into_stream(self) -> AudioStream {
+        AudioStream {
+            url: self.url,
+            mime_type: self.mime_type,
+            bitrate: self.bitrate,
+            content_length: self.content_length,
+            itag: self.itag,
+            client: self.client,
+            expires_at: self.expires_at_unix.and_then(from_unix),
+        }
+    }
+}
+
+fn disk_cache_path() -> PathBuf {
+    storage::data_dir().join(DISK_CACHE_FILE)
+}
+
+fn write_atomic(path: &Path, data: &[u8]) {
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let seq = SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp = path.with_extension(format!("json.{}.{seq}.tmp", std::process::id()));
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    if fs::write(&tmp, data).is_ok() && fs::rename(&tmp, path).is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+}
+
+fn cap_streams(streams: &mut HashMap<String, AudioStream>) {
+    while streams.len() > MAX_CACHED_STREAMS {
+        let Some(oldest) = streams
+            .iter()
+            .min_by_key(|(_, stream)| stream.expires_at)
+            .map(|(video_id, _)| video_id.clone())
+        else {
+            break;
+        };
+        streams.remove(&oldest);
+    }
+}
+
+fn load_disk_cache(path: &Path) -> HashMap<String, AudioStream> {
+    let mut streams = HashMap::new();
+    let Ok(raw) = fs::read_to_string(path) else {
+        return streams;
+    };
+    let Ok(entries) = serde_json::from_str::<Vec<PersistedStream>>(&raw) else {
+        return streams;
+    };
+    let now = SystemTime::now();
+    for entry in entries {
+        if entry.client.contains("WEB_REMIX") {
+            continue;
+        }
+        let Some(video_id) = to_video_id(&entry.video_id).map(str::to_owned) else {
+            continue;
+        };
+        let stream = entry.into_stream();
+        if disk_fresh(&stream, now) {
+            streams.insert(video_id, stream);
+        }
+    }
+    cap_streams(&mut streams);
+    streams
+}
+
+fn save_disk_cache(path: &Path, streams: &HashMap<String, AudioStream>) {
+    let now = SystemTime::now();
+    let saved_at_unix = unix_secs(now).unwrap_or(0);
+    let mut entries: Vec<PersistedStream> = streams
+        .iter()
+        .filter(|(_, stream)| !stream.client.contains("WEB_REMIX"))
+        .filter(|(_, stream)| disk_fresh(stream, now))
+        .map(|(video_id, stream)| PersistedStream::from_stream(video_id, stream, saved_at_unix))
+        .collect();
+    entries.sort_by_key(|entry| entry.expires_at_unix);
+    if entries.len() > MAX_CACHED_STREAMS {
+        entries.drain(..entries.len() - MAX_CACHED_STREAMS);
+    }
+    let Ok(raw) = serde_json::to_vec(&entries) else {
+        return;
+    };
+    write_atomic(path, &raw);
+}
+
+fn ensure_loaded(state: &mut State) {
+    if state.loaded {
+        return;
+    }
+    state.loaded = true;
+    let loaded = load_disk_cache(&disk_cache_path());
+    for (video_id, stream) in loaded {
+        state.streams.entry(video_id).or_insert(stream);
+    }
+    cap_streams(&mut state.streams);
+}
 
 /// The video id of a track id (`yt:` prefix allowed), `None` for anything else.
 pub fn to_video_id(track_id: &str) -> Option<&str> {
@@ -396,11 +569,25 @@ pub fn is_refusal(error: &Error) -> bool {
     )
 }
 
-async fn ask(
+fn client_timeout(client: &Client, solver_ready: bool) -> Duration {
+    if client.key == TV_KEY {
+        if solver_ready {
+            TV_TIMEOUT
+        } else {
+            TV_COLD_TIMEOUT
+        }
+    } else if client.is_embedded {
+        EMBEDDED_TIMEOUT
+    } else {
+        CLIENT_TIMEOUT
+    }
+}
+
+async fn resolve_client(
     backend: &impl Backend,
     client: &Client,
     video_id: &str,
-) -> std::result::Result<AudioStream, Failure> {
+) -> std::result::Result<(Format, bool), Failure> {
     let response = backend
         .player(client, video_id)
         .await
@@ -414,13 +601,12 @@ async fn ask(
             Failure::Other(error)
         });
     }
-    let Some(best) = select_format(formats(&response)) else {
+    let Some(mut best) = select_format(formats(&response)) else {
         return Err(Failure::Other(Error::Unplayable(
             "no AAC audio format".into(),
         )));
     };
-    let mut url = best.url;
-    let n = query_param(&url, "n");
+    let n = query_param(&best.url, "n");
     let solved = best.cipher.is_some() || n.is_some();
     if solved {
         let signature = best.cipher.as_ref().map(|(signature, _)| signature.as_str());
@@ -435,8 +621,28 @@ async fn ask(
         if let Some(n) = n {
             params.push(("n", n));
         }
-        url = with_params(&url, &params).map_err(Failure::Other)?;
+        best.url = with_params(&best.url, &params).map_err(Failure::Other)?;
     }
+    Ok((best, solved))
+}
+
+async fn ask(
+    backend: &impl Backend,
+    client: &Client,
+    video_id: &str,
+) -> std::result::Result<AudioStream, Failure> {
+    let timeout = client_timeout(client, SOLVER.current_sts().is_some());
+    let (best, solved) =
+        match tokio::time::timeout(timeout, resolve_client(backend, client, video_id)).await {
+            Ok(result) => result?,
+            Err(_) => {
+                return Err(Failure::Other(Error::Network(format!(
+                    "{} timed out",
+                    client.key
+                ))));
+            }
+        };
+    let url = best.url;
     // the last byte: some urls serve the first megabyte and refuse the rest
     let offset = best.content_length.saturating_sub(1);
     if let Err(error) = backend.probe(&url, offset).await {
@@ -601,6 +807,65 @@ fn fresh(stream: &AudioStream, now: SystemTime) -> bool {
         .is_some_and(|expires| now + EXPIRY_MARGIN < expires)
 }
 
+fn remember_resolved(video_id: &str, stream: AudioStream) {
+    let snapshot = {
+        let now = SystemTime::now();
+        let mut state = STATE.lock();
+        ensure_loaded(&mut state);
+        state.streams.retain(|_, cached| fresh(cached, now));
+        if fresh(&stream, now) {
+            state.streams.insert(video_id.to_owned(), stream);
+        }
+        cap_streams(&mut state.streams);
+        state.streams.clone()
+    };
+    save_disk_cache(&disk_cache_path(), &snapshot);
+}
+
+fn inflight_lock(video_id: &str) -> Arc<tokio::sync::Mutex<()>> {
+    let mut inflight = INFLIGHT.lock();
+    inflight
+        .entry(video_id.to_owned())
+        .or_insert_with(|| Arc::new(tokio::sync::Mutex::new(())))
+        .clone()
+}
+
+fn cleanup_inflight(video_id: &str, lock: &Arc<tokio::sync::Mutex<()>>) {
+    let mut inflight = INFLIGHT.lock();
+    if let Some(existing) = inflight.get(video_id)
+        && Arc::ptr_eq(existing, lock)
+        && Arc::strong_count(existing) == 2
+    {
+        inflight.remove(video_id);
+    }
+}
+
+async fn resolve_shared(
+    backend: &impl Backend,
+    registry: &Registry,
+    gates: &Gates,
+    signed_in: bool,
+    video_id: &str,
+) -> Result<AudioStream> {
+    if let Some(stream) = cached(video_id) {
+        return Ok(stream);
+    }
+    let lock = inflight_lock(video_id);
+    let guard = lock.lock().await;
+    if let Some(stream) = cached(video_id) {
+        drop(guard);
+        cleanup_inflight(video_id, &lock);
+        return Ok(stream);
+    }
+    let result = resolve_using(backend, registry, gates, signed_in, video_id).await;
+    if let Ok(stream) = &result {
+        remember_resolved(video_id, stream.clone());
+    }
+    drop(guard);
+    cleanup_inflight(video_id, &lock);
+    result
+}
+
 /// The stream of a video, from the cache while its url is good for 5 more minutes.
 pub async fn resolve(video_id: impl AsRef<str>) -> Result<AudioStream> {
     let track_id = video_id.as_ref();
@@ -612,32 +877,45 @@ pub async fn resolve(video_id: impl AsRef<str>) -> Result<AudioStream> {
     warm_up();
     let signed_in = cookies::for_playback().is_some();
     let registry = clients::registry();
-    let stream = resolve_using(&YouTube, &registry, &GATES, signed_in, video_id).await?;
-    let now = SystemTime::now();
-    let mut state = STATE.lock();
-    state.streams.retain(|_, cached| fresh(cached, now));
-    if fresh(&stream, now) {
-        state.streams.insert(video_id.to_owned(), stream.clone());
-    }
-    Ok(stream)
+    resolve_shared(&YouTube, &registry, &GATES, signed_in, video_id).await
 }
 
 /// Makes `stream` the current one of the video.
 #[cfg(test)]
 pub fn remember(video_id: &str, stream: AudioStream) {
-    STATE.lock().streams.insert(video_id.to_owned(), stream);
+    let mut state = STATE.lock();
+    ensure_loaded(&mut state);
+    state.streams.insert(video_id.to_owned(), stream);
+    cap_streams(&mut state.streams);
 }
 
 fn cached(video_id: &str) -> Option<AudioStream> {
-    let state = STATE.lock();
-    let stream = state.streams.get(video_id)?;
-    fresh(stream, SystemTime::now()).then(|| stream.clone())
+    let mut state = STATE.lock();
+    ensure_loaded(&mut state);
+    let now = SystemTime::now();
+    let stream = state.streams.get(video_id).cloned()?;
+    if fresh(&stream, now) {
+        Some(stream)
+    } else {
+        state.streams.remove(video_id);
+        None
+    }
 }
 
 /// Drop the cached stream after its url stopped working.
 pub fn forget(video_id: &str) {
     if let Some(video_id) = to_video_id(video_id) {
-        STATE.lock().streams.remove(video_id);
+        let path = disk_cache_path();
+        let snapshot = {
+            let mut state = STATE.lock();
+            ensure_loaded(&mut state);
+            let removed = state.streams.remove(video_id).is_some();
+            if !removed && !path.is_file() {
+                return;
+            }
+            state.streams.clone()
+        };
+        save_disk_cache(&path, &snapshot);
     }
 }
 
@@ -687,7 +965,12 @@ fn range_request(url: &str, start: u64, end: u64) -> reqwest::RequestBuilder {
     request
 }
 
-async fn fetch_range(url: &str, start: u64, end: u64) -> Result<Bytes> {
+async fn fetch_range_with_stall(
+    url: &str,
+    start: u64,
+    end: u64,
+    stall: Duration,
+) -> Result<Bytes> {
     let response = range_request(url, start, end)
         .timeout(CHUNK_TIMEOUT)
         .send()
@@ -696,15 +979,26 @@ async fn fetch_range(url: &str, start: u64, end: u64) -> Result<Bytes> {
     if !status.is_success() {
         return Err(stream_error(status));
     }
-    let bytes = response.bytes().await?;
     let expected = end - start + 1;
+    let mut bytes = Vec::with_capacity(expected.min(4 * 1024 * 1024) as usize);
+    let mut stream = response.bytes_stream();
+    while let Some(chunk) = tokio::time::timeout(stall, stream.next())
+        .await
+        .map_err(|_| Error::Network(format!("chunk {start}-{end} stalled")))?
+    {
+        bytes.extend_from_slice(&chunk?);
+    }
     if bytes.len() as u64 != expected {
         return Err(Error::Network(format!(
             "chunk {start}-{end} returned {} of {expected} bytes",
             bytes.len()
         )));
     }
-    Ok(bytes.into())
+    Ok(bytes)
+}
+
+async fn fetch_range(url: &str, start: u64, end: u64) -> Result<Bytes> {
+    fetch_range_with_stall(url, start, end, STALL_TIMEOUT).await
 }
 
 /// Bytes `start..=end` of a stream; both ends must be inside the file. Tried twice.
@@ -721,6 +1015,13 @@ pub async fn download_range(url: impl AsRef<str>, start: u64, end: u64) -> Resul
         result = fetch_range(url, start, end).await;
     }
     result
+}
+
+pub(crate) async fn download_range_once(url: &str, start: u64, end: u64) -> Result<Bytes> {
+    if end < start {
+        return Err(Error::Parse(format!("bad range {start}-{end}")));
+    }
+    fetch_range(url, start, end).await
 }
 
 async fn download_whole(url: &str) -> Result<Bytes> {

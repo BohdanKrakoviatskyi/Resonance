@@ -1,6 +1,13 @@
 //! Port of `library/cached/store/cachedTracksStore.ts` and the limit of `audioCache.ts`.
 
-use std::{collections::HashMap, path::PathBuf, sync::Arc};
+use std::{
+    collections::HashMap,
+    path::PathBuf,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
+};
 
 use gpui::{App, AppContext as _, Context};
 use parking_lot::Mutex;
@@ -47,6 +54,7 @@ pub struct CachedTracks {
     items: Vec<CachedTrack>,
     paths: HashMap<String, PathBuf>,
     limit_bytes: u64,
+    limit_shared: Arc<AtomicU64>,
     visible_online: bool,
     /// Bumped by a clear: writes started before it are dropped.
     generation: Arc<Mutex<u64>>,
@@ -54,14 +62,56 @@ pub struct CachedTracks {
 
 global_store!(CachedTracks);
 
+#[derive(Clone)]
+pub struct ProgressiveCache {
+    cache: Arc<Mutex<AudioCache>>,
+    generation: Arc<Mutex<u64>>,
+    limit: Arc<AtomicU64>,
+}
+
+impl ProgressiveCache {
+    pub fn begin(
+        &self,
+        track: Track,
+        content_length: u64,
+        on_finish: impl FnOnce() + Send + 'static,
+    ) -> Option<super::audio_cache::ProgressiveWriter> {
+        let started_generation = *self.generation.lock();
+        let entry = {
+            let mut cache = self.cache.lock();
+            cache.begin_write(track, content_length)?
+        };
+        Some(super::audio_cache::ProgressiveWriter::new(
+            self.cache.clone(),
+            entry,
+            self.limit.load(Ordering::Relaxed),
+            self.generation.clone(),
+            started_generation,
+            on_finish,
+        ))
+    }
+
+    pub fn head_bytes(&self, video_id: &str) -> Option<(Vec<u8>, u64)> {
+        self.cache.lock().head_bytes(video_id)
+    }
+
+    pub fn store_head_bytes(&self, video_id: &str, bytes: &[u8], total: u64) {
+        self.cache
+            .lock()
+            .store_head_bytes(video_id, bytes, total);
+    }
+}
+
 pub(super) fn init(cx: &mut App) {
     let cache = AudioCache::open(storage::data_dir().join("audio-cache"));
     let (items, paths) = snapshot(&cache);
+    let limit_bytes = storage::load(LIMIT_KEY).map_or(DEFAULT_LIMIT_BYTES, clamp_limit);
     let store = CachedTracks {
         cache: Arc::new(Mutex::new(cache)),
         items,
         paths,
-        limit_bytes: storage::load(LIMIT_KEY).map_or(DEFAULT_LIMIT_BYTES, clamp_limit),
+        limit_bytes,
+        limit_shared: Arc::new(AtomicU64::new(limit_bytes)),
         visible_online: storage::load(VISIBLE_ONLINE_KEY).unwrap_or(true),
         generation: Arc::default(),
     };
@@ -88,6 +138,18 @@ impl CachedTracks {
 
     pub fn is_cached(&self, video_id: &str) -> bool {
         self.paths.contains_key(video_id)
+    }
+
+    pub fn progressive_cache(&self) -> ProgressiveCache {
+        ProgressiveCache {
+            cache: self.cache.clone(),
+            generation: self.generation.clone(),
+            limit: self.limit_shared.clone(),
+        }
+    }
+
+    pub fn refresh(&mut self, cx: &mut Context<Self>) {
+        self.run(|_| {}, cx);
     }
 
     /// The cached file of a video; call `touch` when it is played.
@@ -158,6 +220,7 @@ impl CachedTracks {
 
     pub fn set_limit_bytes(&mut self, bytes: u64, cx: &mut Context<Self>) {
         self.limit_bytes = clamp_limit(bytes);
+        self.limit_shared.store(self.limit_bytes, Ordering::Relaxed);
         storage::save(LIMIT_KEY, &self.limit_bytes);
         let limit = self.limit_bytes;
         cx.notify();
@@ -173,5 +236,44 @@ impl CachedTracks {
         self.visible_online = visible;
         storage::save(VISIBLE_ONLINE_KEY, &visible);
         cx.notify();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn progressive_cache_writes_into_the_shared_audio_cache() {
+        let root = super::super::test_data_dir().join("progressive-store-test");
+        let _ = std::fs::remove_dir_all(&root);
+        let cache = Arc::new(Mutex::new(AudioCache::open(root.clone())));
+        let store = CachedTracks {
+            cache: cache.clone(),
+            items: Vec::new(),
+            paths: HashMap::new(),
+            limit_bytes: DEFAULT_LIMIT_BYTES,
+            limit_shared: Arc::new(AtomicU64::new(DEFAULT_LIMIT_BYTES)),
+            visible_online: true,
+            generation: Arc::default(),
+        };
+        let track = Track {
+            id: "video222222".into(),
+            ..Default::default()
+        };
+        let finished = Arc::new(Mutex::new(false));
+        let finished_clone = finished.clone();
+        let writer = store
+            .progressive_cache()
+            .begin(track.clone(), 100, move || *finished_clone.lock() = true)
+            .unwrap();
+        let mut audio = vec![0u8; 100];
+        audio[..4].copy_from_slice(b"OggS");
+        writer.write(0, &audio);
+        writer.finish(true);
+        assert!(*finished.lock());
+        assert_eq!(cache.lock().entries.len(), 1);
+        assert_eq!(cache.lock().entries[0].track.id, track.id);
+        let _ = std::fs::remove_dir_all(root);
     }
 }
