@@ -42,7 +42,7 @@ pub(super) struct InfoPane {
     lyrics_task: Option<Task<()>>,
     /// The background behind the pane.
     pub(super) surface: gpui::Hsla,
-    _subscriptions: [Subscription; 3],
+    _subscriptions: [Subscription; 4],
 }
 
 fn current(cx: &App) -> (Option<Track>, bool) {
@@ -61,6 +61,7 @@ impl InfoPane {
             cx.observe(&player, |this, _, cx| this.refresh(cx)),
             cx.observe(&library, |this, _, cx| this.refresh(cx)),
             cx.observe(&crate::state::AccountLikes::global(cx), |this, _, cx| this.refresh(cx)),
+            cx.observe(&crate::state::YoutubeLibrary::global(cx), |this, _, cx| this.refresh(cx)),
         ];
         let (track, liked) = current(cx);
         Self {

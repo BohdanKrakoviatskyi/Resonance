@@ -7,7 +7,7 @@ use std::{
 
 use gpui::{App, Context, Task};
 
-use super::{MusicService, SoundCloudAuth, YoutubeAuth};
+use super::{MusicService, SoundCloudAuth, YoutubeLibrary};
 use crate::{innertube, models::Track, runtime};
 
 const STALE: Duration = Duration::from_secs(5 * 60);
@@ -40,10 +40,6 @@ global_store!(AccountLikes);
 
 pub(super) fn init(cx: &mut App) {
     super::install(AccountLikes::default(), cx).update(cx, |_, cx| {
-        cx.observe(&YoutubeAuth::global(cx), |this: &mut AccountLikes, _, cx| {
-            this.on_auth(MusicService::Youtube, cx);
-        })
-        .detach();
         cx.observe(&SoundCloudAuth::global(cx), |this: &mut AccountLikes, _, cx| {
             this.on_auth(MusicService::SoundCloud, cx);
         })
@@ -99,6 +95,10 @@ impl AccountLikes {
 
     /// Lets a failed read be tried again: the page was opened anew, or the account signed in again.
     pub fn forgive(&mut self, source: MusicService, cx: &mut Context<Self>) {
+        if source == MusicService::Youtube {
+            YoutubeLibrary::global(cx).update(cx, |library, cx| library.forgive(cx));
+            return;
+        }
         if self.of_mut(source).error.take().is_some() {
             cx.notify();
         }
@@ -106,6 +106,10 @@ impl AccountLikes {
 
     /// Reads the likes unless they are fresh, being read or failed.
     pub fn ensure(&mut self, source: MusicService, cx: &mut Context<Self>) {
+        if source == MusicService::Youtube {
+            YoutubeLibrary::global(cx).update(cx, |library, cx| library.ensure(cx));
+            return;
+        }
         self.follow(source, cx);
         let likes = self.of(source);
         let fresh = likes.loaded_at.is_some_and(|at| at.elapsed() < STALE);
@@ -115,6 +119,10 @@ impl AccountLikes {
     }
 
     pub fn reload(&mut self, source: MusicService, cx: &mut Context<Self>) {
+        if source == MusicService::Youtube {
+            YoutubeLibrary::global(cx).update(cx, |library, cx| library.reload(cx));
+            return;
+        }
         let first_time = self.of(source).tracks.is_empty();
         let task = cx.spawn(async move |this, cx| {
             let (mut tracks, mut seen) = (Vec::new(), HashSet::new());
@@ -159,6 +167,20 @@ impl AccountLikes {
         let likes = self.of_mut(source);
         likes.error = None;
         likes.task = Some(task);
+        cx.notify();
+    }
+
+    /// The likes of an account as another store read them (YouTube Music's library sync).
+    pub fn set_tracks(&mut self, source: MusicService, tracks: Vec<Track>, cx: &mut Context<Self>) {
+        let session = source.session(cx);
+        let likes = self.of_mut(source);
+        if session.is_some() {
+            likes.session = session;
+        }
+        likes.task = None;
+        likes.tracks = tracks;
+        likes.loaded_at = Some(Instant::now());
+        likes.error = None;
         cx.notify();
     }
 

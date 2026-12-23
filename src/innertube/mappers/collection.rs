@@ -30,11 +30,11 @@ static NOISE: LazyLock<Vec<Regex>> = LazyLock::new(|| {
     .collect()
 });
 
-/// Every list row inside `body`, once per video. `mark_audio_variants` is for album pages.
-pub fn map_browse_tracks(
+fn map_browse_tracks_with(
     body: &Value,
     fallback_artists: &[TrackArtist],
     mark_audio_variants: bool,
+    preserve_occurrences: bool,
 ) -> Vec<Track> {
     let mut tracks = Vec::new();
     let mut seen = HashSet::new();
@@ -43,7 +43,7 @@ pub fn map_browse_tracks(
             return false;
         }
         if let Some(mut track) = map_innertube_track(record, fallback_artists)
-            && seen.insert(track.id.clone())
+            && (preserve_occurrences || seen.insert(track.id.clone()))
         {
             if mark_audio_variants {
                 track.audio_variant = audio_variant_of(record);
@@ -55,6 +55,24 @@ pub fn map_browse_tracks(
         true
     });
     tracks
+}
+
+/// Every list row inside `body`, once per video. `mark_audio_variants` is for album pages.
+pub fn map_browse_tracks(
+    body: &Value,
+    fallback_artists: &[TrackArtist],
+    mark_audio_variants: bool,
+) -> Vec<Track> {
+    map_browse_tracks_with(body, fallback_artists, mark_audio_variants, false)
+}
+
+/// Every list row inside `body`, keeping repeated videos as separate entries.
+pub fn map_browse_tracks_occurrences(
+    body: &Value,
+    fallback_artists: &[TrackArtist],
+    mark_audio_variants: bool,
+) -> Vec<Track> {
+    map_browse_tracks_with(body, fallback_artists, mark_audio_variants, true)
 }
 
 /// The count in "12 songs • 45 minutes".
@@ -161,6 +179,14 @@ fn playlist_metadata(header: &Value) -> (Option<String>, Option<String>) {
 }
 
 pub fn map_playlist_details(id: &str, body: &Value) -> Option<CollectionDetails> {
+    map_playlist_details_with(id, body, false)
+}
+
+pub fn map_playlist_details_with(
+    id: &str,
+    body: &Value,
+    preserve_occurrences: bool,
+) -> Option<CollectionDetails> {
     let header = header(body)?;
     let title = get_text(header.get("title"))?;
     let (author, description) = playlist_metadata(header);
@@ -173,7 +199,7 @@ pub fn map_playlist_details(id: &str, body: &Value) -> Option<CollectionDetails>
         cover: cover_from_thumbnail(header.get("thumbnail"), false)
             .or_else(|| microformat_cover(body, false)),
         track_count: track_count_from(header.get("secondSubtitle")).filter(|count| *count > 0),
-        tracks: map_browse_tracks(body, &[], false),
+        tracks: map_browse_tracks_with(body, &[], false, preserve_occurrences),
         ..CollectionDetails::default()
     })
 }

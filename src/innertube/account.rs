@@ -4,6 +4,9 @@
 
 pub(super) mod web;
 
+#[allow(unused_imports)]
+pub use web::{edit_playlist, set_song_liked};
+
 use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
@@ -384,7 +387,7 @@ async fn browse_tiles<F>(
     kind: TileKind,
     max_pages: usize,
     mut request: impl FnMut(Value) -> F,
-) -> Result<(Value, Vec<Tile>)>
+) -> Result<(Value, Vec<Tile>, bool)>
 where
     F: Future<Output = Result<Value>>,
 {
@@ -403,8 +406,10 @@ where
     collect(&first);
     let mut next = continuation_token(&first);
     let mut pages = 1;
+    let mut complete = true;
     while let Some(token) = next {
         if pages >= max_pages {
+            complete = false;
             log::warn!("tv browse {browse_id} stopped at {max_pages} pages");
             break;
         }
@@ -416,7 +421,7 @@ where
             None
         };
     }
-    Ok((first, tiles))
+    Ok((first, tiles, complete))
 }
 
 fn liked_page(page: &Value) -> (Vec<Track>, Option<String>) {
@@ -450,7 +455,7 @@ pub async fn playlists() -> Result<Vec<Release>> {
     if !auth::is_signed_in() {
         return Ok(Vec::new());
     }
-    let (_, tiles) = browse_tiles(
+    let (_, tiles, _) = browse_tiles(
         PLAYLISTS_BROWSE_ID,
         TileKind::Playlist,
         MAX_LIST_PAGES,
@@ -507,17 +512,32 @@ fn collection(playlist_id: &str, first: &Value, tiles: Vec<Tile>) -> Option<Coll
 
 /// One of the account's playlists with all its tracks.
 pub async fn playlist(playlist_id: impl AsRef<str>) -> Result<CollectionDetails> {
+    Ok(playlist_pages(playlist_id, MAX_TRACK_PAGES).await?.0)
+}
+
+/// One page of an account playlist, for checking a mutation without reading the whole list.
+pub async fn playlist_page(playlist_id: impl AsRef<str>) -> Result<CollectionDetails> {
+    Ok(playlist_pages(playlist_id, 1).await?.0)
+}
+
+/// Up to `max_pages` pages of an account playlist, and whether the end was reached.
+pub async fn playlist_pages(
+    playlist_id: impl AsRef<str>,
+    max_pages: usize,
+) -> Result<(CollectionDetails, bool)> {
     let playlist_id = playlist_id.as_ref();
     if web_session::is_signed_in() {
-        return web::playlist(playlist_id).await;
+        return web::playlist_pages(playlist_id, max_pages).await;
     }
     let browse_id = if playlist_id.starts_with("VL") {
         playlist_id.to_owned()
     } else {
         format!("VL{playlist_id}")
     };
-    let (first, tiles) = browse_tiles(&browse_id, TileKind::Video, MAX_TRACK_PAGES, browse).await?;
-    collection(playlist_id, &first, tiles).ok_or(Error::NotFound)
+    let (first, tiles, complete) =
+        browse_tiles(&browse_id, TileKind::Video, max_pages.max(1), browse).await?;
+    let details = collection(playlist_id, &first, tiles).ok_or(Error::NotFound)?;
+    Ok((details, complete))
 }
 
 #[cfg(test)]

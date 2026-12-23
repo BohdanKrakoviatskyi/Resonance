@@ -26,7 +26,8 @@ pub mod version_tags;
 pub use catalog::{artist, artist_image, radio, radio_with, track, tracks};
 #[allow(unused_imports)]
 pub use collections::{
-    album, is_album_playlist_id, more_tracks, more_tracks_with, playlist, playlist_with,
+    album, browse_tracks, browse_tracks_with, is_album_playlist_id, more_tracks, more_tracks_with,
+    playlist, playlist_with,
 };
 #[allow(unused_imports)]
 pub use continuation::extract_continuation_token;

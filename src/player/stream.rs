@@ -155,7 +155,18 @@ impl Prepared {
             requested_at_ms,
             expires_at_ms,
         };
-        let source = HttpSource::start_youtube(track.id.clone(), stream, hooks::cache_writer(track));
+        let progressive = hooks::progressive_cache(track, stream.content_length, stream.itag);
+        let writer = if progressive.is_some() {
+            None
+        } else {
+            hooks::cache_writer(track)
+        };
+        let source = HttpSource::start_youtube_with_cache(
+            track.id.clone(),
+            stream,
+            writer,
+            progressive,
+        );
         Self {
             input: Input::Http(Arc::new(source)),
             meta,
@@ -174,5 +185,116 @@ impl Prepared {
             .expires_at_ms
             .is_some_and(|at| now_ms() + 15_000 >= at);
         self.input.error().is_some() || (soon && self.input.buffered_fraction() < 1.0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{
+        io::{Read, Write},
+        net::TcpListener,
+        sync::{Arc, Mutex},
+    };
+
+    use super::*;
+    use crate::{
+        innertube::audio::{AudioStream, TEST_LOCK, clear_state},
+        models::Track,
+        player::{
+            audio::buffer::{CacheSink, set_progressive_cache},
+            hooks::clear_cache_hooks,
+        },
+    };
+
+    struct RecordingSink {
+        bytes: Arc<Mutex<usize>>,
+        finished: Arc<Mutex<Option<bool>>>,
+    }
+
+    impl CacheSink for RecordingSink {
+        fn write(&self, _offset: u64, bytes: &[u8]) {
+            *self.bytes.lock().unwrap() += bytes.len();
+        }
+
+        fn finish(self: Box<Self>, ok: bool) {
+            *self.finished.lock().unwrap() = Some(ok);
+        }
+    }
+
+    fn server() -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { break };
+                let mut request = Vec::new();
+                let mut part = [0; 1024];
+                while !request.windows(4).any(|w| w == b"\r\n\r\n") {
+                    let Ok(count) = stream.read(&mut part) else { break };
+                    if count == 0 {
+                        break;
+                    }
+                    request.extend_from_slice(&part[..count]);
+                }
+                let request = String::from_utf8_lossy(&request).to_lowercase();
+                let range = request.split("range: bytes=").nth(1).unwrap_or("0-99");
+                let (start, rest) = range.split_once('-').unwrap_or(("0", "99"));
+                let end = rest.split_once("\r\n").map_or(rest, |(end, _)| end);
+                let (start, end) = (
+                    start.parse::<u64>().unwrap_or(0),
+                    end.parse::<u64>().unwrap_or(99),
+                );
+                let body = vec![4u8; (end - start + 1) as usize];
+                let head = format!(
+                    "HTTP/1.1 206 Partial Content\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = stream
+                    .write_all(head.as_bytes())
+                    .and_then(|()| stream.write_all(&body));
+            }
+        });
+        url
+    }
+
+    #[test]
+    fn a_youtube_stream_uses_the_progressive_cache() {
+        let _guard = TEST_LOCK.lock();
+        clear_state();
+        let written = Arc::new(Mutex::new(0usize));
+        let finished = Arc::new(Mutex::new(None));
+        let written_clone = written.clone();
+        let finished_clone = finished.clone();
+        set_progressive_cache(move |_track, _length, _itag| {
+            Some(Box::new(RecordingSink {
+                bytes: written_clone.clone(),
+                finished: finished_clone.clone(),
+            }) as Box<dyn CacheSink>)
+        });
+        let track = Track {
+            id: "streamtest0".into(),
+            duration_ms: 1000,
+            ..Default::default()
+        };
+        let stream = AudioStream {
+            url: server(),
+            mime_type: "audio/mp4".into(),
+            bitrate: 128_000,
+            content_length: 100,
+            itag: 140,
+            client: "VISIONOS".into(),
+            expires_at: None,
+        };
+        let prepared = Prepared::from_stream(&track, stream, 0);
+        let Input::Http(source) = &prepared.input else {
+            panic!("expected an http source");
+        };
+        let mut bytes = Vec::new();
+        source.cursor(Arc::default()).read_to_end(&mut bytes).unwrap();
+        assert_eq!(bytes, vec![4u8; 100]);
+        assert_eq!(*written.lock().unwrap(), 100);
+        assert_eq!(*finished.lock().unwrap(), Some(true));
+        clear_cache_hooks();
+        clear_state();
     }
 }

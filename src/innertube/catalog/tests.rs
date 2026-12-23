@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use super::{
     catalog::{artist_with, radio_from, track_with, tracks_with},
     channel_uploads::{channel_id_of_artist, map_channel_uploads},
-    collections::{more_tracks_with, playlist_with},
+    collections::{browse_tracks_with, more_tracks_with, playlist_with},
     continuation::extract_continuation_token,
     ranking::{is_junk_video, matches_query_well},
     search::search_catalog,
@@ -125,16 +125,19 @@ async fn reads_many_tracks_50_per_request() {
 async fn builds_radio_from_the_queue() {
     let transport = fake(|_, _| {
         Ok(next(vec![
-            panel("aaaaaaaaaaa", "One", false),
-            panel("bbbbbbbbbbb", "Two", false),
-            panel("ccccccccccc", "Three", false),
+            panel("aaaaaaaaaaa", "Seed", false),
+            panel("bbbbbbbbbbb", "One", false),
+            panel("ccccccccccc", "Two", false),
+            panel("bbbbbbbbbbb", "One again", false),
+            panel("ddddddddddd", "Three", false),
         ]))
     });
-    let radio = radio_from(&transport, "aaaaaaaaaaa", 2).await.unwrap();
-    assert_eq!(titles(&radio), ["One", "Two"]);
+    let radio = radio_from(&transport, "aaaaaaaaaaa", 3).await.unwrap();
+    assert_eq!(titles(&radio), ["One", "Two", "Three"]);
     let (endpoint, body) = transport.calls.lock()[0].clone();
     assert_eq!(endpoint, "next");
     assert_eq!(body["playlistId"], "RDAMVMaaaaaaaaaaa");
+    assert_eq!(body["isAudioOnly"], true);
 }
 
 #[tokio::test]
@@ -237,6 +240,57 @@ async fn prefixes_bare_playlist_ids_with_vl() {
     );
     assert_eq!(playlist.tracks[0].id, "aaaaaaaaaaa");
     assert_eq!(playlist.continuation, None);
+}
+
+#[tokio::test]
+async fn follows_a_generic_shelf_continuation() {
+    let transport = fake(|_, _| {
+        Ok(json!({
+            "header": { "musicResponsiveHeaderRenderer": { "title": { "runs": [{ "text": "Liked" }] } } },
+            "contents": { "musicShelfRenderer": {
+                "contents": [song("aaaaaaaaaaa", "One")],
+                "continuations": [{ "nextContinuationData": { "continuation": "after" } }]
+            } }
+        }))
+    });
+    let playlist = playlist_with(&transport, "FEmusic_liked_videos").await.unwrap();
+    assert_eq!(playlist.continuation.as_deref(), Some("after"));
+}
+
+#[tokio::test]
+async fn a_complete_playlist_ignores_the_section_suggestions_token() {
+    let transport = fake(|_, _| {
+        Ok(json!({
+            "header": { "musicResponsiveHeaderRenderer": { "title": { "runs": [{ "text": "Mix" }] } } },
+            "contents": {
+                "twoColumnBrowseResultsRenderer": {
+                    "secondaryContents": {
+                        "sectionListRenderer": {
+                            "continuations": [{ "nextContinuationData": { "continuation": "suggestions" } }]
+                        }
+                    }
+                }
+            },
+            "musicPlaylistShelfRenderer": {
+                "contents": [song("aaaaaaaaaaa", "One")]
+            }
+        }))
+    });
+    let playlist = playlist_with(&transport, "PLx").await.unwrap();
+    assert_eq!(playlist.continuation, None);
+}
+
+#[tokio::test]
+async fn reads_tracks_from_a_headerless_browse_shelf() {
+    let transport = fake(|_, body| {
+        assert_eq!(body["browseId"], "FEmusic_liked_videos");
+        Ok(json!({ "contents": { "musicShelfRenderer": {
+            "contents": [song("aaaaaaaaaaa", "One")]
+        } } }))
+    });
+    let (tracks, next) = browse_tracks_with(&transport, "FEmusic_liked_videos").await.unwrap();
+    assert_eq!(titles(&tracks), ["One"]);
+    assert_eq!(next, None);
 }
 
 #[tokio::test]

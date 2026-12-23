@@ -41,6 +41,8 @@ pub struct Track {
     pub id: String,
     /// Set inside a user playlist: which entry this is.
     pub playlist_item_id: Option<String>,
+    /// Set inside a YouTube Music playlist: which entry this is.
+    pub set_video_id: Option<String>,
     pub title: String,
     pub artists: Vec<TrackArtist>,
     /// 0 when unknown.

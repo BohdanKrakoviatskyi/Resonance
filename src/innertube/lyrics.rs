@@ -20,11 +20,25 @@ pub static ANDROID_MUSIC: Profile = Profile {
     version: "7.21.50",
     id: "21",
     origin: "https://music.youtube.com",
-    user_agent: None,
-    context: &[("osName", "Android"), ("osVersion", "11")],
-    android_sdk: Some(30),
+    user_agent: Some("com.google.android.apps.youtube.music/7.21.50 (Linux; U; Android 14) gzip"),
+    context: &[("osName", "Android"), ("osVersion", "14")],
+    android_sdk: Some(34),
     accepts_oauth: false,
 };
+
+/// A shorter text is a placeholder, not lyrics.
+pub(crate) const FEWEST_WRITTEN_LINES: usize = 3;
+
+pub(crate) fn written_lines(lyrics: &Lyrics) -> usize {
+    lyrics
+        .lines
+        .iter()
+        .filter(|line| {
+            let text = line.text.trim();
+            !text.is_empty() && text != "♪"
+        })
+        .count()
+}
 
 fn browse_id_of(next: &Value) -> Option<&str> {
     find_all(next, "browseEndpoint")
@@ -71,22 +85,31 @@ fn milliseconds(value: &Value, pointer: &str) -> Option<u64> {
     found.as_u64().or_else(|| found.as_str()?.parse().ok())
 }
 
-/// Lines of a mobile answer, only when every one of them carries its `cueRange`.
+/// Lines of a mobile answer, sorted by start; a missing end is left at zero.
 fn timed_lyrics(page: &Value) -> Option<Lyrics> {
     let data = find(page, "lyricsData")?;
-    let lines = list(data, "/timedLyricsData")
+    let mut lines: Vec<LyricLine> = list(data, "/timedLyricsData")
         .iter()
-        .map(|line| {
+        .filter_map(|line| {
+            let start_ms = milliseconds(line, "/cueRange/startTimeMilliseconds")?;
+            let end_ms = milliseconds(line, "/cueRange/endTimeMilliseconds").unwrap_or(0);
+            let text = text(line, "/lyricLine")?.trim().to_owned();
             Some(LyricLine {
-                start_ms: milliseconds(line, "/cueRange/startTimeMilliseconds")?,
-                end_ms: milliseconds(line, "/cueRange/endTimeMilliseconds")?,
-                text: text(line, "/lyricLine").unwrap_or_default().to_owned(),
+                start_ms,
+                end_ms,
+                text,
                 words: Vec::new(),
             })
         })
-        .collect::<Option<Vec<_>>>()?;
+        .collect();
     if lines.is_empty() {
         return None;
+    }
+    lines.sort_by_key(|line| line.start_ms);
+    for line in &mut lines {
+        if line.text == "♪" {
+            line.text.clear();
+        }
     }
     let source = text(data, "/sourceMessage").map(str::to_owned);
     Some(Lyrics {
@@ -104,12 +127,16 @@ async fn fetch_timed(browse_id: &str) -> Option<Lyrics> {
     timed_lyrics(&page)
 }
 
+fn usable_timed(timed: Option<Lyrics>) -> Option<Lyrics> {
+    timed.filter(|lyrics| written_lines(lyrics) >= FEWEST_WRITTEN_LINES)
+}
+
 /// Line-timed lyrics when YouTube gives them, otherwise the plain text, otherwise `NotFound`.
 pub async fn fetch(video_id: impl AsRef<str>) -> Result<Lyrics> {
     let video_id = super::audio::to_video_id(video_id.as_ref()).ok_or(Error::NotFound)?;
     let next = post("next", json!({ "videoId": video_id, "isAudioOnly": true })).await?;
     let browse_id = browse_id_of(&next).ok_or(Error::NotFound)?;
-    if let Some(lyrics) = fetch_timed(browse_id).await {
+    if let Some(lyrics) = usable_timed(fetch_timed(browse_id).await) {
         return Ok(lyrics);
     }
     let page = post("browse", json!({ "browseId": browse_id })).await?;
@@ -160,6 +187,70 @@ mod tests {
 
         let untimed = json!({ "lyricsData": { "timedLyricsData": [{ "lyricLine": "Ooh" }] } });
         assert_eq!(timed_lyrics(&untimed), None);
+    }
+
+    #[test]
+    fn android_music_profile_matches_the_timed_lyrics_client() {
+        assert_eq!(ANDROID_MUSIC.name, "ANDROID_MUSIC");
+        assert_eq!(ANDROID_MUSIC.version, "7.21.50");
+        assert_eq!(ANDROID_MUSIC.id, "21");
+        assert_eq!(
+            ANDROID_MUSIC.user_agent,
+            Some("com.google.android.apps.youtube.music/7.21.50 (Linux; U; Android 14) gzip")
+        );
+        assert_eq!(
+            ANDROID_MUSIC.context,
+            [("osName", "Android"), ("osVersion", "14")]
+        );
+        assert_eq!(ANDROID_MUSIC.android_sdk, Some(34));
+    }
+
+    #[test]
+    fn timed_lines_are_sorted_and_notes_cleared() {
+        let page = json!({ "timedLyricsModel": { "lyricsData": {
+            "sourceMessage": "Source: Musixmatch",
+            "timedLyricsData": [
+                { "lyricLine": "Second", "cueRange": { "startTimeMilliseconds": "5000" } },
+                { "lyricLine": "First", "cueRange": { "startTimeMilliseconds": "1000" } },
+                { "lyricLine": "♪", "cueRange": { "startTimeMilliseconds": "9000" } },
+            ],
+        } } });
+        let lyrics = timed_lyrics(&page).unwrap();
+        assert!(lyrics.synced);
+        let lines: Vec<_> = lyrics
+            .lines
+            .iter()
+            .map(|line| (line.start_ms, line.text.as_str()))
+            .collect();
+        assert_eq!(lines, [(1000, "First"), (5000, "Second"), (9000, "")]);
+        assert!(lyrics.lines.iter().all(|line| line.end_ms == 0));
+    }
+
+    #[test]
+    fn falls_back_to_plain_when_timed_has_too_few_lines() {
+        let timed = json!({ "timedLyricsModel": { "lyricsData": { "timedLyricsData": [
+            { "lyricLine": "one", "cueRange": {
+                "startTimeMilliseconds": "1000", "endTimeMilliseconds": "2000" } },
+            { "lyricLine": "two", "cueRange": {
+                "startTimeMilliseconds": "3000", "endTimeMilliseconds": "4000" } },
+        ] } } });
+        let plain = json!({ "contents": { "musicDescriptionShelfRenderer": {
+            "description": { "runs": [{ "text": "one\ntwo\nthree" }] },
+            "footer": { "runs": [{ "text": "Source: Musixmatch" }] },
+        } } });
+        let chosen = usable_timed(timed_lyrics(&timed))
+            .or_else(|| plain_lyrics(&plain))
+            .unwrap();
+        assert!(!chosen.synced);
+        assert_eq!(
+            chosen
+                .lines
+                .iter()
+                .map(|line| line.text.as_str())
+                .collect::<Vec<_>>(),
+            ["one", "two", "three"]
+        );
+        assert_eq!(chosen.source.as_deref(), Some("Source: Musixmatch"));
     }
 
     #[tokio::test]

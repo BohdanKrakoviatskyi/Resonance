@@ -26,8 +26,6 @@ use matching::{Speed, Wanted};
 const NETEASE_TIMEOUT: Duration = Duration::from_millis(3_500);
 const YOUTUBE_TIMEOUT: Duration = Duration::from_secs(6);
 const LRCLIB_TIMEOUT: Duration = Duration::from_secs(15);
-/// A shorter text is a placeholder, not lyrics.
-const FEWEST_LINES: usize = 3;
 
 type Found = Result<Option<Lyrics>>;
 
@@ -112,11 +110,8 @@ async fn from_lrclib(track: &Track) -> Found {
 }
 
 fn worth_showing(lyrics: Lyrics) -> Option<Lyrics> {
-    let written = lyrics.lines.iter().filter(|line| {
-        let text = line.text.trim();
-        !text.is_empty() && text != "♪"
-    });
-    (written.count() >= FEWEST_LINES).then_some(lyrics)
+    (innertube::lyrics::written_lines(&lyrics) >= innertube::lyrics::FEWEST_WRITTEN_LINES)
+        .then_some(lyrics)
 }
 
 async fn of_video(id: &str) -> Found {

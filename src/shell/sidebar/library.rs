@@ -10,7 +10,10 @@ use super::Sidebar;
 use crate::{
     i18n::t,
     router::{CollectionKind, Preview, Route, navigate},
-    state::{CachedTracks, Library, SavedKind, Services, SidebarPrefs, sidebar_prefs_store::pinned_first},
+    state::{
+        CachedTracks, Library, MusicService, SavedKind, Services, SidebarPrefs, YoutubeAuth,
+        YoutubeLibrary, sidebar_prefs_store::pinned_first,
+    },
     theme::{ActiveTheme as _, radius},
     ui::{
         CoverCollage, CoverImage, DropdownMenu, LibraryCover, LibraryCoverKind, MenuItem,
@@ -123,8 +126,55 @@ impl Sidebar {
                     saved.added_at.clone(),
                 )
             });
+        let youtube = YoutubeAuth::global(cx);
+        let youtube = youtube.read(cx);
+        let yt_playlists = if services.current(cx) == MusicService::Youtube
+            && youtube.is_signed_in()
+            && youtube.preferences().sync_library
+        {
+            YoutubeLibrary::global(cx)
+                .read(cx)
+                .playlists()
+                .iter()
+                .map(|playlist| {
+                    let title = if playlist.title.is_empty() {
+                        t("common.youtube_playlist").to_string()
+                    } else {
+                        playlist.title.clone()
+                    };
+                    let cover = playlist
+                        .cover
+                        .as_ref()
+                        .map(|cover| cover.url.clone())
+                        .filter(|url| !url.is_empty());
+                    let route = Route::Collection {
+                        kind: CollectionKind::Playlist,
+                        id: playlist.id.clone().into(),
+                        preview: Preview {
+                            title: Some(title.clone().into()),
+                            subtitle: playlist
+                                .artists
+                                .first()
+                                .map(|artist| artist.name.clone())
+                                .map(Into::into),
+                            cover_url: cover.clone().map(Into::into),
+                        },
+                    };
+                    (
+                        playlist.id.clone(),
+                        title,
+                        route,
+                        cover.into_iter().collect::<Vec<_>>(),
+                        String::new(),
+                    )
+                })
+                .collect::<Vec<_>>()
+        } else {
+            Vec::new()
+        };
         let mut playlists: Vec<Item> = own
             .chain(saved)
+            .chain(yt_playlists)
             .map(|(id, title, route, urls, added_at)| Item {
                 key: format!("playlist:{id}").into(),
                 title: title.into(),

@@ -93,6 +93,7 @@ struct Mock {
     probed: Mutex<Vec<(String, u64)>>,
     renewed: Mutex<u32>,
     player_drops: Mutex<u32>,
+    delays: HashMap<&'static str, Duration>,
     offline: bool,
 }
 
@@ -110,6 +111,9 @@ impl Mock {
 impl Backend for Mock {
     async fn player(&self, client: &Client, _: &str) -> Result<Value> {
         self.asked.lock().push(client.key.clone());
+        if let Some(delay) = self.delays.get(client.key.as_str()) {
+            tokio::time::sleep(*delay).await;
+        }
         if self.offline {
             return Err(Error::Network("offline".into()));
         }
@@ -271,6 +275,8 @@ async fn youtube_music_is_asked_last_and_only_when_signed_in() {
 
 #[test]
 fn a_dead_stream_is_not_answered_again() {
+    let _guard = TEST_LOCK.lock();
+    clear_state();
     let id = "deadstream0";
     let stream = AudioStream {
         url: String::new(),
@@ -284,6 +290,7 @@ fn a_dead_stream_is_not_answered_again() {
     STATE.lock().streams.insert(id.into(), stream);
     forget(&format!("yt:{id}"));
     assert!(!STATE.lock().streams.contains_key(id));
+    clear_state();
 }
 
 #[test]
@@ -430,4 +437,230 @@ async fn availability_live() {
         });
     }
     println!("served: {served:?}");
+}
+
+fn stream_with_expiry(expires_at: SystemTime) -> AudioStream {
+    AudioStream {
+        url: "https://rr1.googlevideo.com/videoplayback?expire=1893456000".into(),
+        mime_type: "audio/mp4".into(),
+        bitrate: 128_000,
+        content_length: 3_000_000,
+        itag: 140,
+        client: "VISIONOS".into(),
+        expires_at: Some(expires_at),
+    }
+}
+
+fn temp_cache_path(name: &str) -> std::path::PathBuf {
+    std::env::temp_dir().join(format!(
+        "audio-cache-test-{}-{name}.json",
+        std::process::id()
+    ))
+}
+
+#[test]
+fn disk_cache_round_trips_fresh_streams() {
+    let path = temp_cache_path("round-trip");
+    let stream = stream_with_expiry(UNIX_EPOCH + Duration::from_secs(1_893_456_000));
+    let streams = HashMap::from([(ID.to_owned(), stream.clone())]);
+    save_disk_cache(&path, &streams);
+    assert_eq!(load_disk_cache(&path).get(ID), Some(&stream));
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
+fn disk_cache_drops_streams_within_fifteen_minutes_of_expiry() {
+    let path = temp_cache_path("expiry");
+    let now = SystemTime::now();
+    let saved = unix_secs(now).unwrap();
+    let fresh = stream_with_expiry(now + Duration::from_secs(16 * 60));
+    let soon = stream_with_expiry(now + Duration::from_secs(14 * 60));
+    let entries = vec![
+        PersistedStream::from_stream("freshstream", &fresh, saved),
+        PersistedStream::from_stream("soonstream0", &soon, saved),
+    ];
+    std::fs::write(&path, serde_json::to_vec(&entries).unwrap()).unwrap();
+    let loaded = load_disk_cache(&path);
+    assert!(loaded.contains_key("freshstream"));
+    assert!(!loaded.contains_key("soonstream0"));
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
+fn disk_cache_persists_streams_without_an_expiry() {
+    let path = temp_cache_path("no-expiry");
+    let now = SystemTime::now();
+    let mut stream = stream_with_expiry(now + Duration::from_secs(3600));
+    stream.expires_at = None;
+    let streams = HashMap::from([(ID.to_owned(), stream)]);
+    save_disk_cache(&path, &streams);
+    let loaded = load_disk_cache(&path);
+    let loaded_stream = loaded.get(ID).expect("persisted");
+    assert!(loaded_stream.expires_at.is_some());
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
+fn disk_cache_drops_streams_without_an_expiry_after_forty_five_minutes() {
+    let path = temp_cache_path("no-expiry-old");
+    let now = SystemTime::now();
+    let saved = unix_secs(now).unwrap();
+    let mut stream = stream_with_expiry(now + Duration::from_secs(3600));
+    stream.expires_at = None;
+    let entry = PersistedStream::from_stream(ID, &stream, saved.saturating_sub(46 * 60));
+    std::fs::write(&path, serde_json::to_vec(&vec![entry]).unwrap()).unwrap();
+    assert!(load_disk_cache(&path).is_empty());
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
+fn disk_cache_skips_web_remix_streams() {
+    let path = temp_cache_path("web-remix");
+    let now = SystemTime::now();
+    let mut remix = stream_with_expiry(now + Duration::from_secs(3600));
+    remix.client = "WEB_REMIX".into();
+    let streams = HashMap::from([(ID.to_owned(), remix.clone())]);
+    save_disk_cache(&path, &streams);
+    assert!(load_disk_cache(&path).is_empty());
+    let entry = PersistedStream::from_stream(ID, &remix, unix_secs(now).unwrap());
+    std::fs::write(&path, serde_json::to_vec(&vec![entry]).unwrap()).unwrap();
+    assert!(load_disk_cache(&path).is_empty());
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
+fn disk_cache_keeps_the_256_streams_that_live_longest() {
+    let path = temp_cache_path("cap");
+    let now = SystemTime::now();
+    let base = unix_secs(now).unwrap();
+    let entries: Vec<_> = (0..260u64)
+        .map(|index| {
+            let id = format!("video{index:06}");
+            let stream = stream_with_expiry(
+                UNIX_EPOCH + Duration::from_secs(base + 3600 + index),
+            );
+            PersistedStream::from_stream(&id, &stream, base)
+        })
+        .collect();
+    std::fs::write(&path, serde_json::to_vec(&entries).unwrap()).unwrap();
+    let loaded = load_disk_cache(&path);
+    assert_eq!(loaded.len(), MAX_CACHED_STREAMS);
+    assert!(!loaded.contains_key("video000000"));
+    assert!(loaded.contains_key("video000259"));
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
+fn in_memory_cache_keeps_the_256_streams_that_live_longest() {
+    let _guard = TEST_LOCK.lock();
+    clear_state();
+    let far = SystemTime::now() + Duration::from_secs(10 * 365 * 24 * 3600);
+    for index in 0..257u64 {
+        let id = format!("mem{index:08}");
+        remember(&id, stream_with_expiry(far + Duration::from_secs(index)));
+    }
+    let state = STATE.lock();
+    assert!(state.streams.len() <= MAX_CACHED_STREAMS);
+    assert!(!state.streams.contains_key("mem00000000"));
+    assert!(state.streams.contains_key("mem00000256"));
+    drop(state);
+    clear_state();
+}
+
+#[test]
+fn forgetting_a_stream_removes_its_persisted_entry() {
+    let _guard = TEST_LOCK.lock();
+    clear_state();
+    let path = disk_cache_path();
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let now = SystemTime::now();
+    let stream = stream_with_expiry(now + Duration::from_secs(3600));
+    let entry = PersistedStream::from_stream(ID, &stream, unix_secs(now).unwrap());
+    std::fs::write(&path, serde_json::to_vec(&vec![entry]).unwrap()).unwrap();
+    forget(&format!("yt:{ID}"));
+    let raw = std::fs::read_to_string(&path).unwrap_or_default();
+    assert!(!raw.contains(ID), "{raw}");
+    let _ = std::fs::remove_file(path);
+    clear_state();
+}
+
+#[tokio::test]
+async fn concurrent_resolves_of_one_video_share_one_resolution() {
+    let _guard = TEST_LOCK.lock();
+    clear_state();
+    let mut mock = Mock::new();
+    mock.delays = HashMap::from([
+        ("VISIONOS", Duration::from_millis(100)),
+        (VR, Duration::from_millis(100)),
+    ]);
+    let registry = Registry::bundled();
+    let gates = Gates::default();
+    let id = "dedupevideo";
+    let (first, second) = tokio::join!(
+        resolve_shared(&mock, &registry, &gates, false, id),
+        resolve_shared(&mock, &registry, &gates, false, id),
+    );
+    assert_eq!(first.unwrap(), second.unwrap());
+    let asked = mock.asked.lock().clone();
+    assert_eq!(asked.len(), 2, "{asked:?}");
+    assert_eq!(asked.iter().filter(|key| key.as_str() == "VISIONOS").count(), 1);
+    assert_eq!(asked.iter().filter(|key| key.as_str() == VR).count(), 1);
+    forget(id);
+    clear_state();
+}
+
+#[tokio::test]
+async fn a_slow_client_times_out_and_the_ladder_falls_back() {
+    let mut mock = Mock::new();
+    mock.delays = HashMap::from([
+        ("VISIONOS", Duration::from_millis(1200)),
+        (VR, Duration::from_millis(1200)),
+    ]);
+    let stream = run(&mock, &Gates::default()).await.unwrap();
+    assert_eq!(stream.client, OLD_VR);
+}
+
+#[test]
+fn client_timeouts_match_the_fallback_budget() {
+    let registry = Registry::bundled();
+    let ladder = &registry.stream_ladder[0];
+    assert_eq!(client_timeout(ladder, false), Duration::from_millis(850));
+    assert_eq!(client_timeout(&Client::tv(), false), Duration::from_millis(5000));
+    assert_eq!(client_timeout(&Client::tv(), true), Duration::from_millis(1200));
+    let embedded = registry
+        .stream_ladder
+        .iter()
+        .find(|client| client.is_embedded)
+        .unwrap();
+    assert_eq!(client_timeout(embedded, false), Duration::from_millis(1200));
+    assert_eq!(
+        client_timeout(&registry.web_remix, false),
+        Duration::from_millis(850)
+    );
+}
+
+#[tokio::test]
+async fn a_stalled_chunk_times_out() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/stall", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { break };
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut line = String::new();
+            while reader.read_line(&mut line).unwrap_or(0) > 0 && line != "\r\n" {
+                line.clear();
+            }
+            let _ = stream.write_all(
+                b"HTTP/1.1 206 Partial Content\r\ncontent-length: 1000\r\nconnection: close\r\n\r\n",
+            );
+            let _ = stream.write_all(&[1u8; 10]);
+            let _ = stream.flush();
+            std::thread::sleep(Duration::from_millis(500));
+        }
+    });
+    let error = fetch_range_with_stall(&url, 0, 999, Duration::from_millis(100))
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("stalled"), "{error}");
 }

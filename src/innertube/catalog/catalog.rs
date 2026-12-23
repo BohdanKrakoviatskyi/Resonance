@@ -88,7 +88,11 @@ pub async fn radio_from(
     let mut body = transport
         .post(
             "next",
-            json!({ "videoId": track_id, "playlistId": format!("RDAMVM{track_id}") }),
+            json!({
+                "videoId": track_id,
+                "playlistId": format!("RDAMVM{track_id}"),
+                "isAudioOnly": true,
+            }),
         )
         .await?;
     if get_queue_items(&body).is_empty() {
@@ -96,9 +100,11 @@ pub async fn radio_from(
             .post("next", json!({ "videoId": track_id }))
             .await?;
     }
+    let mut seen = HashSet::new();
     Ok(get_queue_items(&body)
         .iter()
         .filter_map(map_radio_track)
+        .filter(|track| track.id != track_id && seen.insert(track.id.clone()))
         .take(limit)
         .collect())
 }
