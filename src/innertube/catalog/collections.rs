@@ -14,7 +14,10 @@ use crate::{
         Error, Result,
         json::{find_object, items, object, str_of},
         mappers::{
-            collection::{map_album_details, map_browse_tracks, map_playlist_details},
+            collection::{
+                map_album_details, map_browse_tracks, map_browse_tracks_occurrences,
+                map_playlist_details_with,
+            },
             pattern,
         },
         profiles::WEB_REMIX,
@@ -85,9 +88,10 @@ fn playlist_token(body: &Value) -> Option<String> {
     shelf_token(shelf, items(shelf, "contents"))
 }
 
-pub async fn playlist_with(
+async fn playlist_page(
     transport: &impl Transport,
     playlist_id: &str,
+    preserve_occurrences: bool,
 ) -> Result<CollectionDetails> {
     let prefixed = ["VL", "MPRE", "UC", "FE"]
         .iter()
@@ -98,9 +102,24 @@ pub async fn playlist_with(
         format!("VL{playlist_id}")
     };
     let body = browse(transport, &browse_id).await?;
-    let mut playlist = map_playlist_details(playlist_id, &body).ok_or(Error::NotFound)?;
+    let mut playlist = map_playlist_details_with(playlist_id, &body, preserve_occurrences)
+        .ok_or(Error::NotFound)?;
     playlist.continuation = playlist_token(&body);
     Ok(playlist)
+}
+
+pub async fn playlist_with(
+    transport: &impl Transport,
+    playlist_id: &str,
+) -> Result<CollectionDetails> {
+    playlist_page(transport, playlist_id, false).await
+}
+
+pub async fn playlist_with_occurrences(
+    transport: &impl Transport,
+    playlist_id: &str,
+) -> Result<CollectionDetails> {
+    playlist_page(transport, playlist_id, true).await
 }
 
 /// A public playlist page: its first tracks and the token of the rest.
@@ -109,7 +128,10 @@ pub async fn playlist(playlist_id: &str) -> Result<CollectionDetails> {
 }
 
 /// The tracks and next token of a continuation answer, in either shape youtube uses.
-fn continuation_page(body: &Value) -> Option<(Vec<Track>, Option<String>)> {
+fn continuation_page_with(
+    body: &Value,
+    preserve_occurrences: bool,
+) -> Option<(Vec<Track>, Option<String>)> {
     // new: `onResponseReceivedActions[].appendContinuationItemsAction`
     let appended = items(body, "onResponseReceivedActions")
         .iter()
@@ -129,29 +151,53 @@ fn continuation_page(body: &Value) -> Option<(Vec<Track>, Option<String>)> {
     };
     let tracks = rows
         .iter()
-        .flat_map(|row| map_browse_tracks(row, &[], false))
+        .flat_map(|row| {
+            if preserve_occurrences {
+                map_browse_tracks_occurrences(row, &[], false)
+            } else {
+                map_browse_tracks(row, &[], false)
+            }
+        })
         .collect();
     Some((tracks, shelf_token(shelf, rows)))
 }
 
-pub async fn more_tracks_with(
+async fn more_tracks_page(
     transport: &impl Transport,
     continuation: &str,
+    preserve_occurrences: bool,
 ) -> Result<(Vec<Track>, Option<String>)> {
     let body = fetch_continuation(transport, continuation).await?;
-    let page = match continuation_page(&body) {
+    let page = match continuation_page_with(&body, preserve_occurrences) {
         Some(page) => Some(page),
         // an old style token is only understood in the url
         None => {
             let query = format!("&ctoken={continuation}&continuation={continuation}");
             let body = json!({ "continuation": continuation });
-            continuation_page(&transport.send(&WEB_REMIX, "browse", body, &query).await?)
+            continuation_page_with(
+                &transport.send(&WEB_REMIX, "browse", body, &query).await?,
+                preserve_occurrences,
+            )
         }
     };
     let (tracks, next) =
         page.ok_or_else(|| Error::Parse("no tracks in the continuation".into()))?;
     let next = next.filter(|next| next != continuation && !tracks.is_empty());
     Ok((tracks, next))
+}
+
+pub async fn more_tracks_with(
+    transport: &impl Transport,
+    continuation: &str,
+) -> Result<(Vec<Track>, Option<String>)> {
+    more_tracks_page(transport, continuation, false).await
+}
+
+pub async fn more_tracks_with_occurrences(
+    transport: &impl Transport,
+    continuation: &str,
+) -> Result<(Vec<Track>, Option<String>)> {
+    more_tracks_page(transport, continuation, true).await
 }
 
 /// The next page of a collection's tracks and the token after it.
