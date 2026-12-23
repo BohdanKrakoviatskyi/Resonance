@@ -14,8 +14,11 @@ use gpui::{
 use super::wave;
 use crate::{player::Player, theme::ActiveTheme as _};
 
-const ACTIVE_FRAME: Duration = Duration::from_millis(33);
-const IDLE_FRAME: Duration = Duration::from_millis(66);
+// each step redraws the whole window, so the slow orb takes no more of them than it needs
+const ACTIVE_FRAME: Duration = Duration::from_millis(50);
+const IDLE_FRAME: Duration = Duration::from_millis(100);
+/// The longest step, above [`IDLE_FRAME`] so that the orb keeps its speed.
+const MAX_STEP: f32 = 0.15;
 const CELL: f32 = 5.;
 const LEVELS: usize = 8;
 const BAYER: [[u8; 4]; 4] = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
@@ -119,7 +122,7 @@ impl WaveGlyph {
         let playing = wave::playing(Player::global(cx).read(cx).state());
         let now = Instant::now();
         let still = cx.reduce_motion();
-        let dt = now.duration_since(self.last).as_secs_f32().min(0.05);
+        let dt = now.duration_since(self.last).as_secs_f32().min(MAX_STEP);
         self.last = now;
         self.energy += (f32::from(u8::from(playing)) - self.energy) * (dt * 5.).min(1.);
         self.hover += (f32::from(u8::from(self.hovered)) - self.hover) * (dt * 8.).min(1.);

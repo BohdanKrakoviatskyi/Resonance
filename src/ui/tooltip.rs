@@ -9,8 +9,9 @@ use std::{
 
 use gpui::{
     Anchor, Animation, AnimationExt, AnyElement, AnyView, App, AppContext, Bounds, Context,
-    ElementId, FontWeight, Hsla, IntoElement, PathBuilder, Pixels, Point, Render, SharedString,
-    Size, SpringConfig, SpringState, Window, anchored, canvas, div, point, prelude::*, px, size,
+    DispatchPhase, ElementId, FontWeight, Hsla, IntoElement, MouseMoveEvent, PathBuilder, Pixels,
+    Point, Render, SharedString, Size, SpringConfig, SpringState, Window, anchored, canvas, div,
+    point, prelude::*, px, size,
 };
 
 use crate::theme::{self, ActiveTheme};
@@ -146,6 +147,8 @@ struct TooltipView {
     position: Option<(SpringState, SpringState)>,
     bubble: Size<Pixels>,
     stepped: Instant,
+    /// Nothing was moving at the last render, so the time since then does not count.
+    resting: bool,
 }
 
 impl TooltipView {
@@ -155,6 +158,7 @@ impl TooltipView {
             position: None,
             bubble: size(px(0.), px(0.)),
             stepped: Instant::now(),
+            resting: false,
         }
     }
 }
@@ -166,28 +170,39 @@ impl Render for TooltipView {
             float_placement(window.mouse_position(), self.bubble, window.viewport_size());
         let target = (f32::from(placement.origin.x), f32::from(placement.origin.y));
         let spring = SpringConfig::new(520., 40., 0.5);
-        let elapsed = self.stepped.elapsed().as_secs_f32().min(0.05);
+        let elapsed = if self.resting {
+            1. / 60.
+        } else {
+            self.stepped.elapsed().as_secs_f32().min(0.05)
+        };
         self.stepped = Instant::now();
         let rest = |position: f32| SpringState {
             position,
             velocity: 0.,
         };
-        let (x, y) = match self.position {
+        let (mut x, mut y) = match self.position {
             Some((x, y)) if measured => (
                 spring.step(x, target.0, elapsed),
                 spring.step(y, target.1, elapsed),
             ),
             _ => (rest(target.0), rest(target.1)),
         };
+        self.resting = !measured
+            || (spring.is_settled(x, target.0, 0.5) && spring.is_settled(y, target.1, 0.5));
+        if self.resting {
+            (x, y) = (rest(target.0), rest(target.1));
+        } else {
+            // frames only while the bubble glides; a resting or hidden one costs nothing
+            window.request_animation_frame();
+        }
         if measured {
             self.position = Some((x, y));
         }
-        // keep following for as long as the tooltip is up
-        window.request_animation_frame();
 
         let colors = cx.colors().clone();
         let dark = cx.theme().is_dark;
         let view = cx.entity();
+        let id = view.entity_id();
         let measure = canvas(
             move |bounds, _, cx| {
                 view.update(cx, |this, cx| {
@@ -197,7 +212,14 @@ impl Render for TooltipView {
                     }
                 });
             },
-            |_, _, _, _| {},
+            // the pointer moving is what wakes a resting tooltip
+            move |_, _, window, _| {
+                window.on_mouse_event(move |_: &MouseMoveEvent, phase, _, cx| {
+                    if phase == DispatchPhase::Capture {
+                        cx.notify(id);
+                    }
+                });
+            },
         )
         .absolute()
         .size_full();
@@ -320,8 +342,28 @@ impl<E: StatefulInteractiveElement> TooltipExt for E {}
 
 #[cfg(test)]
 mod tests {
-    use super::float_placement;
-    use gpui::{point, px, size};
+    use std::time::Duration;
+
+    use gpui::{TestAppContext, WindowAppearance, point, px, size};
+
+    use super::{Kind, TooltipView, float_placement};
+    use crate::theme::{Theme, ThemeMode};
+
+    #[gpui::test]
+    fn a_resting_tooltip_asks_for_no_frames(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.set_global(Theme::resolve(ThemeMode::Dark, WindowAppearance::Dark)));
+        let window = cx.add_window(|_, _| TooltipView::new(Kind::Pill("Library".into())));
+        let mut asked = 0;
+        // well past the fade in
+        for _ in 0..20 {
+            cx.executor().advance_clock(Duration::from_millis(100));
+            cx.run_until_parked();
+            asked = window
+                .update(cx, |_, window, cx| window.simulate_next_frame(cx))
+                .expect("the window is open");
+        }
+        assert_eq!(asked, 0);
+    }
 
     #[test]
     fn places_up_left_and_flips_at_edges() {
