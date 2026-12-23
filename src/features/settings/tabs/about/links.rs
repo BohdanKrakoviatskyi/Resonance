@@ -7,26 +7,16 @@ use crate::{
     theme::{self, ActiveTheme as _, radius},
 };
 
-const LINKS: [(&str, &str, &str); 4] = [
-    (
-        "settings.about.telegram",
-        "https://t.me/liner_app",
-        "icons/mingcute/telegram-fill.svg",
-    ),
-    (
-        "settings.about.discord",
-        "https://discord.gg/liner",
-        "icons/mingcute/discord-fill.svg",
-    ),
+const LINKS: [(&str, &str, &str); 2] = [
     (
         "settings.about.github",
-        "https://github.com/tryliner/desktop",
+        "https://github.com/BohdanKrakoviatskyi/Resonance",
         "icons/mingcute/github-fill.svg",
     ),
     (
-        "settings.about.website",
-        "https://tryliner.fun",
-        "icons/mingcute/world2-line.svg",
+        "settings.about.report_issue",
+        "https://github.com/BohdanKrakoviatskyi/Resonance/issues",
+        "icons/mingcute/flag1-line.svg",
     ),
 ];
 

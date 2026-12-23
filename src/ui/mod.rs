@@ -3,6 +3,7 @@
 
 mod account_card;
 mod badge;
+mod brand_mark;
 mod button;
 mod circle_dither;
 mod color_field;
@@ -45,6 +46,7 @@ mod user_avatar;
 
 pub use account_card::*;
 pub use badge::*;
+pub use brand_mark::*;
 pub use button::*;
 pub use circle_dither::*;
 pub use color_field::*;

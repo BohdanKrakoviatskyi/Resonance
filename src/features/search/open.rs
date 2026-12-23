@@ -54,7 +54,7 @@ impl SearchPanel {
     pub(super) fn open_hit(&mut self, hit: Hit, cx: &mut Context<Self>) {
         close_search(cx);
         let (kind, track) = (hit.kind, &hit.track);
-        // a song's own page does not exist, and there are no Liner profiles to open
+        // a song's own page does not exist, and there are no profiles to open
         if matches!(kind, HitKind::Track | HitKind::Profile) {
             return;
         }

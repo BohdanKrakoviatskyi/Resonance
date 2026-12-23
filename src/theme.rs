@@ -172,15 +172,15 @@ pub mod text {
 
 /// Bundled font families. `SANS` is the text cut of SF Pro, `DISPLAY` its large optical size (use from 20px up).
 pub mod font {
-    pub const SANS: &str = "Liner Sans";
-    pub const DISPLAY: &str = "Liner Display";
+    pub const SANS: &str = "Resonance Sans";
+    pub const DISPLAY: &str = "Resonance Display";
     /// Bold display titles with `tracking-[-0.03em]` baked in (artist page, cover banner).
-    pub const DISPLAY_TIGHT: &str = "Liner Display Tight";
+    pub const DISPLAY_TIGHT: &str = "Resonance Display Tight";
     /// Roboto Flex cuts with the axes and tracking of the home headings. Weight BOLD is the accent word.
-    pub const HEADING: &str = "Liner Heading";
-    pub const WAVE: &str = "Liner Wave";
-    pub const MIX_LABEL: &str = "Liner Mix Label";
-    pub const MIX_NUMBER: &str = "Liner Mix Number";
+    pub const HEADING: &str = "Resonance Heading";
+    pub const WAVE: &str = "Resonance Wave";
+    pub const MIX_LABEL: &str = "Resonance Mix Label";
+    pub const MIX_NUMBER: &str = "Resonance Mix Number";
     pub const MONO: &str = "Geist Mono";
     pub const PIXELIFY: &str = "Pixelify Sans";
     pub const PLAYFAIR: &str = "Playfair";

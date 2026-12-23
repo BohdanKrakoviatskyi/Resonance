@@ -119,7 +119,7 @@ fn prepare(source: &Path, which: ProfileImage, target_dir: &Path) -> Result<Path
         let name = source.file_name().map(|n| n.to_string_lossy().into_owned());
         return Err(("profile.edit.image_too_big", name));
     }
-    let name = format!("liner-profile-{}", crate::state::uuid_v4());
+    let name = format!("resonance-profile-{}", crate::state::uuid_v4());
     match which {
         ProfileImage::Avatar => {
             let target = target_dir.join(format!("{name}.png"));
@@ -684,7 +684,7 @@ impl ProfileModal {
                     .into_any_element(),
                 cx,
             ));
-        // Discord is proven with OAuth on Liner's server: there is nothing to connect here
+        // Discord is proven with OAuth on the original app's server: there is nothing to connect here
         let integrations = surface(cx)
             .child(heading(
                 t("profile.edit.section_integrations"),
@@ -804,7 +804,7 @@ mod tests {
         let refused = prepare(Path::new("a.txt"), ProfileImage::Banner, &dir);
         assert_eq!(refused.unwrap_err().0, "profile.edit.errors.image_type");
 
-        let source = dir.join(format!("liner-test-{}.png", std::process::id()));
+        let source = dir.join(format!("resonance-test-{}.png", std::process::id()));
         image::RgbImage::new(600, 400).save(&source).unwrap();
         let avatar = prepare(&source, ProfileImage::Avatar, &dir).unwrap();
         assert_eq!(image::image_dimensions(&avatar).unwrap(), (400, 400));

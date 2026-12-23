@@ -1,4 +1,4 @@
-//! `AccountTab.tsx`: the local profile and the YouTube Music and SoundCloud accounts. Liner's own account (e-mail,
+//! `AccountTab.tsx`: the local profile and the YouTube Music and SoundCloud accounts. The original app's own account (e-mail,
 //! password, devices, linked providers, deletion) has no server here and is not shown.
 
 mod confirm_dialog;

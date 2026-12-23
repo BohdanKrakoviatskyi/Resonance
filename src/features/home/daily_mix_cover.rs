@@ -6,7 +6,7 @@ use std::sync::Arc;
 use gpui::{
     App, Asset, InteractiveElement as _, IntoElement, ParentElement as _, RenderImage, RenderOnce,
     SharedString, Styled, StyledImage as _, Window, div, img, linear_color_stop, linear_gradient,
-    px, svg,
+    px,
 };
 use image::{DynamicImage, Rgba, RgbaImage, imageops::FilterType};
 
@@ -14,6 +14,7 @@ use super::fluid_colors::{self, FluidColors};
 use crate::{
     i18n,
     theme::{self, ActiveTheme as _, font, radius},
+    ui::brand_mark,
     util::{blur, color::rgb_alpha, cover},
 };
 
@@ -173,14 +174,12 @@ impl RenderOnce for DailyMixCover {
                 linear_color_stop(theme::black(0.2), 1.),
             )))
             .child(
-                svg()
-                    .path("images/logo.svg")
+                brand_mark(rgb_alpha(colors.logo, 1.))
                     .absolute()
                     .top(px(12.))
                     .left(px(12.))
                     .w(px(22.))
-                    .h(px(17.))
-                    .text_color(rgb_alpha(colors.logo, 1.)),
+                    .h(px(15.3)),
             )
             .child(
                 div()

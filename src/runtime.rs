@@ -21,7 +21,7 @@ static RUNTIME: OnceLock<Runtime> = OnceLock::new();
 pub fn init() -> std::io::Result<()> {
     let runtime = Builder::new_multi_thread()
         .worker_threads(4)
-        .thread_name("liner-io")
+        .thread_name("resonance-io")
         .enable_all()
         .build()?;
     RUNTIME.get_or_init(|| runtime);

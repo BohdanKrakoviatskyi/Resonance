@@ -1,5 +1,5 @@
 //! Port of `features/profile`: the profile window of the person at this computer, computed from
-//! the local stores. Other people's profiles lived on Liner's server.
+//! the local stores. Other people's profiles lived on the original app's server.
 
 mod data;
 mod editor;

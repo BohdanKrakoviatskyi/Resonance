@@ -15,8 +15,8 @@ use parking_lot::Mutex;
 use super::audio_cache::{AudioCache, DEFAULT_LIMIT_BYTES, clamp_limit};
 use crate::{models::Track, storage};
 
-pub const LIMIT_KEY: &str = "liner_audio_cache_limit_bytes";
-pub const VISIBLE_ONLINE_KEY: &str = "liner_cached_songs_online";
+pub const LIMIT_KEY: &str = "resonance_audio_cache_limit_bytes";
+pub const VISIBLE_ONLINE_KEY: &str = "resonance_cached_songs_online";
 
 /// One song in the cache.
 #[derive(Clone, Debug, PartialEq)]

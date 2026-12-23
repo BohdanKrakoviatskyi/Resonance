@@ -17,7 +17,7 @@ use crate::{
     storage,
 };
 
-const PREFERENCES_KEY: &str = "liner_youtube_preferences";
+const PREFERENCES_KEY: &str = "resonance_youtube_preferences";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -25,7 +25,8 @@ pub struct YoutubePreferences {
     pub account_playback: bool,
     pub prompt_sign_in: bool,
     pub sync_library: bool,
-    pub sign_out_with_liner: bool,
+    #[serde(alias = "signOutWithLiner")]
+    pub sign_out_with_resonance: bool,
 }
 
 impl Default for YoutubePreferences {
@@ -34,7 +35,7 @@ impl Default for YoutubePreferences {
             account_playback: true,
             prompt_sign_in: true,
             sync_library: true,
-            sign_out_with_liner: false,
+            sign_out_with_resonance: false,
         }
     }
 }

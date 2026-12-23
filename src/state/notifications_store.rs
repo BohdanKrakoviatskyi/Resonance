@@ -1,5 +1,5 @@
-//! Port of `notifications/store/notificationsStore.ts`. Notifications came from the Liner
-//! server: the list is always empty.
+//! Port of `notifications/store/notificationsStore.ts`. Notifications came from the original
+//! app's server: the list is always empty.
 
 use super::Notify;
 

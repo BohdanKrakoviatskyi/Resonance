@@ -12,7 +12,7 @@ use crate::{
 };
 
 fn cover() -> String {
-    let path = std::env::temp_dir().join("liner-fullscreen-cover.png");
+    let path = std::env::temp_dir().join("resonance-fullscreen-cover.png");
     let image = image::RgbImage::from_fn(240, 240, |x, y| {
         if (x as i32 - 70).pow(2) + (y as i32 - 80).pow(2) < 3600 {
             image::Rgb([236, 150, 60])
@@ -47,17 +47,17 @@ fn track(id: &str) -> Track {
 
 /// Puts `track` in the stored session, so the player restores it paused.
 fn restore(track: &Track, position_ms: u64) {
-    let dir = std::env::temp_dir().join(format!("liner-snapshot-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("resonance-snapshot-{}", std::process::id()));
     // SAFETY: snapshots run with --test-threads=1, before anything reads the variable.
-    unsafe { std::env::set_var("LINER_DATA_DIR", &dir) };
+    unsafe { std::env::set_var("RESONANCE_DATA_DIR", &dir) };
     crate::storage::save(
-        "liner_player_session_v2",
+        "resonance_player_session_v2",
         &serde_json::json!({
             "queue": [track], "currentIndex": 0, "durationMs": track.duration_ms, "volume": 0.5,
         }),
     );
     crate::storage::save(
-        "liner_player_resume_v1",
+        "resonance_player_resume_v1",
         &serde_json::json!({ "trackId": track.id, "positionMs": position_ms }),
     );
 }

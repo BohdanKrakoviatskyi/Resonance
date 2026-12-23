@@ -159,7 +159,7 @@ impl Player {
         });
         let (sender, mut snapshots) = unbounded();
         if let Err(error) = std::thread::Builder::new()
-            .name("liner-devices".into())
+            .name("resonance-devices".into())
             .spawn(move || {
                 let mut last = None;
                 loop {

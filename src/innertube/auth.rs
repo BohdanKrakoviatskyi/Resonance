@@ -31,8 +31,8 @@ const SLOW_DOWN_STEP: Duration = Duration::from_secs(5);
 const REFRESH_MARGIN_MS: u64 = 60_000;
 const TIMEOUT: Duration = Duration::from_secs(30);
 const SESSION_FILE: &str = "youtube_session.json";
-const PAGE_ID_KEY: &str = "liner_youtube_page_id";
-const PREFERENCES_KEY: &str = "liner_youtube_preferences";
+const PAGE_ID_KEY: &str = "resonance_youtube_page_id";
+const PREFERENCES_KEY: &str = "resonance_youtube_preferences";
 
 /// The message of [`Error::Unplayable`] when the device code ran out; ask for a new one.
 pub const CODE_EXPIRED: &str = "expired_token";
@@ -78,7 +78,8 @@ pub struct Preferences {
     pub account_playback: bool,
     pub prompt_sign_in: bool,
     pub sync_library: bool,
-    pub sign_out_with_liner: bool,
+    #[serde(alias = "signOutWithLiner")]
+    pub sign_out_with_resonance: bool,
 }
 
 impl Default for Preferences {
@@ -87,7 +88,7 @@ impl Default for Preferences {
             account_playback: true,
             prompt_sign_in: true,
             sync_library: true,
-            sign_out_with_liner: false,
+            sign_out_with_resonance: false,
         }
     }
 }

@@ -432,7 +432,7 @@ mod snapshot_tests {
     #[test]
     #[ignore = "draws pictures"]
     fn snapshot_backdrop() {
-        let path = std::env::temp_dir().join("liner-backdrop-test.png");
+        let path = std::env::temp_dir().join("resonance-backdrop-test.png");
         RgbaImage::from_fn(300, 300, |x, y| match (x < 150, y < 150) {
             (true, true) => Rgba([230, 60, 40, 255]),
             (false, true) => Rgba([40, 90, 220, 255]),

@@ -11,11 +11,11 @@ use super::{
     state::{PlayerState, PlayerStatus, SYSTEM_DEFAULT_DEVICE_ID},
 };
 
-pub const SESSION_KEY: &str = "liner_player_session_v2";
-pub const RESUME_KEY: &str = "liner_player_resume_v1";
+pub const SESSION_KEY: &str = "resonance_player_session_v2";
+pub const RESUME_KEY: &str = "resonance_player_resume_v1";
 pub const RESUME_SAVE_INTERVAL_MS: u64 = 10_000;
 
-/// What `liner_player_session_v2` holds. The queue is left out unless the session is resumed.
+/// What `resonance_player_session_v2` holds. The queue is left out unless the session is resumed.
 pub fn serialize(state: &PlayerState) -> Value {
     let mut out = Map::new();
     if state.resume_on_start {
@@ -61,7 +61,7 @@ pub fn serialize(state: &PlayerState) -> Value {
     Value::Object(out)
 }
 
-/// What `liner_player_resume_v1` holds, `None` when it should be removed.
+/// What `resonance_player_resume_v1` holds, `None` when it should be removed.
 pub fn resume_value(state: &PlayerState) -> Option<Value> {
     let track = state.current_track().filter(|_| state.resume_on_start)?;
     Some(json!({ "trackId": track.id, "positionMs": state.position_ms }))

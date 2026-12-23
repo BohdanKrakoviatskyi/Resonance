@@ -5,7 +5,7 @@ use gpui::rgb;
 use super::{Notify, field, stored_map};
 use crate::{storage, theme::Colors};
 
-const STORAGE_KEY: &str = "liner_accent_v1";
+const STORAGE_KEY: &str = "resonance_accent_v1";
 
 pub const ACCENT_COLORS: [&str; 8] = [
     "#FAFF6E", "#9FFF57", "#DCF4CA", "#508BFF", "#FBCAFF", "#CAFFE9", "#FF4545", "#8D76FF",

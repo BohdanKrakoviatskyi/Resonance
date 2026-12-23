@@ -28,7 +28,7 @@ use crate::{
     storage,
 };
 
-const POSITION_KEY: &str = "liner_overlay_position_v1";
+const POSITION_KEY: &str = "resonance_overlay_position_v1";
 const BLUR_DELAY: Duration = Duration::from_millis(150);
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
@@ -187,7 +187,7 @@ fn open_window(shape: Shape, overlay: &Entity<Overlay>, cx: &mut App) {
         display_id: Some(display.id()),
         window_background: WindowBackgroundAppearance::Transparent,
         window_decorations: Some(WindowDecorations::Client),
-        app_id: Some("liner-overlay".into()),
+        app_id: Some("resonance-overlay".into()),
         ..Default::default()
     };
     let remember = shape.remember;
@@ -309,7 +309,7 @@ pub fn init(cx: &mut App) {
                 close(cx);
             }
         }),
-        // GPUI has no system-wide shortcuts: the toggle works while a Liner window has the keys
+        // GPUI has no system-wide shortcuts: the toggle works while a Resonance window has the keys
         cx.observe_keystrokes(|event, _, cx| {
             if Shortcuts::global(cx).read(cx).is_recording() {
                 return;

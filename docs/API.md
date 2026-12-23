@@ -11,7 +11,7 @@ Read the source for the details; this is the index.
 - `CoverImage::new(url).size|display_size(px).radius(px).corners(c).grayscale(b).opacity(f).placeholder(c).pulse().wide().fallback(|w,cx| el).fallback_icon(path).hover_group(name)`. Round the image itself: GPUI does not clip children to rounded parents.
 - `CoverCollage::new(urls).radius().display_size().hover_group()`; `LibraryCover::new(LibraryCoverKind::{Likes,Cached,LocalFiles,AllOffline}).size().radius()`
 - `UserAvatar::new().name().url(Option).size().radius().borderless().background()`; `user_display_name(..)`
-- `ExplicitBadge::new().md()`, `SourceBadge::new().md()`, `IconBadge::new(icon,label).md().glyph()`, `LinerBadge::new(ProfileBadge{id,name}).size()`, `LinerBadges::new(vec).size().fit(font_px)`
+- `ExplicitBadge::new().md()`, `SourceBadge::new().md()`, `IconBadge::new(icon,label).md().glyph()`, `RoleBadge::new(ProfileBadge{id,name}).size()`, `RoleBadges::new(vec).size().fit(font_px)`
 - `EntityHero::new().cover().cover_background().title().subtitle().meta().action().trailing()`; `hero_title(s,cx)`, `hero_subtitle_line(s,cx)`, `HeroSubtitle::new(id,s)`, `HeroMeta::new().text().item()`, `hero_button(el)`, `hero_glass_colors(cx) -> (rest,hover)`, `hero_glass_button(el,cx)` (only for elements without a hover style, else GPUI panics), `hero_glass(cx)`
 - `EntityHeroSkeleton::new().cover().title(Option).subtitle(Option)`
 - `CoverBanner::new(id).artwork().color_source(Option).title(banner_title(s,cx)).byline().subtitle().meta().action().trailing()`; `CoverBannerSkeleton::new(id).artwork().color_source().title(Option).subtitle(Option)`
@@ -346,7 +346,7 @@ pub struct PresetPills<T: Clone + PartialEq + 'static>
     pub fn fill(mut self, fill: bool) -> Self
     pub fn disabled(mut self, disabled: bool) -> Self
 ```
-Key bindings such as "space" need the context `!LinerTextInput`. Toasts: `show_toast(cx, text, ToastVariant, ToastOptions)`.
+Key bindings such as "space" need the context `!ResonanceTextInput`. Toasts: `show_toast(cx, text, ToastVariant, ToastOptions)`.
 
 ## Shared feature parts
 `features::player::{SongCard, PlaylistRef, song_menu_items}`, `features::artist::ArtistLink`, `features::collection::AlbumCard`: signatures are at the top of their files and must not change (another agent fills in the drawing). Each modal entity is mounted once by the shell and renders nothing while its flag in `Modals` (or its own store) is off.

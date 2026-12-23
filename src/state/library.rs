@@ -1,5 +1,5 @@
-//! The local library: what `shared/api/endpoints/{library,playlists}.ts` kept on the Liner
-//! server, with the rules of `library/hooks/*`.
+//! The local library: what `shared/api/endpoints/{library,playlists}.ts` kept on the original
+//! app's server, with the rules of `library/hooks/*`.
 
 use std::{
     collections::HashSet,
@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use super::{Notify, hidden_store::HiddenItem, list, now_rfc3339, stored_map, uuid_v4};
 use crate::{models::Track, storage};
 
-const STORAGE_KEY: &str = "liner_library_v1";
+const STORAGE_KEY: &str = "resonance_library_v1";
 /// The longest title and description the importer sends.
 pub const TITLE_MAX: usize = 200;
 pub const DESCRIPTION_MAX: usize = 2000;

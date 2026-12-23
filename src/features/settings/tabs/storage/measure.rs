@@ -62,7 +62,7 @@ mod tests {
                       /dev/disk3s5 971350180 500000000 1000 99% /System/Volumes/Data\n";
         assert_eq!(parse_df(output), Some(1_024_000));
         assert_eq!(parse_df(""), None);
-        let dir = std::env::temp_dir().join(format!("liner-measure-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("resonance-measure-{}", std::process::id()));
         fs::create_dir_all(dir.join("inner")).unwrap();
         fs::write(dir.join("a"), [0; 3]).unwrap();
         fs::write(dir.join("inner/b"), [0; 4]).unwrap();

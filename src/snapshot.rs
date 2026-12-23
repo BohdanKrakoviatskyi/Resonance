@@ -47,9 +47,9 @@ impl Snapshot {
         mode: ThemeMode,
         build: impl FnOnce(&mut Window, &mut App) -> Entity<V>,
     ) -> Self {
-        let data = std::env::temp_dir().join(format!("liner-snapshot-{}", std::process::id()));
+        let data = std::env::temp_dir().join(format!("resonance-snapshot-{}", std::process::id()));
         // SAFETY: snapshots run with --test-threads=1, before anything reads the variable.
-        unsafe { std::env::set_var("LINER_DATA_DIR", &data) };
+        unsafe { std::env::set_var("RESONANCE_DATA_DIR", &data) };
         let mut cx = HeadlessAppContext::with_platform(
             text_system(),
             Arc::new(crate::assets::Assets),
@@ -194,7 +194,7 @@ impl Snapshot {
         }
     }
 
-    /// Draws and writes `$LINER_SNAPSHOTS/<name>.png` (`target/snapshots` by default).
+    /// Draws and writes `$RESONANCE_SNAPSHOTS/<name>.png` (`target/snapshots` by default).
     pub fn save(&mut self, name: &str) -> PathBuf {
         self.draw();
         let image = match self.cx.capture_screenshot(self.window) {
@@ -206,7 +206,7 @@ impl Snapshot {
             }
             Err(error) => panic!("the window is drawn: {error}"),
         };
-        let dir = std::env::var_os("LINER_SNAPSHOTS")
+        let dir = std::env::var_os("RESONANCE_SNAPSHOTS")
             .map_or_else(|| PathBuf::from("target/snapshots"), PathBuf::from);
         std::fs::create_dir_all(&dir).expect("the directory is writable");
         let path = dir.join(format!("{name}.png"));

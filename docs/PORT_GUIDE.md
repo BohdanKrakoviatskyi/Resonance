@@ -1,10 +1,10 @@
 # Port guide (read fully before writing code)
 
-We port **Liner**, an Electron/React music player, to Rust + GPUI 0.3.0, with YouTube InnerTube as the only backend.
+We port the original Electron/React music player to Rust + GPUI 0.3.0, with YouTube InnerTube as the only backend.
 
 - Original source (READ ONLY): `/Users/user/Downloads/desktop-main/` (`src/`, `packages/`, `electron/`).
 - GPUI source, the truth about its API: `~/.cargo/registry/src/*/gpui-0.3.0/` (`examples/`, `src/elements/`, `src/styled.rs`, `src/window.rs`). Your memory of GPUI is for other versions: grep before you use an API.
-- Architecture and what replaces the Liner server: `docs/PORTING.md`. File table: `docs/MAPPING.md`.
+- Architecture and what replaces the original server: `docs/PORTING.md`. File table: `docs/MAPPING.md`.
 
 ## Fidelity
 

@@ -33,7 +33,7 @@ use crate::{
     ui::{ToastOptions, ToastVariant, show_toast},
 };
 
-const STORAGE_KEY: &str = "liner_lyrics_recognition";
+const STORAGE_KEY: &str = "resonance_lyrics_recognition";
 pub const AUTO_LANGUAGE: &str = "auto";
 /// The languages offered besides guessing by the title.
 pub const LANGUAGES: [&str; 3] = ["ru", "uk", "en"];

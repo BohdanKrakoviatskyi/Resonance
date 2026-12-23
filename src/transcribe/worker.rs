@@ -220,7 +220,7 @@ mod tests {
     use super::*;
 
     /// Finds `WHISPER_TEST_SONG` on SoundCloud and recognizes it. The base model must be in
-    /// `LINER_DATA_DIR`.
+    /// `RESONANCE_DATA_DIR`.
     #[tokio::test]
     #[ignore = "network and a model"]
     async fn recognizes_a_song() {

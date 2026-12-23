@@ -1,6 +1,6 @@
 //! The login page.
 
-mod dithered_liner_art;
+mod dithered_art;
 mod login_brand_panel;
 mod login_page;
 pub(crate) mod raster;

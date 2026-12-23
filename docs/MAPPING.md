@@ -1,6 +1,6 @@
 # Таблица соответствия файлов
 
-Собрана `scripts/mapping.py` по готовому коду. «~ папка» — файл растворён в модуле этой папки, точного соответствия скрипт не нашёл. «Не перенесён отдельным файлом» — код Electron, сервера Liner или Linux-композиторов, либо его работу делает сам GPUI; см. `PORTING.md`. 🔒 — нужен вход в аккаунт YouTube.
+Собрана `scripts/mapping.py` по готовому коду. «~ папка»: файл растворён в модуле этой папки, точного соответствия скрипт не нашёл. «Не перенесён отдельным файлом»: код Electron, сервера оригинала или Linux-композиторов, либо его работу делает сам GPUI; см. `PORTING.md`. 🔒: нужен вход в аккаунт YouTube.
 
 | Исходный файл | Файл в Rust/GPUI | InnerTube |
 |---|---|---|
@@ -127,7 +127,7 @@
 | `src/features/auth/lib/passwordReset.ts` | ~ `src/features/auth/` | — (вход через YouTube-аккаунт) |
 | `src/features/auth/store/authStore.ts` | ~ `src/features/auth/` | — (вход через YouTube-аккаунт) |
 | `src/features/auth/ui/AuthLock.tsx` | ~ `src/ui/` | — (вход через YouTube-аккаунт) |
-| `src/features/auth/ui/DitheredLinerArt.tsx` | `src/features/auth/dithered_liner_art.rs` | — (вход через YouTube-аккаунт) |
+| `src/features/auth/ui/DitheredLinerArt.tsx` | `src/features/auth/dithered_art.rs` | - (вход через YouTube-аккаунт) |
 | `src/features/auth/ui/LinkAccountDialog.tsx` | ~ `src/ui/` | — (вход через YouTube-аккаунт) |
 | `src/features/auth/ui/LoginBrandPanel.tsx` | `src/features/auth/login_brand_panel.rs` | — (вход через YouTube-аккаунт) |
 | `src/features/auth/ui/LoginPage.tsx` | `src/features/auth/login_page.rs` | — (вход через YouTube-аккаунт) |

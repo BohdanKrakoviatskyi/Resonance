@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rebuilds docs/MAPPING.md: where each source file of Liner went.
+"""Rebuilds docs/MAPPING.md: where each source file of the original app went.
 
 A row is found by the source's name in a Rust file, then by the same file name; otherwise the
 closest existing folder is given and marked with "~"."""
@@ -35,7 +35,7 @@ for source, _, tube in rows:
     out.append(f"| `{source}` | {cell} | {tube} |")
 head = """# Таблица соответствия файлов
 
-Собрана `scripts/mapping.py` по готовому коду. «~ папка» — файл растворён в модуле этой папки, точного соответствия скрипт не нашёл. «Не перенесён отдельным файлом» — код Electron, сервера Liner или Linux-композиторов, либо его работу делает сам GPUI; см. `PORTING.md`. 🔒 — нужен вход в аккаунт YouTube.
+Собрана `scripts/mapping.py` по готовому коду. «~ папка»: файл растворён в модуле этой папки, точного соответствия скрипт не нашёл. «Не перенесён отдельным файлом»: код Electron, сервера оригинала или Linux-композиторов, либо его работу делает сам GPUI; см. `PORTING.md`. 🔒: нужен вход в аккаунт YouTube.
 
 | Исходный файл | Файл в Rust/GPUI | InnerTube |
 |---|---|---|

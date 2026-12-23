@@ -33,7 +33,7 @@ use crate::{
 };
 
 const PAGE_SIZE: usize = 24;
-const VIEW_MODE_KEY: &str = "liner_library_view_mode";
+const VIEW_MODE_KEY: &str = "resonance_library_view_mode";
 const SEARCH_DELAY: Duration = Duration::from_millis(220);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

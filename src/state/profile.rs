@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use super::{Notify, field, list, local::write_atomic, stored_map};
 use crate::storage;
 
-const STORAGE_KEY: &str = "liner_profile_v1";
+const STORAGE_KEY: &str = "resonance_profile_v1";
 pub const DISPLAY_NAME_MAX: usize = 64;
 pub const BIO_MAX: usize = 300;
 pub const MAX_PINNED_PLAYLISTS: usize = 4;

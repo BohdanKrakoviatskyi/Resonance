@@ -2,13 +2,13 @@
 
 use std::{cell::RefCell, rc::Rc};
 
-use gpui::{App, IntoElement, ParentElement as _, Styled as _, div, px, svg};
+use gpui::{App, IntoElement, ParentElement as _, Styled as _, div, px};
 
-use super::dithered_liner_art::{ArtCache, dithered_liner_art};
+use super::dithered_art::{ArtCache, dithered_art};
 use crate::{
     i18n,
     theme::ActiveTheme as _,
-    ui::{MenuAlign, MenuIcon, MenuSelect, MenuSide, SelectOption},
+    ui::{MenuAlign, MenuIcon, MenuSelect, MenuSide, SelectOption, brand_mark},
 };
 
 /// The left half of the login page.
@@ -29,16 +29,14 @@ pub fn login_brand_panel(art: &Rc<RefCell<ArtCache>>, cx: &App) -> impl IntoElem
             div()
                 .absolute()
                 .inset_0()
-                .child(dithered_liner_art(art, cx.theme().is_dark)),
+                .child(dithered_art(art, cx.theme().is_dark)),
         )
         .child(
-            div().relative().flex().items_center().child(
-                svg()
-                    .path("images/logo.svg")
-                    .w(px(30.86))
-                    .h(px(24.))
-                    .text_color(colors.text_primary),
-            ),
+            div()
+                .relative()
+                .flex()
+                .items_center()
+                .child(brand_mark(colors.text_primary).w(px(30.86)).h(px(21.46))),
         )
         .child(
             div().relative().flex().child(

@@ -98,9 +98,9 @@ pub fn uuid_v4() -> String {
 #[cfg(test)]
 fn test_data_dir() -> std::path::PathBuf {
     static DIR: std::sync::LazyLock<std::path::PathBuf> = std::sync::LazyLock::new(|| {
-        let dir = std::env::temp_dir().join(format!("liner-state-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("resonance-state-test-{}", std::process::id()));
         // SAFETY: set once, before any test of this module reads it.
-        unsafe { std::env::set_var("LINER_DATA_DIR", &dir) };
+        unsafe { std::env::set_var("RESONANCE_DATA_DIR", &dir) };
         dir
     });
     DIR.clone()

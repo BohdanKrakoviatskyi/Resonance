@@ -1,4 +1,4 @@
-//! Port of `LoginPage.tsx`. Liner's own accounts are gone: the page offers the YouTube sign-in
+//! Port of `LoginPage.tsx`. The original app's own accounts are gone: the page offers the YouTube sign-in
 //! or going on without an account.
 
 use std::{cell::RefCell, rc::Rc};
@@ -9,7 +9,7 @@ use gpui::{
     prelude::FluentBuilder as _, px,
 };
 
-use super::{dithered_liner_art::ArtCache, login_brand_panel::login_brand_panel};
+use super::{dithered_art::ArtCache, login_brand_panel::login_brand_panel};
 use crate::{
     i18n,
     router::{Route, Router},
@@ -21,8 +21,8 @@ use crate::{
     ui::Button,
 };
 
-const TERMS_URL: &str = "https://tryliner.fun/terms";
-const PRIVACY_URL: &str = "https://tryliner.fun/privacy";
+const TERMS_URL: &str = "https://github.com/BohdanKrakoviatskyi/Resonance/blob/main/LICENSE";
+const PRIVACY_URL: &str = "https://github.com/BohdanKrakoviatskyi/Resonance";
 /// Below Tailwind's `md` the brand panel is hidden.
 const BRAND_PANEL_FROM: f32 = 768.;
 

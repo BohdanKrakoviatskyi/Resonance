@@ -18,7 +18,7 @@ use crate::{
 pub const SOURCE: &str = "LRCLIB";
 /// What the player shows for a track without words.
 const INSTRUMENTAL: &str = "[Instrumental]";
-const USER_AGENT: &str = concat!("Liner/", env!("CARGO_PKG_VERSION"), " (lyrics)");
+const USER_AGENT: &str = concat!("Resonance/", env!("CARGO_PKG_VERSION"), " (lyrics)");
 const MAX_BODY: usize = 4 << 20;
 const TIMEOUT: Duration = Duration::from_secs(8);
 const RETRY_GAP: Duration = Duration::from_millis(250);

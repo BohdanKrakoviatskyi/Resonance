@@ -11,7 +11,7 @@ use super::{
 };
 use crate::storage;
 
-const STORAGE_KEY: &str = "liner_shortcuts_settings_v1";
+const STORAGE_KEY: &str = "resonance_shortcuts_settings_v1";
 pub const GLOBAL_EDIT_VERDICT_WINDOW: Duration = Duration::from_millis(3000);
 
 type Defaults = &'static [(&'static str, &'static str)];

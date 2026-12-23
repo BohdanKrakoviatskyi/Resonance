@@ -17,7 +17,7 @@ use crate::{
         YoutubeLibrary, YoutubeStatus,
     },
     theme::{self, ActiveTheme as _, radius},
-    ui::{TOOLTIP_DELAY, UserAvatar, tooltip_box},
+    ui::{TOOLTIP_DELAY, UserAvatar, brand_mark, tooltip_box},
 };
 
 /// The 56px column left of the pages.
@@ -127,13 +127,7 @@ impl Sidebar {
                     .mb(px(9.))
                     .cursor_pointer()
                     .on_click(|_, _, cx| navigate(Route::Home, cx))
-                    .child(
-                        svg()
-                            .path("images/logo.svg")
-                            .w(px(33.4))
-                            .h(px(26.))
-                            .text_color(accent),
-                    ),
+                    .child(brand_mark(accent).w(px(33.4)).h(px(23.2))),
             )
             .child(
                 nav_button(

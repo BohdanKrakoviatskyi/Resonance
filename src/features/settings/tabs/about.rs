@@ -16,12 +16,12 @@ use crate::{
     i18n::{t, t_with},
     state::{Updater, updater_store::{UpdaterEvent, UpdaterStatus}},
     theme::{self, ActiveTheme as _, radius},
-    ui::{ToastOptions, ToastVariant, show_toast},
+    ui::{ToastOptions, ToastVariant, brand_mark, show_toast},
     updates::VERSION,
 };
 
 const SEARCH_KEYS: [&str; 4] = [
-    "settings.about.liner",
+    "settings.about.app",
     "settings.about.tagline",
     "settings.about.updates_title",
     "settings.about.build_info",
@@ -128,13 +128,7 @@ impl Render for AboutTab {
                     .flex_col()
                     .items_start()
                     .gap(px(8.))
-                    .child(
-                        svg()
-                            .path("images/logo.svg")
-                            .w(px(43.7))
-                            .h(px(34.))
-                            .text_color(colors.text_primary),
-                    )
+                    .child(brand_mark(colors.text_primary).w(px(43.7)).h(px(30.4)))
                     .child(
                         div()
                             .font_family(theme::font::DISPLAY)
@@ -142,7 +136,7 @@ impl Render for AboutTab {
                             .line_height(px(22.))
                             .font_weight(FontWeight::BOLD)
                             .text_color(colors.text_primary)
-                            .child(t("settings.about.liner")),
+                            .child(t("settings.about.app")),
                     ),
             )
             .child(

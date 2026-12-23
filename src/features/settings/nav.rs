@@ -320,8 +320,8 @@ const SETTING_ITEMS: &[(TabId, &[&str])] = &[
     (
         TabId::Youtube,
         &[
-            "settings.youtube.sign_out_with_liner.title",
-            "settings.youtube.sign_out_with_liner.description",
+            "settings.youtube.sign_out_with_resonance.title",
+            "settings.youtube.sign_out_with_resonance.description",
         ],
     ),
     (
@@ -373,7 +373,7 @@ const SETTING_ITEMS: &[(TabId, &[&str])] = &[
     ),
     (
         TabId::About,
-        &["settings.about.liner", "common.app.version"],
+        &["settings.about.app", "common.app.version"],
     ),
     (TabId::About, &["settings.notifications.test_button"]),
 ];

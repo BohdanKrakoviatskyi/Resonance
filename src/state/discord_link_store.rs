@@ -1,4 +1,4 @@
-//! Port of `discord/store/discordLinkStore.ts`. Linking went through the Liner server, so
+//! Port of `discord/store/discordLinkStore.ts`. Linking went through the original app's server, so
 //! nothing is ever linked here.
 
 #[derive(Clone, Debug, PartialEq)]

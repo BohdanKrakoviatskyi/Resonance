@@ -2,10 +2,10 @@
 
 use gpui::{App, KeyBinding, actions};
 
-pub(super) const CONTEXT: &str = "LinerTextInput";
+pub(super) const CONTEXT: &str = "ResonanceTextInput";
 
 actions!(
-    liner_text_input,
+    resonance_text_input,
     [
         Backspace,
         Delete,

@@ -19,8 +19,8 @@ use crate::{
     ui::{Button, Spinner},
 };
 
-const HINT_CLICKED_KEY: &str = "liner_wave_glyph_hint_clicked";
-const HINT_HIDDEN_KEY: &str = "liner_wave_glyph_hint_hidden";
+const HINT_CLICKED_KEY: &str = "resonance_wave_glyph_hint_clicked";
+const HINT_HIDDEN_KEY: &str = "resonance_wave_glyph_hint_hidden";
 /// 24 + the two title lines + 20 + the 32px buttons + 14.
 const HEIGHT: f32 = 210.9;
 

@@ -10,7 +10,7 @@ use serde_json::Value;
 
 use crate::{assets::Assets, storage};
 
-const STORAGE_KEY: &str = "liner_locale";
+const STORAGE_KEY: &str = "resonance_locale";
 
 /// Locale code, its own name, and the regional flag emoji, in the picker's order.
 pub const LOCALES: [(&str, &str, &str); 11] = [

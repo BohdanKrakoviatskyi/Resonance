@@ -1,8 +1,8 @@
 //! Port of `ConnectionIssueModal.tsx`, with the recovery toasts of `connectionController.ts`.
 //! The original has no banner: the issue shows as this dialog and as the sidebar's badge.
 //!
-//! Only `offline` and `youtube_blocked` can happen without Liner's server, so the news links, the
-//! remote note and the outage hint of the server issues are not here.
+//! Only `offline` and `youtube_blocked` can happen without the original app's server, so the
+//! news links, the remote note and the outage hint of the server issues are not here.
 
 use gpui::{Context, FontWeight, IntoElement, Render, Subscription, Window, div, prelude::*, px};
 
@@ -13,7 +13,7 @@ use crate::{
     ui::{self, Dialog, DialogActions, DialogButton, ToastOptions, ToastVariant},
 };
 
-const DISCORD_URL: &str = "https://discord.gg/liner";
+const ISSUES_URL: &str = "https://github.com/BohdanKrakoviatskyi/Resonance/issues";
 const TOAST_ID: &str = "connection-status";
 
 fn copy(issue: ConnectionIssue) -> (&'static str, &'static str) {
@@ -22,7 +22,7 @@ fn copy(issue: ConnectionIssue) -> (&'static str, &'static str) {
             "offline.issue_offline_title",
             "connectivity.issue_offline_desc",
         ),
-        // the original's blocked text promises Liner's servers; this one does not
+        // the original's blocked text promises the old servers; this one does not
         ConnectionIssue::YoutubeBlocked => (
             "offline.issue_youtube_unreachable_title",
             "offline.issue_youtube_unreachable_desc",
@@ -123,10 +123,10 @@ impl Render for ConnectivityBanner {
         let mut actions = DialogActions::new().mt(px(20.)).flex_nowrap();
         if blocked {
             actions = actions.child(primary(
-                DialogButton::new("connection-discord")
-                    .icon("icons/mingcute/discord-fill.svg")
-                    .label(i18n::t("connectivity.open_discord_ticket"))
-                    .on_click(|_, _, cx| cx.open_url(DISCORD_URL)),
+                DialogButton::new("connection-issue")
+                    .icon("icons/mingcute/github-fill.svg")
+                    .label(i18n::t("settings.about.report_issue"))
+                    .on_click(|_, _, cx| cx.open_url(ISSUES_URL)),
             ));
         }
         actions = actions

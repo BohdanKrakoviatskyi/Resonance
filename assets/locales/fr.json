@@ -43,7 +43,7 @@
   },
   "common": {
     "app": {
-      "name": "Liner",
+      "name": "Resonance",
       "description": "Plus de ce que tu aimes",
       "version": "Version 0.1.0"
     },
@@ -288,12 +288,12 @@
     "search_music": "Rechercher de la musique",
     "local": {
       "title": "Sur cet appareil",
-      "subtitle": "Tes propres fichiers audio. Ils restent sur cet ordinateur et ne sont jamais envoyés à YouTube ou aux serveurs de Liner.",
+      "subtitle": "Tes propres fichiers audio. Ils restent sur cet ordinateur et ne sont jamais envoyés à YouTube ou aux serveurs de Resonance.",
       "add_files": "Ajouter des fichiers",
       "importing": "Ajout en cours…",
       "empty_title": "Aucun fichier local pour le moment",
       "empty_subtitle": "Ajoute des fichiers MP3, FLAC, M4A, OGG, OPUS ou WAV, ou glisse-les n'importe où dans la fenêtre.",
-      "drop_title": "Déposer pour ajouter à Liner",
+      "drop_title": "Déposer pour ajouter à Resonance",
       "drop_subtitle": "Les fichiers sont copiés uniquement sur cet appareil",
       "drop_count_one": "{count} fichier",
       "drop_count_many": "{count} fichiers",
@@ -312,7 +312,7 @@
       "remove": "Supprimer de l'appareil",
       "remove_all": "Tout supprimer",
       "remove_all_title": "Supprimer toute la musique locale ?",
-      "remove_all_desc": "{tracks} ({size}) seront supprimés de Liner, avec leurs pochettes. Tes fichiers d'origine restent à leur place.",
+      "remove_all_desc": "{tracks} ({size}) seront supprimés de Resonance, avec leurs pochettes. Tes fichiers d'origine restent à leur place.",
       "removed_all": "Musique locale supprimée"
     },
     "offline_mix": {
@@ -320,7 +320,7 @@
     },
     "cached": {
       "title": "Titres en cache",
-      "subtitle": "Titres conservés par Liner pendant ton écoute. Ils restent lisibles sans connexion jusqu'à ce que le cache fasse de la place pour les nouveaux.",
+      "subtitle": "Titres conservés par Resonance pendant ton écoute. Ils restent lisibles sans connexion jusqu'à ce que le cache fasse de la place pour les nouveaux.",
       "clear_all": "Vider les titres en cache",
       "empty_title": "Aucun titre en cache pour le moment",
       "empty_subtitle": "Les titres que tu écoutes sont conservés ici temporairement pour démarrer instantanément et fonctionner hors ligne."
@@ -337,7 +337,7 @@
     "sign_in_to_account": "Connecte-toi à ton compte",
     "auth_title_login": "Ta musique, à ta façon",
     "auth_subtitle_login": "Connecte-toi et reprends là où tu t'étais arrêté.",
-    "auth_title_register": "Rejoindre Liner",
+    "auth_title_register": "Rejoindre Resonance",
     "auth_subtitle_register": "Crée un compte et commence à construire ta bibliothèque personnelle.",
     "profile_setup_title": "Configure ton profil",
     "profile_setup_subtitle": "Choisis ton identifiant unique et ton nom affiché.",
@@ -419,7 +419,7 @@
       "email_invalid": "Saisis une adresse e-mail valide.",
       "password_min_8": "Le mot de passe doit contenir au moins 8 caractères.",
       "server_unavailable": "Impossible de joindre le serveur. Vérifie ta connexion.",
-      "server_error": "Les serveurs de Liner rencontrent des difficultés. Réessaie dans quelques minutes.",
+      "server_error": "Les serveurs de Resonance rencontrent des difficultés. Réessaie dans quelques minutes.",
       "invalid_credentials": "E-mail ou mot de passe incorrect.",
       "email_already_used": "Cette adresse e-mail est déjà utilisée.",
       "username_invalid": "Le nom d'utilisateur doit contenir 3 à 30 lettres minuscules, chiffres ou tirets bas.",
@@ -465,7 +465,6 @@
     "queue": "File d'attente",
     "lyrics": "Paroles",
     "report_lyrics": {
-      "menu": "Signaler les paroles",
       "title": "Signaler les paroles",
       "wrong_song": "Mauvais titre",
       "wrong_song_hint": "Ces paroles sont celles d'un autre titre",
@@ -589,21 +588,7 @@
     "eq_preset_smooth": "Doux",
     "eq_preset_smooth_hint": "Adoucit les aigus agressifs pour une écoute prolongée",
     "eq_preset_rnb": "R&B",
-    "eq_preset_rnb_hint": "Voix soyeuses sur des basses rondes et chaleureuses",
-    "report_lyrics": {
-      "title": "Signaler les paroles",
-      "wrong_song": "Mauvais titre",
-      "wrong_song_hint": "Ces paroles sont celles d'un autre titre",
-      "wrong_words": "Paroles erronées",
-      "wrong_words_hint": "Des mots sont faux ou manquants",
-      "out_of_sync": "Désynchronisées",
-      "out_of_sync_hint": "Les paroles sont en avance ou en retard",
-      "note": "Ajouter un détail (facultatif)",
-      "send": "Envoyer",
-      "sent": "Merci, les modérateurs vont vérifier ces paroles",
-      "error": "L'envoi a échoué. Réessaie.",
-      "limit": "Trop de signalements. Réessaie plus tard."
-    }
+    "eq_preset_rnb_hint": "Voix soyeuses sur des basses rondes et chaleureuses"
   },
   "playlist": {
     "cover": {
@@ -702,17 +687,17 @@
     "shortcuts": {
       "description": "Personnalise les raccourcis clavier globaux et ceux du lecteur.",
       "global_section": "Raccourcis globaux (système)",
-      "global_desc": "Fonctionnent depuis n'importe quelle application, même quand Liner est réduit ou n'a pas le focus.",
+      "global_desc": "Fonctionnent depuis n'importe quelle application, même quand Resonance est réduit ou n'a pas le focus.",
       "main_app_section": "Application principale",
-      "main_app_desc": "Actifs quand la fenêtre principale de Liner est ouverte et a le focus.",
+      "main_app_desc": "Actifs quand la fenêtre principale de Resonance est ouverte et a le focus.",
       "miniplayer_section": "Mode mini-lecteur",
       "miniplayer_desc": "Actifs quand le mini-lecteur en overlay a le focus.",
       "toggle_overlay": "Afficher/masquer le mini-lecteur",
       "toggle_overlay_desc": "Affiche ou masque l'overlay flottant depuis n'importe où dans le système.",
       "quick_like_song": "J'aime rapide sur le titre en cours",
       "quick_like_song_desc": "Aime ou n'aime plus le titre en cours depuis tout le système, sans afficher le lecteur.",
-      "show_main_window": "Afficher Liner",
-      "show_main_window_desc": "Met la fenêtre principale de Liner au premier plan depuis n'importe où.",
+      "show_main_window": "Afficher Resonance",
+      "show_main_window_desc": "Met la fenêtre principale de Resonance au premier plan depuis n'importe où.",
       "not_set": "Non défini",
       "play_pause": "Lecture / Pause",
       "play_pause_desc": "Lance ou met en pause la lecture audio.",
@@ -796,7 +781,7 @@
       },
       "auto_show_on_minimize": {
         "title": "Afficher à la réduction",
-        "description": "Affiche automatiquement l'overlay quand Liner est réduit."
+        "description": "Affiche automatiquement l'overlay quand Resonance est réduit."
       },
       "auto_show_on_blur": {
         "title": "Ouvrir quand l'app n'est pas au premier plan",
@@ -896,8 +881,8 @@
       "title": "Cache et stockage",
       "description": "Répartition du stockage, statistiques du cache local et fichiers multimédias.",
       "usage_title": "Utilisation du stockage",
-      "device_usage": "Liner utilise actuellement {size} de stockage local.",
-      "device_usage_raw": "Liner utilise actuellement {size} de stockage local.",
+      "device_usage": "Resonance utilise actuellement {size} de stockage local.",
+      "device_usage_raw": "Resonance utilise actuellement {size} de stockage local.",
       "audio_cache_limit": "Taille maximale du cache",
       "audio_cache_limit_desc": "Les fichiers et médias les plus anciens sont supprimés automatiquement quand le cache est plein",
       "cache_limit": "Taille maximale du cache",
@@ -913,7 +898,7 @@
       "empty_storage": "Le cache est tout propre !",
       "cloud_disclaimer": "Tous les médias, pochettes et titres restent dans le cloud et seront retéléchargés automatiquement à la lecture.",
       "clearing_title": "Nettoyage du cache...",
-      "clearing_subtitle": "Garde cette fenêtre ouverte pendant que Liner nettoie ton cache.",
+      "clearing_subtitle": "Garde cette fenêtre ouverte pendant que Resonance nettoie ton cache.",
       "cleared_title": "Stockage libéré",
       "cleared_subtitle": "Ton cache a été vidé. Les nouveaux médias seront diffusés et mis en cache automatiquement.",
       "done_button": "Terminé",
@@ -927,19 +912,19 @@
         "shared": "Gardés des connexions précédentes"
       },
       "local_confirm_title": "Supprimer aussi votre musique locale ?",
-      "local_confirm_desc": "{tracks} ({size}) seront supprimés de Liner, avec leurs pochettes. Tes fichiers d'origine restent à leur place.",
+      "local_confirm_desc": "{tracks} ({size}) seront supprimés de Resonance, avec leurs pochettes. Tes fichiers d'origine restent à leur place.",
       "local_confirm_button": "Supprimer la musique locale",
       "removing_liked_title": "Suppression des titres aimés téléchargés…",
       "removing_local_title": "Suppression des fichiers importés…",
-      "removing_subtitle": "Garde cette fenêtre ouverte pendant que Liner termine.",
+      "removing_subtitle": "Garde cette fenêtre ouverte pendant que Resonance termine.",
       "removed_title": "Supprimé",
       "removed_liked_subtitle": "Tes titres aimés restent dans ta bibliothèque. Ils seront retéléchargés quand tu seras en ligne si le téléchargement est activé.",
-      "removed_local_subtitle": "Les copies de Liner ont été supprimées. Les fichiers d'origine sur ton ordinateur n'ont pas été touchés.",
+      "removed_local_subtitle": "Les copies de Resonance ont été supprimées. Les fichiers d'origine sur ton ordinateur n'ont pas été touchés.",
       "total_on_device": "{size} sur cet appareil",
       "music_title": "Ta musique",
       "music_desc": "Conservée sur cet appareil jusqu'à ce que tu la retires. Vider le cache n'y touche jamais.",
       "cache_title": "Cache",
-      "cache_desc": "Copies temporaires pour une lecture plus rapide. Peut être vidé sans risque : Liner les retélécharge au besoin.",
+      "cache_desc": "Copies temporaires pour une lecture plus rapide. Peut être vidé sans risque : Resonance les retélécharge au besoin.",
       "liked_count": "{saved} sur {total} téléchargés",
       "liked_toggle": "Télécharger automatiquement",
       "liked_limit": "Limite de téléchargement",
@@ -972,7 +957,7 @@
       "local_desc": "{songs} · les originaux restent où ils sont",
       "downloads_limit": "Espace pour les téléchargements",
       "cache_row_title": "Titres, paroles et pochettes",
-      "cache_row_desc": "Enregistrés pendant ton écoute. Liner les récupère au besoin.",
+      "cache_row_desc": "Enregistrés pendant ton écoute. Resonance les récupère au besoin.",
       "clear": "Vider",
       "cache_limit_hint": "Environ {count} titres. Les plus anciens sont supprimés en premier.",
       "cache_limit_unlimited": "Augmente jusqu'à ce que tu le vides",
@@ -988,13 +973,13 @@
       "removing_shared_title": "Suppression des titres gardés...",
       "removed_shared_subtitle": "Les titres que tu as aimés sur ce compte n'ont pas été touchés.",
       "sign_out_choice": "Téléchargements à la déconnexion",
-      "sign_out_choice_ask": "Liner demande à chaque déconnexion.",
+      "sign_out_choice_ask": "Resonance demande à chaque déconnexion.",
       "sign_out_choice_remove": "Les titres téléchargés sont supprimés à la déconnexion.",
       "sign_out_choice_keep": "Les titres restent pour la prochaine connexion. Chaque compte réutilise ceux qu'il aime.",
       "sign_out_option_ask": "Demander",
       "sign_out_option_remove": "Supprimer",
       "sign_out_option_keep": "Garder",
-      "sign_out_title": "Se déconnecter de Liner ?",
+      "sign_out_title": "Se déconnecter de Resonance ?",
       "sign_out_desc_remove": "Les {songs} que tu as téléchargés ({size}) seront supprimés de cet appareil.",
       "sign_out_desc_keep": "Les {songs} que tu as téléchargés ({size}) resteront sur cet appareil pour la prochaine connexion.",
       "sign_out_keep_toggle": "Garder les téléchargements",
@@ -1015,13 +1000,13 @@
       "location_move_failed": "Impossible de déplacer le stockage. Tout reste où c'était.",
       "move_title": "Déplacer le stockage ici ?",
       "move_reset_title": "Remettre le stockage par défaut ?",
-      "move_desc": "{size} de cache et de téléchargements seront déplacés vers {path}. Liner redémarre pour terminer.",
-      "move_desc_empty": "Liner redémarre pour passer à {path}.",
+      "move_desc": "{size} de cache et de téléchargements seront déplacés vers {path}. Resonance redémarre pour terminer.",
+      "move_desc_empty": "Resonance redémarre pour passer à {path}.",
       "move_existing": "Les fichiers portant le même nom dans ce dossier seront remplacés.",
       "move_confirm": "Déplacer et redémarrer",
       "move_cancel": "Annuler",
       "moving_title": "Déplacement de tes fichiers",
-      "moving_desc": "Liner redémarre une fois terminé. Ça peut prendre une minute."
+      "moving_desc": "Resonance redémarre une fois terminé. Ça peut prendre une minute."
     },
     "theme": {
       "title": "Thème",
@@ -1054,7 +1039,7 @@
     "audio": {
       "output_device": {
         "title": "Périphérique de sortie audio",
-        "description": "Choisis où Liner joue le son.",
+        "description": "Choisis où Resonance joue le son.",
         "system_default": "Par défaut du système"
       },
       "pause_on_device_change": {
@@ -1070,7 +1055,7 @@
       "title": "Profil",
       "signed_in_as": "Connecté en tant que",
       "not_signed_in": "Aucune session reconnue n'est actuellement connectée.",
-      "sign_in": "Se connecter à Liner",
+      "sign_in": "Se connecter à Resonance",
       "sign_out": "Se déconnecter",
       "sign_out_confirm": "Veux-tu vraiment te déconnecter ?",
       "edit_profile": "Modifier le profil",
@@ -1081,7 +1066,7 @@
       "stat_active": "Actif",
       "no_bio": "Pas encore de bio",
       "details_section": "Détails du profil",
-      "details_subtitle": "Personnalise ton apparence publique sur Liner",
+      "details_subtitle": "Personnalise ton apparence publique sur Resonance",
       "username_label": "Nom d'utilisateur",
       "username_hint": "3 à 30 caractères minuscules (a-z, 0-9, _). Doit être unique.",
       "username_invalid": "Le nom d'utilisateur doit contenir 3 à 30 lettres minuscules, chiffres ou tirets bas.",
@@ -1098,7 +1083,7 @@
       "saved_success": "Profil mis à jour",
       "save_failed": "Impossible de mettre à jour le profil",
       "privacy_section": "Confidentialité et social",
-      "privacy_subtitle": "Contrôle ta visibilité et ta présence sociale sur Liner",
+      "privacy_subtitle": "Contrôle ta visibilité et ta présence sociale sur Resonance",
       "public_profile": {
         "title": "Profil public",
         "description": "Permet aux autres de trouver ton profil et de voir tes informations publiques."
@@ -1123,7 +1108,7 @@
       "badge_private": "Privé"
     },
     "about": {
-      "liner": "Liner",
+      "app": "Resonance",
       "telegram": "Chaîne",
       "discord": "Discord",
       "github": "GitHub",
@@ -1156,7 +1141,7 @@
       "report_issue_desc": "Envoie des rapports de bug, des suggestions ou tes retours sur GitHub.",
       "special_thanks": "Remerciements",
       "special_thanks_desc": "@braccato/core, @kawarp/react, Solar Icons et MingCute Icons.",
-      "license_notice": "Distribué sous la licence Liner Source-Available & Non-Commercial."
+      "license_notice": "Distribué sous la GNU General Public License v3.0 ou ultérieure."
     },
     "connection": {
       "open_folder": "Ouvrir l'emplacement"
@@ -1167,14 +1152,14 @@
       "disconnect": "Déconnecter",
       "discord": {
         "waiting": "Termine dans ton navigateur, puis reviens ici",
-        "sign_in_required": "Connecte-toi à Liner pour connecter Discord",
+        "sign_in_required": "Connecte-toi à Resonance pour connecter Discord",
         "not_configured": "Connecter Discord n'est pas disponible sur ce serveur",
         "timeout": "C'était trop long. Réessaie",
         "failed": "Impossible de joindre Discord. Réessaie"
       }
     },
     "account": {
-      "description": "Ton e-mail, ton mot de passe et les appareils connectés à Liner.",
+      "description": "Ton e-mail, ton mot de passe et les appareils connectés à Resonance.",
       "change": "Changer",
       "email": {
         "title": "E-mail",
@@ -1262,7 +1247,7 @@
         "link": "Supprimer le compte…"
       },
       "sign_in_title": "Connexion",
-      "member_since": "sur Liner depuis le {date}",
+      "member_since": "sur Resonance depuis le {date}",
       "profile_title": "Profil",
       "name": {
         "title": "Nom et nom d'utilisateur",
@@ -1311,11 +1296,11 @@
       },
       "sync_library": {
         "title": "Synchroniser la bibliothèque",
-        "description": "Affiche les playlists de ton compte YouTube dans la bibliothèque à côté des playlists Liner."
+        "description": "Affiche les playlists de ton compte YouTube dans la bibliothèque à côté des playlists Resonance."
       },
-      "sign_out_with_liner": {
-        "title": "Se déconnecter avec Liner",
-        "description": "Te déconnecte aussi de YouTube quand tu te déconnectes de ton compte Liner."
+      "sign_out_with_resonance": {
+        "title": "Se déconnecter avec Resonance",
+        "description": "Te déconnecte aussi de YouTube quand tu te déconnectes de ton compte Resonance."
       },
       "sign_out": "Se déconnecter",
       "sign_in": "Se connecter",
@@ -1338,7 +1323,7 @@
         "song": "Titre du morceau",
         "artist_song": "Artiste - Titre",
         "song_artist": "Titre - Artiste",
-        "app": "Liner (Nom de l'application)"
+        "app": "Resonance (Nom de l'application)"
       },
       "show_timeline": {
         "title": "Barre de progression",
@@ -1357,12 +1342,12 @@
         "description": "Garde le statut visible sur Discord avec un indicateur de pause lorsque la musique est en pause."
       },
       "show_button": {
-        "title": "Bouton « Listen on Liner »",
-        "description": "Ajoute un bouton interactif renvoyant vers le titre sur Liner."
+        "title": "Bouton « Listen on Resonance »",
+        "description": "Ajoute un bouton interactif renvoyant vers le titre sur Resonance."
       },
       "show_download_button": {
-        "title": "Bouton « Download Liner »",
-        "description": "Ajoute un bouton interactif renvoyant vers tryliner.fun pour télécharger l'application."
+        "title": "Bouton « Download Resonance »",
+        "description": "Ajoute un bouton interactif renvoyant vers GitHub pour télécharger l'application."
       },
       "status": {
         "connected": "Connecté à Discord ({user})",
@@ -1381,14 +1366,14 @@
       },
       "link": {
         "title": "Liaison du compte",
-        "description": "Facultatif. Ajoute tes rôles du serveur Liner comme badges",
+        "description": "Facultatif. Ajoute tes rôles du serveur Resonance comme badges",
         "connected": "@{username} · badges sur ton profil",
         "note": "Rich Presence a seulement besoin que l'app Discord soit ouverte. Lier ton compte est séparé et ajoute seulement des badges à ton profil.",
         "note_account": "Rich Presence a seulement besoin que l'app Discord soit ouverte. Connecte ton compte Discord dans Paramètres → Compte pour afficher tes rôles du serveur comme badges."
       },
       "show_profile_link": {
         "title": "Bouton lien du profil",
-        "description": "Ajoute un bouton vers ton profil Liner."
+        "description": "Ajoute un bouton vers ton profil Resonance."
       },
       "show_idle": {
         "title": "Afficher en veille",
@@ -1477,7 +1462,7 @@
   },
   "error_screen": {
     "title": "Un problème est survenu",
-    "subtitle": "Une erreur inattendue s'est produite dans Liner. Tu peux recharger l'application ou réessayer.",
+    "subtitle": "Une erreur inattendue s'est produite dans Resonance. Tu peux recharger l'application ou réessayer.",
     "reload": "Recharger l'application",
     "try_again": "Réessayer",
     "go_home": "Aller à l'accueil",
@@ -1509,13 +1494,13 @@
   },
   "connectivity": {
     "wall_title": "Échec de la connexion",
-    "wall_subtitle": "Liner n'arrive pas à joindre ses serveurs. Ta musique et ta bibliothèque sont en sécurité.",
-    "wall_title_server": "Les serveurs de Liner rencontrent des difficultés",
+    "wall_subtitle": "Resonance n'arrive pas à joindre ses serveurs. Ta musique et ta bibliothèque sont en sécurité.",
+    "wall_title_server": "Les serveurs de Resonance rencontrent des difficultés",
     "wall_subtitle_server": "Ta connexion fonctionne, mais le serveur a répondu par une erreur. Ta musique et ta bibliothèque sont en sécurité, réessaie dans quelques minutes.",
     "steps_title": "Solutions rapides à essayer",
     "step_net": "Vérifie que le Wi-Fi ou le câble est connecté et que les pages s'ouvrent dans un navigateur.",
     "step_vpn": "Mets en pause le VPN, le proxy ou les filtres DNS pendant une minute : ils bloquent souvent l'application.",
-    "step_firewall": "Autorise Liner dans le pare-feu et les protections réseau de l'antivirus.",
+    "step_firewall": "Autorise Resonance dans le pare-feu et les protections réseau de l'antivirus.",
     "step_router": "Redémarre le routeur, puis clique sur Réessayer ci-dessous.",
     "retry": "Réessayer",
     "retrying": "Vérification…",
@@ -1537,15 +1522,15 @@
     "check_platform": "Plateforme",
     "check_main": "Tests de l'application",
     "support": "Contacter l'assistance",
-    "wall_title_unreachable": "Les serveurs de Liner ne répondent pas",
-    "wall_subtitle_unreachable": "Ta connexion fonctionne, mais Liner n'arrive pas à joindre ses serveurs. Ils sont peut-être indisponibles, ou ton réseau bloque Liner. Un VPN peut souvent aider.",
+    "wall_title_unreachable": "Les serveurs de Resonance ne répondent pas",
+    "wall_subtitle_unreachable": "Ta connexion fonctionne, mais Resonance n'arrive pas à joindre ses serveurs. Ils sont peut-être indisponibles, ou ton réseau bloque Resonance. Un VPN peut souvent aider.",
     "issue_isp_blocked_all_title": "Connection blocked by your provider",
-    "issue_isp_blocked_all_desc": "Your internet is working, but your network is blocking access to Liner servers (Cloudflare) and YouTube. Enable a VPN or proxy to use Liner, or open a ticket in Discord if you need help.",
+    "issue_isp_blocked_all_desc": "Your internet is working, but your network is blocking access to Resonance servers (Cloudflare) and YouTube. Enable a VPN or proxy to use Resonance, or open a ticket in Discord if you need help.",
     "issue_youtube_blocked_title": "YouTube is blocked on your network",
-    "issue_youtube_blocked_desc": "Liner servers are reachable, so your library and cached tracks work, but tracks streamed from YouTube cannot play because your provider blocks YouTube. Enable a VPN or proxy to restore playback.",
+    "issue_youtube_blocked_desc": "Resonance servers are reachable, so your library and cached tracks work, but tracks streamed from YouTube cannot play because your provider blocks YouTube. Enable a VPN or proxy to restore playback.",
     "issue_api_degraded_title": "Temporary service disruptions",
     "issue_api_degraded_desc": "We are currently experiencing issues on our side. Some parts of the app (such as likes or library sync) may be temporarily unavailable. Follow our Telegram or Discord for updates.",
-    "issue_api_outage_title": "Liner servers are temporarily unavailable",
+    "issue_api_outage_title": "Resonance servers are temporarily unavailable",
     "issue_api_outage_desc": "We are experiencing an outage on our side and are working to restore service. Please follow our Telegram channel or Discord server for news.",
     "issue_offline_desc": "Check your internet connection. Tracks already cached or saved on this device can still be played from your Library.",
     "outage_local_playback_hint": "Library and likes are temporarily unavailable, but search and playback still work locally.",
@@ -1557,7 +1542,7 @@
     "news_discord": "Discord server",
     "dismiss": "Close",
     "badge_degraded": "Partial service disruption — click for details",
-    "badge_outage": "Liner servers unavailable — click for details",
+    "badge_outage": "Resonance servers unavailable. Click for details",
     "badge_isp_blocked": "Connection blocked by provider — click for details",
     "badge_youtube_blocked": "YouTube blocked on your network — click for details",
     "badge_offline": "No internet connection — click for details",
@@ -1566,13 +1551,13 @@
   },
   "updater": {
     "modal_title": "Nouvelle mise à jour disponible",
-    "modal_desc": "Une nouvelle version de Liner (v{version}) est prête à être téléchargée.",
+    "modal_desc": "Une nouvelle version de Resonance (v{version}) est prête à être téléchargée.",
     "view_changelog": "Nouveautés",
     "skip_button": "Ignorer",
     "update_button": "Mettre à jour",
     "downloading_title": "Téléchargement de la mise à jour…",
     "downloaded_title": "Mise à jour téléchargée",
-    "downloaded_desc": "Redémarre Liner pour installer la version {version}.",
+    "downloaded_desc": "Redémarre Resonance pour installer la version {version}.",
     "install_button": "Installer",
     "error_title": "Échec de la mise à jour"
   },
@@ -1605,14 +1590,14 @@
   "offline": {
     "entered_auto_title": "Passage en mode hors ligne",
     "entered_manual_title": "Mode hors ligne activé",
-    "entered_desc_auto": "La musique enregistrée sur cet appareil continue d'être lue. Liner repassera en ligne dès que la connexion sera rétablie.",
+    "entered_desc_auto": "La musique enregistrée sur cet appareil continue d'être lue. Resonance repassera en ligne dès que la connexion sera rétablie.",
     "entered_desc_manual": "Seule la musique enregistrée sur cet appareil est lue jusqu'à ce que tu te reconnectes.",
     "open_device": "Ouvrir la bibliothèque",
     "back_online_title": "Tu es de nouveau en ligne",
     "back_online_desc": "Tout refonctionne normalement.",
     "still_offline_title": "Toujours aucune connexion",
-    "still_server_title": "Les serveurs de Liner ne répondent toujours pas",
-    "still_desc": "Reste hors ligne pour l'instant. Liner se reconnecte tout seul dès qu'il peut joindre les serveurs.",
+    "still_server_title": "Les serveurs de Resonance ne répondent toujours pas",
+    "still_desc": "Reste hors ligne pour l'instant. Resonance se reconnecte tout seul dès qu'il peut joindre les serveurs.",
     "skipped_title": "Titres non téléchargés ignorés",
     "skipped_desc": "En mode hors ligne, seule la musique enregistrée sur cet appareil est lue.",
     "nothing_playable": "Aucun titre restant dans la file n'est enregistré sur cet appareil",
@@ -1629,8 +1614,8 @@
     "issue_youtube_unreachable_desc": "Certains titres ne peuvent pas être lus pour l'instant. Réessaie dans un instant, utilise un VPN, ou écoute la musique enregistrée sur cet appareil.",
     "issue_youtube_refused_title": "YouTube bloque la lecture",
     "issue_youtube_refused_desc": "Cela arrive souvent avec un VPN ou un proxy. Change de serveur VPN ou désactive-le, puis réessaie.",
-    "issue_server_title": "Les serveurs de Liner ne répondent pas",
-    "issue_server_desc": "Ta connexion fonctionne, mais Liner n'arrive pas à joindre ses serveurs. La musique enregistrée sur cet appareil reste lisible.",
+    "issue_server_title": "Les serveurs de Resonance ne répondent pas",
+    "issue_server_desc": "Ta connexion fonctionne, mais Resonance n'arrive pas à joindre ses serveurs. La musique enregistrée sur cet appareil reste lisible.",
     "issue_offline_title": "Tu es hors ligne",
     "issue_offline_desc": "Vérifie ta connexion Internet. La musique enregistrée sur cet appareil reste lisible.",
     "try_again": "Réessayer",
@@ -1641,7 +1626,7 @@
   },
   "human_check": {
     "title": "Confirme que tu n'es pas un robot",
-    "description": "Une rapide vérification Cloudflare protège les comptes Liner des robots. Elle se valide généralement toute seule en une seconde.",
+    "description": "Une rapide vérification Cloudflare protège les comptes Resonance des robots. Elle se valide généralement toute seule en une seconde.",
     "expired": "La vérification a expiré et redémarre.",
     "failed": "La vérification n'a pas pu se charger. Vérifie ta connexion et réessaie.",
     "waiting": "Vérification…",

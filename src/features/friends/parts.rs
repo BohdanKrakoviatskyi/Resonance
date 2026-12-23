@@ -306,7 +306,7 @@ pub(crate) fn pill(
 pub struct SendRow;
 
 impl SendRow {
-    /// The row; sending needs Liner's server, so it reports a failure.
+    /// The row; sending needs the original app's server, so it reports a failure.
     pub fn render(entry: &FriendEntry, cx: &App) -> AnyElement {
         let colors = cx.colors();
         row_frame(&entry.user, entry.online, false, cx)

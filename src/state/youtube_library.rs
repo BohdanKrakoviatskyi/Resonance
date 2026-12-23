@@ -15,7 +15,7 @@ use crate::{
     runtime, storage,
 };
 
-const STORAGE_KEY: &str = "liner_youtube_library_v1";
+const STORAGE_KEY: &str = "resonance_youtube_library_v1";
 const STALE: Duration = Duration::from_secs(5 * 60);
 const MAX_PAGES: usize = 500;
 const VERIFY_PAGES: usize = 5;

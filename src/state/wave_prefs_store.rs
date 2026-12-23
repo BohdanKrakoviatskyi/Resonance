@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use super::{Notify, field, stored_map};
 use crate::storage;
 
-const STORAGE_KEY: &str = "liner_wave_prefs_v2";
+const STORAGE_KEY: &str = "resonance_wave_prefs_v2";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

@@ -4003,50 +4003,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d4a5ff6bcca6c4867b1c4fd4ef63e4db7436ef363e0ad7531d1558856bae64f4"
 
 [[package]]
-name = "liner-gpui"
-version = "2.2.0"
-dependencies = [
- "anyhow",
- "base64 0.22.1",
- "chrono",
- "cpal",
- "dirs 6.0.0",
- "env_logger",
- "flate2",
- "futures",
- "gpui",
- "gpui_http_client",
- "gpui_platform",
- "gpui_platform_apple",
- "image",
- "log",
- "m3u8-rs",
- "minisign-verify",
- "parking_lot",
- "qrcode",
- "rand 0.9.5",
- "regex",
- "reqwest",
- "rquickjs",
- "rust-embed",
- "semver",
- "serde",
- "serde_json",
- "sha1",
- "smallvec",
- "symphonia",
- "tao",
- "thiserror 2.0.21",
- "tokio",
- "tokio-util",
- "unicode-normalization",
- "unicode-segmentation",
- "url",
- "whisper-rs",
- "wry",
-]
-
-[[package]]
 name = "link-section"
 version = "0.19.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6059,6 +6015,50 @@ dependencies = [
  "wasm-streams",
  "web-sys",
  "webpki-roots",
+]
+
+[[package]]
+name = "resonance-gpui"
+version = "2.2.0"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "chrono",
+ "cpal",
+ "dirs 6.0.0",
+ "env_logger",
+ "flate2",
+ "futures",
+ "gpui",
+ "gpui_http_client",
+ "gpui_platform",
+ "gpui_platform_apple",
+ "image",
+ "log",
+ "m3u8-rs",
+ "minisign-verify",
+ "parking_lot",
+ "qrcode",
+ "rand 0.9.5",
+ "regex",
+ "reqwest",
+ "rquickjs",
+ "rust-embed",
+ "semver",
+ "serde",
+ "serde_json",
+ "sha1",
+ "smallvec",
+ "symphonia",
+ "tao",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "unicode-normalization",
+ "unicode-segmentation",
+ "url",
+ "whisper-rs",
+ "wry",
 ]
 
 [[package]]

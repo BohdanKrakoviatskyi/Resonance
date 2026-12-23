@@ -6,7 +6,7 @@
 #
 # The release is a prerelease on purpose: Resonance on Tauri takes its own updates from the
 # "latest" release of this repository, and a prerelease never becomes the latest one.
-name: Liner preview release
+name: Resonance preview release
 
 on:
   workflow_dispatch:
@@ -44,7 +44,7 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "preview_version=$preview" >> "$GITHUB_OUTPUT"
-          echo "tag=liner-v$preview" >> "$GITHUB_OUTPUT"
+          echo "tag=resonance-v$preview" >> "$GITHUB_OUTPUT"
 
   test:
     needs: plan
@@ -109,17 +109,17 @@ jobs:
         run: |
           mkdir out
           case "$RUNNER_OS" in
-            Windows) cp target/release/liner.exe "out/Liner_${VERSION}_x64.exe" ;;
-            Linux) tar -C target/release -czf "out/Liner_${VERSION}_linux_x64.tar.gz" liner ;;
+            Windows) cp target/release/resonance.exe "out/Resonance_${VERSION}_x64.exe" ;;
+            Linux) tar -C target/release -czf "out/Resonance_${VERSION}_linux_x64.tar.gz" resonance ;;
             macOS)
               scripts/bundle-macos.sh release
               # ditto keeps the signature and the executable bit, which a plain zip loses
-              ditto -c -k --keepParent "target/Liner GPUI.app" "out/Liner_${VERSION}_${{ matrix.name }}.zip"
+              ditto -c -k --keepParent "target/Resonance GPUI.app" "out/Resonance_${VERSION}_${{ matrix.name }}.zip"
               ;;
           esac
       - uses: actions/upload-artifact@v4
         with:
-          name: liner-${{ matrix.name }}
+          name: resonance-${{ matrix.name }}
           path: out/*
           if-no-files-found: error
           # the files are compressed already
@@ -140,7 +140,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          pattern: liner-*
+          pattern: resonance-*
           merge-multiple: true
           path: out
       - name: Sign
@@ -168,4 +168,4 @@ jobs:
           (cd out && sha256sum -- *.exe *.tar.gz *.zip > SHA256SUMS)
           gh release create "${{ needs.plan.outputs.tag }}" out/* \
             --target "$GITHUB_SHA" --prerelease --generate-notes \
-            --title "Liner v${{ needs.plan.outputs.preview_version }}"
+            --title "Resonance v${{ needs.plan.outputs.preview_version }}"

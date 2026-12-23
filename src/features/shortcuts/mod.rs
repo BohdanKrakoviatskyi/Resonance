@@ -22,7 +22,7 @@ use crate::{
 };
 
 const SEEK_STEP_MS: u64 = 5_000;
-const TEXT_INPUT_CONTEXT: &str = "LinerTextInput";
+const TEXT_INPUT_CONTEXT: &str = "ResonanceTextInput";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Command {

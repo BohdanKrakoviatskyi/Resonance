@@ -24,9 +24,9 @@ const SETTLED: Duration = Duration::from_millis(900);
 
 /// Puts a paused session into storage, so the mini player shows without a sound.
 fn store_session() {
-    let data = std::env::temp_dir().join(format!("liner-snapshot-{}", std::process::id()));
+    let data = std::env::temp_dir().join(format!("resonance-snapshot-{}", std::process::id()));
     // SAFETY: snapshots run with --test-threads=1.
-    unsafe { std::env::set_var("LINER_DATA_DIR", &data) };
+    unsafe { std::env::set_var("RESONANCE_DATA_DIR", &data) };
     let track = serde_json::json!({
         "id": "dQw4w9WgXcQ",
         "title": "Never Gonna Give You Up",
@@ -34,11 +34,11 @@ fn store_session() {
         "durationMs": 213000,
     });
     crate::storage::save(
-        "liner_player_session_v2",
+        "resonance_player_session_v2",
         &serde_json::json!({ "queue": [track], "currentIndex": 0, "durationMs": 213000 }),
     );
     crate::storage::save(
-        "liner_player_resume_v1",
+        "resonance_player_resume_v1",
         &serde_json::json!({ "trackId": "dQw4w9WgXcQ", "positionMs": 83000 }),
     );
     crate::storage::flush();

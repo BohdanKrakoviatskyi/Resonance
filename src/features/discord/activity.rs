@@ -10,7 +10,7 @@ use crate::{
     },
 };
 
-const DOWNLOAD_URL: &str = "https://tryliner.fun";
+const DOWNLOAD_URL: &str = "https://github.com/BohdanKrakoviatskyi/Resonance/releases/latest";
 const MAX_TEXT: usize = 128;
 const MAX_IMAGE_URL: usize = 256;
 
@@ -46,7 +46,7 @@ fn image(url: &str) -> Option<&str> {
 
 /// The activity for `listening` at `now_ms` (Unix); `None` clears the presence.
 ///
-/// The original keeps an idle card only with a Liner profile link; there are no profiles now.
+/// The original keeps an idle card only with a profile link; there are no profiles now.
 pub fn activity(
     settings: &DiscordValues,
     listening: Option<&Listening>,
@@ -75,7 +75,7 @@ pub fn activity(
     // `status_display_type`: 0 the name, 1 the state line, 2 the details line
     let (name, details, state, display) = match settings.status_display_type {
         StatusDisplayType::Title => (title.clone(), mark(&title), artist.clone(), 2),
-        StatusDisplayType::App => ("Liner".into(), title.clone(), mark(&artist), 0),
+        StatusDisplayType::App => ("Resonance".into(), title.clone(), mark(&artist), 0),
         StatusDisplayType::ArtistTitle => {
             let both = format!("{artist} - {title}");
             (both.clone(), title.clone(), mark(&both), 1)
@@ -91,7 +91,7 @@ pub fn activity(
     activity.insert("type".into(), json!(2));
     activity.insert(
         "name".into(),
-        json!(text(&name).unwrap_or_else(|| "Liner".into())),
+        json!(text(&name).unwrap_or_else(|| "Resonance".into())),
     );
     activity.insert("details".into(), json!(text(&details)));
     activity.insert("state".into(), json!(text(&state)));
@@ -111,7 +111,7 @@ pub fn activity(
         let album = playing.album.as_deref().unwrap_or(&playing.title);
         assets.insert(
             "large_text".into(),
-            json!(text(album).unwrap_or_else(|| "Liner".into())),
+            json!(text(album).unwrap_or_else(|| "Resonance".into())),
         );
     }
     if settings.show_artist_small_image
@@ -140,10 +140,10 @@ pub fn activity(
         {
             activity.insert("state_url".into(), json!(artist));
         }
-        buttons.push(json!({ "label": "Listen on Liner", "url": url }));
+        buttons.push(json!({ "label": "Listen on Resonance", "url": url }));
     }
     if settings.show_download_button {
-        buttons.push(json!({ "label": "Download Liner", "url": DOWNLOAD_URL }));
+        buttons.push(json!({ "label": "Download Resonance", "url": DOWNLOAD_URL }));
     }
     if !buttons.is_empty() {
         buttons.truncate(2);

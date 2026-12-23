@@ -88,7 +88,7 @@ fn snapshot_home_empty() {
         for track in liked {
             Library::global(cx).update(cx, |library, cx| library.set_liked(track, false, cx));
         }
-        crate::storage::remove("liner_daily_mixes_v1");
+        crate::storage::remove("resonance_daily_mixes_v1");
     };
     let mut shot = Snapshot::open(900., 1150., ThemeMode::Dark, |window, cx| {
         empty(cx);

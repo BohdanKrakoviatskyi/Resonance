@@ -3,7 +3,7 @@
 use super::{Notify, field, stored_map};
 use crate::storage;
 
-const STORAGE_KEY: &str = "liner_motion_prefs_v1";
+const STORAGE_KEY: &str = "resonance_motion_prefs_v1";
 
 /// Motion settings.
 pub struct MotionPrefs {

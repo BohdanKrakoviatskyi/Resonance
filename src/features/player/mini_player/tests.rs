@@ -33,23 +33,23 @@ fn track(id: &str, title: &str, artist: &str) -> Track {
 
 /// Puts a paused session into storage, where the player finds it.
 fn store_session() {
-    let data = std::env::temp_dir().join(format!("liner-snapshot-{}", std::process::id()));
+    let data = std::env::temp_dir().join(format!("resonance-snapshot-{}", std::process::id()));
     // SAFETY: snapshots run with --test-threads=1.
-    unsafe { std::env::set_var("LINER_DATA_DIR", &data) };
+    unsafe { std::env::set_var("RESONANCE_DATA_DIR", &data) };
     let queue = vec![track(
         "dQw4w9WgXcQ",
         "Never Gonna Give You Up",
         "Rick Astley",
     )];
     crate::storage::save(
-        "liner_player_session_v2",
+        "resonance_player_session_v2",
         &serde_json::json!({
             "queue": queue, "currentIndex": 0, "durationMs": 213000, "volume": 0.36,
             "repeat": "all", "shuffle": true,
         }),
     );
     crate::storage::save(
-        "liner_player_resume_v1",
+        "resonance_player_resume_v1",
         &serde_json::json!({ "trackId": "dQw4w9WgXcQ", "positionMs": 83000 }),
     );
     crate::storage::flush();

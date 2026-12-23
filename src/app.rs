@@ -59,7 +59,7 @@ fn open_main_window(cx: &mut App) {
         window_min_size: Some(size(px(MIN_WINDOW.0), px(MIN_WINDOW.1))),
         window_background: WindowBackgroundAppearance::Transparent,
         titlebar: Some(TitlebarOptions {
-            title: Some("Liner".into()),
+            title: Some("Resonance".into()),
             appears_transparent: true,
             // the shell draws its own window controls; keep the native ones out of sight
             traffic_light_position: Some(gpui::point(px(-100.), px(-100.))),

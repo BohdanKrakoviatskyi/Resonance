@@ -1,4 +1,4 @@
-//! Port of `DitheredLinerArt.tsx`: the zig-zag ribbon in 1-bit ordered dithering.
+//! Port of the original login art: the zig-zag ribbon in 1-bit ordered dithering.
 
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
@@ -106,7 +106,7 @@ fn render(width: f32, height: f32, scale: f32, dark: bool) -> Option<Arc<RenderI
 pub struct ArtCache(Option<((u32, u32, bool), Arc<RenderImage>)>);
 
 /// Fills its parent; redrawn only when the size or the theme changes.
-pub fn dithered_liner_art(cache: &Rc<RefCell<ArtCache>>, dark: bool) -> impl IntoElement {
+pub fn dithered_art(cache: &Rc<RefCell<ArtCache>>, dark: bool) -> impl IntoElement {
     let cache = cache.clone();
     canvas(
         move |bounds: Bounds<gpui::Pixels>, window: &mut Window, _: &mut App| {

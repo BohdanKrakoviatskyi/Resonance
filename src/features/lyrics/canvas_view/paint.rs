@@ -285,7 +285,7 @@ fn paint_note(bounds: Bounds<Pixels>, color: Hsla, window: &mut Window, cx: &mut
     );
     if let Err(error) = window.paint_svg(
         bounds,
-        "liner-inline/interlude-note".into(),
+        "resonance-inline/interlude-note".into(),
         Some(svg.as_bytes()),
         TransformationMatrix::unit(),
         color,

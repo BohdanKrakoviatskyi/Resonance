@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::storage;
 
-const KEY: &str = "liner_window_state_v1";
+const KEY: &str = "resonance_window_state_v1";
 /// Less than this much of the window on a screen does not count.
 const MIN_VISIBLE: f32 = 64.;
 

@@ -1,6 +1,6 @@
 //! Port of `RightDrawer.tsx`: the play queue beside the page.
 //!
-//! Listening rooms (`QueueRoomCard`, `RoomMembersModal`) live on Liner's server, so no room card
+//! Listening rooms (`QueueRoomCard`, `RoomMembersModal`) live on the original app's server, so no room card
 //! is shown, as for a signed-out user of the original.
 
 mod header;
@@ -200,9 +200,9 @@ mod tests {
     };
 
     fn seed(tracks: usize) {
-        let dir = std::env::temp_dir().join(format!("liner-snapshot-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("resonance-snapshot-{}", std::process::id()));
         // SAFETY: snapshots run with --test-threads=1.
-        unsafe { std::env::set_var("LINER_DATA_DIR", &dir) };
+        unsafe { std::env::set_var("RESONANCE_DATA_DIR", &dir) };
         let queue: Vec<Track> = (0..tracks)
             .map(|i| Track {
                 id: format!("id{i}"),
@@ -217,7 +217,7 @@ mod tests {
             })
             .collect();
         crate::storage::save(
-            "liner_player_session_v2",
+            "resonance_player_session_v2",
             &serde_json::json!({ "queue": queue, "currentIndex": 9, "shuffle": true }),
         );
     }

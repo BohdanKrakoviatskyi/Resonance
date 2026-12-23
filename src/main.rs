@@ -32,7 +32,7 @@ mod walkthrough;
 mod window_state;
 
 fn main() -> anyhow::Result<()> {
-    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn,liner=info"))
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn,resonance=info"))
         .init();
     sign_in_window::run_if_asked();
     runtime::init()?;

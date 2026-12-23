@@ -36,7 +36,7 @@ fn wav() -> PathBuf {
         bytes.extend(sample.to_le_bytes());
         bytes.extend(sample.to_le_bytes());
     }
-    let path = std::env::temp_dir().join(format!("liner-engine-test-{}.wav", std::process::id()));
+    let path = std::env::temp_dir().join(format!("resonance-engine-test-{}.wav", std::process::id()));
     std::fs::write(&path, bytes).expect("writes the fixture");
     path
 }

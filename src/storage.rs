@@ -13,6 +13,9 @@ use parking_lot::Mutex;
 use serde::{Serialize, de::DeserializeOwned};
 
 const SAVE_DEBOUNCE: Duration = Duration::from_millis(300);
+const KEY_PREFIX: &str = "resonance_";
+const LEGACY_KEY_PREFIX: &str = "liner_";
+const LEGACY_DATA_DIR: &str = "liner-gpui";
 
 struct Storage {
     dir: PathBuf,
@@ -34,18 +37,48 @@ fn storage() -> &'static Arc<Storage> {
     })
 }
 
-/// `~/Library/Application Support/liner-gpui` on macOS. `LINER_DATA_DIR` overrides it.
+/// `~/Library/Application Support/resonance-gpui` on macOS. `RESONANCE_DATA_DIR` overrides it.
 pub fn data_dir() -> PathBuf {
-    if let Some(dir) = std::env::var_os("LINER_DATA_DIR") {
+    if let Some(dir) = std::env::var_os("RESONANCE_DATA_DIR") {
         return PathBuf::from(dir);
     }
     // tests must not touch the listener's own library
     if cfg!(test) {
-        return std::env::temp_dir().join(format!("liner-gpui-test-{}", std::process::id()));
+        return std::env::temp_dir().join(format!("resonance-gpui-test-{}", std::process::id()));
     }
-    dirs::data_dir()
-        .unwrap_or_else(std::env::temp_dir)
-        .join("liner-gpui")
+    let base = dirs::data_dir().unwrap_or_else(std::env::temp_dir);
+    let current = base.join("resonance-gpui");
+    migrate_legacy_data_dir(&base.join(LEGACY_DATA_DIR), &current);
+    current
+}
+
+fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(to)?;
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy_dir(&entry.path(), &target)?;
+        } else {
+            fs::copy(entry.path(), target)?;
+        }
+    }
+    Ok(())
+}
+
+fn migrate_legacy_data_dir(legacy: &Path, current: &Path) {
+    if current.exists() || !legacy.is_dir() {
+        return;
+    }
+    if let Err(error) = copy_dir(legacy, current) {
+        log::warn!("cannot migrate the previous data directory: {error}");
+        let _ = fs::remove_dir_all(current);
+    }
+}
+
+fn legacy_key(key: &str) -> Option<String> {
+    key.strip_prefix(KEY_PREFIX)
+        .map(|rest| format!("{LEGACY_KEY_PREFIX}{rest}"))
 }
 
 fn app_data_root_dir() -> PathBuf {
@@ -124,7 +157,17 @@ fn file(dir: &Path, key: &str) -> PathBuf {
 pub fn load<T: DeserializeOwned>(key: &str) -> Option<T> {
     let storage = storage();
     let pending = storage.pending.lock().get(key).cloned();
-    let raw = pending.or_else(|| fs::read_to_string(file(&storage.dir, key)).ok())?;
+    let raw = match pending {
+        Some(raw) => raw,
+        None => match fs::read_to_string(file(&storage.dir, key)) {
+            Ok(raw) => raw,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                let legacy = legacy_key(key)?;
+                fs::read_to_string(file(&storage.dir, &legacy)).ok()?
+            }
+            Err(_) => return None,
+        },
+    };
     serde_json::from_str(&raw)
         .inspect_err(|error| log::warn!("stored {key} is unreadable: {error}"))
         .ok()
@@ -182,13 +225,21 @@ pub fn remove_private(path: &Path) -> std::io::Result<()> {
     }
 }
 
-pub fn remove(key: &str) {
-    let storage = storage();
-    storage.pending.lock().remove(key);
-    if let Err(error) = fs::remove_file(file(&storage.dir, key))
+fn remove_file(dir: &Path, key: &str) {
+    if let Err(error) = fs::remove_file(file(dir, key))
         && error.kind() != std::io::ErrorKind::NotFound
     {
         log::warn!("cannot remove {key}: {error}");
+    }
+}
+
+pub fn remove(key: &str) {
+    let storage = storage();
+    storage.pending.lock().remove(key);
+    remove_file(&storage.dir, key);
+    if let Some(legacy) = legacy_key(key) {
+        storage.pending.lock().remove(&legacy);
+        remove_file(&storage.dir, &legacy);
     }
 }
 
@@ -221,6 +272,57 @@ mod tests {
     fn auth_paths_start_with_the_current_session() {
         let current = PathBuf::from("/current/ytmusic-auth.json");
         assert_eq!(auth_paths(current.clone()), vec![current]);
+    }
+
+    #[test]
+    fn reads_legacy_keys_and_removes_both() {
+        let key = "resonance_test_legacy_fallback";
+        let legacy = "liner_test_legacy_fallback";
+        let storage = storage();
+        fs::create_dir_all(&storage.dir).unwrap();
+        let _ = fs::remove_file(file(&storage.dir, key));
+        let _ = fs::remove_file(file(&storage.dir, legacy));
+        fs::write(file(&storage.dir, legacy), "\"old\"").unwrap();
+        assert_eq!(load::<String>(key).as_deref(), Some("old"));
+        save(key, &"new".to_string());
+        write(storage, key);
+        assert_eq!(load::<String>(key).as_deref(), Some("new"));
+        remove(key);
+        assert!(!file(&storage.dir, key).exists());
+        assert!(!file(&storage.dir, legacy).exists());
+    }
+
+    #[test]
+    fn copies_a_legacy_data_directory_once() {
+        let root = std::env::temp_dir().join(format!(
+            "resonance-storage-test-{}",
+            std::process::id()
+        ));
+        let legacy = root.join("liner-gpui");
+        let current = root.join("resonance-gpui");
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(legacy.join("storage")).unwrap();
+        fs::write(
+            legacy.join("storage").join("resonance_locale.json"),
+            "\"uk\"",
+        )
+        .unwrap();
+        migrate_legacy_data_dir(&legacy, &current);
+        assert_eq!(
+            fs::read_to_string(current.join("storage").join("resonance_locale.json")).unwrap(),
+            "\"uk\""
+        );
+        fs::write(
+            legacy.join("storage").join("resonance_locale.json"),
+            "\"en\"",
+        )
+        .unwrap();
+        migrate_legacy_data_dir(&legacy, &current);
+        assert_eq!(
+            fs::read_to_string(current.join("storage").join("resonance_locale.json")).unwrap(),
+            "\"uk\""
+        );
+        fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

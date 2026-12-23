@@ -1,4 +1,4 @@
-//! `entities/badge`: Discord-style profile badges (`LinerBadge.tsx`, `badges.css`, `model/*`).
+//! `entities/badge`: Discord-style profile badges (`badges.css`, `model/*`).
 
 use gpui::{
     App, AppContext as _, Context, ElementId, InteractiveElement as _, IntoElement,
@@ -79,12 +79,12 @@ impl Render for TextTooltip {
 
 /// One badge glyph with its name as a tooltip.
 #[derive(IntoElement)]
-pub struct LinerBadge {
+pub struct RoleBadge {
     badge: ProfileBadge,
     size: Pixels,
 }
 
-impl LinerBadge {
+impl RoleBadge {
     pub fn new(badge: ProfileBadge) -> Self {
         Self {
             badge,
@@ -98,7 +98,7 @@ impl LinerBadge {
     }
 }
 
-impl RenderOnce for LinerBadge {
+impl RenderOnce for RoleBadge {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let suffix = if cx.theme().is_dark { "" } else { "-light" };
         let path = format!("icons/badge/{}{suffix}.svg", badge_kind_of(&self.badge.id));
@@ -117,13 +117,13 @@ impl RenderOnce for LinerBadge {
 
 /// The strip holding a profile's badges; nothing when there are none.
 #[derive(IntoElement)]
-pub struct LinerBadges {
+pub struct RoleBadges {
     badges: Vec<ProfileBadge>,
     size: Option<Pixels>,
     fit: Option<Pixels>,
 }
 
-impl LinerBadges {
+impl RoleBadges {
     pub fn new(badges: Vec<ProfileBadge>) -> Self {
         Self {
             badges,
@@ -145,7 +145,7 @@ impl LinerBadges {
     }
 }
 
-impl RenderOnce for LinerBadges {
+impl RenderOnce for RoleBadges {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let tile = if cx.theme().is_dark {
             white(0.07)
@@ -172,7 +172,7 @@ impl RenderOnce for LinerBadges {
                     })
             })
             .children(self.badges.into_iter().map(|badge| {
-                let element = LinerBadge::new(badge);
+                let element = RoleBadge::new(badge);
                 match badge_size {
                     Some(size) => element.size(size),
                     None => element,

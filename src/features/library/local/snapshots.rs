@@ -13,7 +13,7 @@ use crate::{
 
 /// Short silent wav files.
 fn wavs() -> Vec<PathBuf> {
-    let dir = std::env::temp_dir().join(format!("liner-wavs-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("resonance-wavs-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     [
         "01. Kino - Zvezda.wav",

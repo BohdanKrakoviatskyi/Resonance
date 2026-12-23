@@ -1,6 +1,6 @@
 //! Port of `NotificationToastBridge.tsx`. The original has no popover: every unread notification
 //! is a toast that stays until closed, and with none there is nothing on screen. Notifications
-//! came from Liner's server, so the store is always empty here.
+//! came from the original app's server, so the store is always empty here.
 
 use std::collections::HashSet;
 

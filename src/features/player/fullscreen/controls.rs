@@ -72,7 +72,7 @@ fn svg_of(glyph: Glyph) -> (&'static str, String) {
 
 pub(super) fn glyph(glyph: Glyph, side: f32, color: Hsla) -> impl IntoElement {
     let (name, data) = svg_of(glyph);
-    let key: SharedString = format!("liner-inline/player-{name}").into();
+    let key: SharedString = format!("resonance-inline/player-{name}").into();
     canvas(
         |_, _, _| (),
         move |bounds, (), window, cx| {

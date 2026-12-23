@@ -356,7 +356,7 @@ mod tests {
             .chain(pieces)
             .flat_map(|piece| std::fs::read(format!("{folder}/{}", piece.url)).unwrap())
             .collect();
-        let path = std::env::temp_dir().join(format!("liner-hls-{}.m4a", std::process::id()));
+        let path = std::env::temp_dir().join(format!("resonance-hls-{}.m4a", std::process::id()));
         std::fs::write(&path, bytes).unwrap();
 
         let mut decoder = Decoder::open(Input::File(path.clone()), Arc::default()).unwrap();
@@ -414,7 +414,7 @@ mod tests {
                 ..stream.clone()
             });
             let saved = runtime::io(saved).await.unwrap().unwrap();
-            let path = std::env::temp_dir().join(format!("liner-live-{}.m4a", std::process::id()));
+            let path = std::env::temp_dir().join(format!("resonance-live-{}.m4a", std::process::id()));
             std::fs::write(&path, saved).unwrap();
             let mut file = Decoder::open(Input::File(path.clone()), Arc::default()).unwrap();
             println!("saved: {:.1} s of {seconds:.1} s", file.duration);

@@ -5,7 +5,7 @@ use serde_json::{Map, Value};
 use super::{Notify, field, list, stored_map};
 use crate::storage;
 
-const STORAGE_KEY: &str = "liner_sidebar_prefs_v1";
+const STORAGE_KEY: &str = "resonance_sidebar_prefs_v1";
 
 /// What the sidebar and the library show.
 pub struct SidebarPrefs {

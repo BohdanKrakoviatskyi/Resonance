@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use super::{Notify, list, stored_map};
 use crate::{models::Track, storage};
 
-const STORAGE_KEY: &str = "liner_history_v1";
+const STORAGE_KEY: &str = "resonance_history_v1";
 const MAX_ITEMS: usize = 1000;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

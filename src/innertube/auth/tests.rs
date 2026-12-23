@@ -139,7 +139,7 @@ fn a_late_refresh_does_not_undo_sign_out() {
 
 #[test]
 fn the_session_file_is_private_and_round_trips() {
-    let dir = std::env::temp_dir().join(format!("liner-auth-test-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("resonance-auth-test-{}", std::process::id()));
     let path = dir.join(SESSION_FILE);
     storage::write_private(&path, &some_tokens(7)).unwrap();
     storage::write_private(&path, &some_tokens(8)).unwrap();
@@ -153,6 +153,14 @@ fn the_session_file_is_private_and_round_trips() {
         );
     }
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn reads_the_previous_sign_out_preference() {
+    let old: Preferences = serde_json::from_str(r#"{"signOutWithLiner":true}"#).unwrap();
+    assert!(old.sign_out_with_resonance);
+    let new: Preferences = serde_json::from_str(r#"{"signOutWithResonance":true}"#).unwrap();
+    assert!(new.sign_out_with_resonance);
 }
 
 #[test]

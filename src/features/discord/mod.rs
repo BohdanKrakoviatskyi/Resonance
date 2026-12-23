@@ -26,8 +26,8 @@ use crate::{
 };
 pub use client::ConnectionStatus;
 
-/// `LINER_DISCORD_APPLICATION_ID` of `electron/discord.ts`.
-const APPLICATION_ID: &str = "1561339119617974362";
+/// The Resonance Discord application id.
+const APPLICATION_ID: &str = "1572906696307646464";
 /// A jump of the position beyond this is a seek.
 const SEEK_AFTER_MS: u64 = 2_500;
 const COVER_SIDE: u32 = 544;
@@ -252,7 +252,7 @@ impl Presence {
 }
 
 pub fn init(cx: &mut App) {
-    let application_id = std::env::var("LINER_DISCORD_CLIENT_ID")
+    let application_id = std::env::var("RESONANCE_DISCORD_CLIENT_ID")
         .ok()
         .map(|id| id.trim().to_owned())
         .filter(|id| !id.is_empty())

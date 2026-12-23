@@ -22,7 +22,7 @@ pub(super) enum Filter {
     Artists,
     Albums,
     Playlists,
-    /// Liner accounts; without the Liner server nobody is found.
+    /// The original app's accounts; without its server nobody is found.
     Users,
 }
 

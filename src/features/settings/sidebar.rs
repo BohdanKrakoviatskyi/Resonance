@@ -19,8 +19,8 @@ use crate::{
     },
 };
 
-const DOCS_URL: &str = "https://github.com/tryliner/desktop/blob/main/README.md";
-const SUPPORT_URL: &str = "https://discord.gg/liner";
+const DOCS_URL: &str = "https://github.com/BohdanKrakoviatskyi/Resonance/blob/main/README.md";
+const SUPPORT_URL: &str = "https://github.com/BohdanKrakoviatskyi/Resonance/issues";
 
 /// What the sidebar draws and reports.
 pub struct Sidebar {
@@ -224,7 +224,7 @@ fn footer(cx: &App) -> Div {
     };
     let name: SharedString = account
         .as_ref()
-        .map_or_else(|| "Liner".into(), |info| info.name.clone().into());
+        .map_or_else(|| "Resonance".into(), |info| info.name.clone().into());
     let handle: SharedString = account
         .as_ref()
         .and_then(|info| info.handle.clone())

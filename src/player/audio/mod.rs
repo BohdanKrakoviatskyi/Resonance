@@ -88,7 +88,7 @@ impl Engine {
         let for_worker = shared.clone();
         // built inside the thread: the cpal stream it will own is not `Send`
         let spawned = thread::Builder::new()
-            .name("liner-audio".into())
+            .name("resonance-audio".into())
             .spawn(move || {
                 Worker {
                     shared: for_worker,

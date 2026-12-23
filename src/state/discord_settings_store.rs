@@ -6,7 +6,7 @@ use serde_json::{Map, Value};
 use super::{Notify, field, stored_map};
 use crate::storage;
 
-const STORAGE_KEY: &str = "liner_discord_settings_v1";
+const STORAGE_KEY: &str = "resonance_discord_settings_v1";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

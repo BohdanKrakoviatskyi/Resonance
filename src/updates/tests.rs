@@ -1,9 +1,9 @@
 use super::*;
 
 /// A throwaway key; the signature is by `tauri signer sign`, over `new version`.
-const KEY: &str = "RWRHqjjAjxwNo7OEXxJBGZ06blScrTmF0izKwK/ZrTdACbfXvo3QqZ1v";
-const FILE: &str = "Liner_2.3.0_x64.exe";
-const SIGNATURE: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSSHFqakFqeHdOb3lGZXl3Wk9kalk4KzlMb3BadGN4Zmxpa3FzR1pSVUljSWttNGNyeEYxSEV3MHVpelJna3FtVk5pa21pT1RDa3A5Ly9Uc1llY3BGSHFrcEQrSGl1YmdZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3OTgxNzY3CWZpbGU6TGluZXJfMi4zLjBfeDY0LmV4ZQpMWEQybmFyaTVYa3BPZ3lEV1Vzcm5qRnAxQ3RKM1doOURTVzB2bXEzYTZONjdSeEF1T3BsR2w4bkNHS0xMKzVnclU2KzVUZFhIa2QvYU9MQlJUV1ZDQT09Cg==";
+const KEY: &str = "RWSG43mF4YiKLP81qQImFdju+Zn5Pb7uiOAsJrjA0csdVlJtEmalDyqD";
+const FILE: &str = "Resonance_2.3.0_x64.exe";
+const SIGNATURE: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTRzQzbUY0WWlLTEMzcVMzaW9GNlRTRmhiTUdvbXprdEpnRlhrdU0xOTEvVzUyd21DYTBTQ0tIUERPN2prU1hZRUl6UW5MRWszVUxMVWVEQXB4eVRGWGUyOVhBa3I0UGcwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDI3NjEzCWZpbGU6UmVzb25hbmNlXzIuMy4wX3g2NC5leGUKb1ZwWW5nM3hheGhxdFM0ckQ1b21Jb0Q3VGt3RW5zNjdIWEpTSjM3QXZVN2hTY3haTEZQc0s4UGE0eWtZcnVQOTU4RUNsL2RpaDRDaFdSWWxqU08wQ3c9PQo=";
 
 fn release(tag: &str, files: &[&str]) -> Release {
     Release {
@@ -21,8 +21,14 @@ fn release(tag: &str, files: &[&str]) -> Release {
 }
 
 /// A complete release of this player.
-fn liner(version: &str) -> Release {
+fn resonance(version: &str) -> Release {
     let file = windows_file_name(version);
+    release(&format!("resonance-v{version}"), &[&file, &format!("{file}.sig")])
+}
+
+/// A complete release published before the rename.
+fn legacy(version: &str) -> Release {
+    let file = legacy_windows_file_name(version);
     release(&format!("liner-v{version}"), &[&file, &format!("{file}.sig")])
 }
 
@@ -32,22 +38,43 @@ fn find(releases: Vec<Release>) -> Option<Update> {
 
 #[test]
 fn takes_the_newest_release_of_this_player() {
-    let update = find(vec![liner("2.3.0"), liner("2.10.0"), liner("2.9.1")]).unwrap();
+    let update = find(vec![resonance("2.3.0"), resonance("2.10.0"), resonance("2.9.1")]).unwrap();
     assert_eq!(update.version, "2.10.0");
-    assert_eq!(update.url, "https://example.com/liner-v2.10.0/Liner_2.10.0_x64.exe");
-    assert!(update.signature_url.ends_with("/Liner_2.10.0_x64.exe.sig"));
+    assert_eq!(update.url, "https://example.com/resonance-v2.10.0/Resonance_2.10.0_x64.exe");
+    assert!(update.signature_url.ends_with("/Resonance_2.10.0_x64.exe.sig"));
+}
+
+#[test]
+fn reads_legacy_preview_releases() {
+    let update = find(vec![legacy("2.3.0")]).unwrap();
+    assert_eq!(update.version, "2.3.0");
+    assert_eq!(
+        update.url,
+        "https://example.com/liner-v2.3.0/Liner_2.3.0_x64.exe"
+    );
+    assert!(update.signature_url.ends_with("/Liner_2.3.0_x64.exe.sig"));
+}
+
+#[test]
+fn prefers_a_newer_resonance_release_over_a_legacy_one() {
+    let update = find(vec![legacy("2.4.0"), resonance("2.5.0")]).unwrap();
+    assert_eq!(update.version, "2.5.0");
+    assert_eq!(
+        update.url,
+        "https://example.com/resonance-v2.5.0/Resonance_2.5.0_x64.exe"
+    );
 }
 
 #[test]
 fn ignores_other_apps_and_old_versions() {
-    let files = ["Liner_9.0.0_x64.exe", "Liner_9.0.0_x64.exe.sig"];
+    let files = ["Resonance_9.0.0_x64.exe", "Resonance_9.0.0_x64.exe.sig"];
     assert_eq!(
         find(vec![
             release("v9.0.0", &files),
             release("mobile-v9.0.0", &files),
-            release("liner-vnext", &files),
-            liner("2.2.0"),
-            liner("2.1.9"),
+            release("resonance-vnext", &files),
+            resonance("2.2.0"),
+            resonance("2.1.9"),
         ]),
         None
     );
@@ -55,9 +82,9 @@ fn ignores_other_apps_and_old_versions() {
 
 #[test]
 fn ignores_drafts_and_unfinished_releases() {
-    let mut draft = liner("3.0.0");
+    let mut draft = resonance("3.0.0");
     draft.draft = true;
-    let unsigned = release("liner-v2.9.0", &["Liner_2.9.0_x64.exe"]);
+    let unsigned = release("resonance-v2.9.0", &["Resonance_2.9.0_x64.exe"]);
     assert_eq!(find(vec![draft, unsigned]), None);
 }
 
@@ -76,13 +103,13 @@ fn refuses_anything_else() {
     };
     assert!(refused(KEY, FILE, SIGNATURE, b"evil version"));
     // a good signature, but of another release
-    assert!(refused(KEY, "Liner_2.4.0_x64.exe", SIGNATURE, b"new version"));
+    assert!(refused(KEY, "Resonance_2.4.0_x64.exe", SIGNATURE, b"new version"));
     assert!(refused(PUBLIC_KEY, FILE, SIGNATURE, b"new version"));
     assert!(refused(KEY, FILE, "", b"new version"));
 }
 
 fn folder(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("liner-updates-{name}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("resonance-updates-{name}-{}", std::process::id()));
     fs::create_dir_all(&dir).unwrap();
     dir
 }
@@ -90,7 +117,7 @@ fn folder(name: &str) -> PathBuf {
 #[test]
 fn replaces_the_executable_and_keeps_the_old_one_aside() {
     let dir = folder("install");
-    let executable = dir.join("liner.exe");
+    let executable = dir.join("resonance.exe");
     let downloaded = beside(&executable, "new");
     let previous = beside(&executable, "old");
     fs::write(&executable, "current").unwrap();
@@ -108,7 +135,7 @@ fn replaces_the_executable_and_keeps_the_old_one_aside() {
 #[test]
 fn a_missing_update_leaves_the_executable_alone() {
     let dir = folder("missing");
-    let executable = dir.join("liner.exe");
+    let executable = dir.join("resonance.exe");
     fs::write(&executable, "current").unwrap();
 
     assert!(install(&beside(&executable, "new"), &executable).is_err());
@@ -135,13 +162,13 @@ fn published(file: &str) -> Update {
 #[ignore = "network"]
 async fn downloads_a_file_signed_by_the_release_key() {
     let dir = folder("download");
-    let executable = dir.join("liner.exe");
+    let executable = dir.join("resonance.exe");
     let mut last = (0, 0);
     let update = published("Resonance_0.17.1_x64-setup.exe");
     let path = download(&update, &executable, |done, total| last = (done, total))
         .await
         .unwrap();
-    assert_eq!(path, dir.join("liner.exe.new"));
+    assert_eq!(path, dir.join("resonance.exe.new"));
     let size = fs::metadata(&path).unwrap().len();
     assert_eq!(last, (size, size));
     fs::remove_dir_all(dir).unwrap();
@@ -151,8 +178,8 @@ async fn downloads_a_file_signed_by_the_release_key() {
 #[ignore = "network"]
 async fn writes_nothing_when_the_signature_is_for_another_file() {
     let dir = folder("refused");
-    let executable = dir.join("liner.exe");
-    let update = published("Liner_0.17.1_x64.exe");
+    let executable = dir.join("resonance.exe");
+    let update = published("Resonance_0.17.1_x64.exe");
     let answer = download(&update, &executable, |_, _| {}).await;
     assert!(matches!(answer, Err(UpdateError::Untrusted(_))));
     assert_eq!(fs::read_dir(&dir).unwrap().count(), 0);

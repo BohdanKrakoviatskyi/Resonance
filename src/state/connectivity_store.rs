@@ -14,7 +14,7 @@ const PROBE_EVERY: Duration = Duration::from_secs(30);
 pub const TRIP_COUNT: usize = 2;
 pub const TRIP_WINDOW: Duration = Duration::from_secs(60);
 
-/// What is wrong; there is no Liner server, so only these two can happen.
+/// What is wrong; there is no backend server, so only these two can happen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConnectionIssue {
     Offline,

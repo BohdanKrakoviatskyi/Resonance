@@ -6,7 +6,7 @@ use serde_json::{Map, Value};
 use super::{Notify, field, shortcut_matching::normalize_shortcut_to_english, stored_map};
 use crate::storage;
 
-const STORAGE_KEY: &str = "liner_overlay_settings_v1";
+const STORAGE_KEY: &str = "resonance_overlay_settings_v1";
 const DEFAULT_SHORTCUT: &str = "Alt+Shift+O";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

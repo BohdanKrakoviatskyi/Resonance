@@ -67,7 +67,7 @@ fn sync_icon(kind: usize) -> AnyElement {
     let svg = format!(
         r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="#000"><rect x="1" y="2" width="14" height="2" rx="1" opacity=".4"/>{middle}<rect x="1" y="12" width="9" height="2" rx="1" opacity=".4"/></svg>"##
     );
-    let key: SharedString = format!("liner-inline/sync-{kind}").into();
+    let key: SharedString = format!("resonance-inline/sync-{kind}").into();
     inline_svg(key, svg, 12., white(0.7))
 }
 
@@ -482,7 +482,7 @@ impl Render for LyricsNotchControls {
                         cx.open_url(&format!("https://duckduckgo.com/?q={}", url_encode(&query)))
                     })
                     .child(inline_svg(
-                        "liner-inline/genius".into(),
+                        "resonance-inline/genius".into(),
                         svg,
                         13.,
                         white(0.7),

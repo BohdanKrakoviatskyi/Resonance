@@ -6,7 +6,7 @@ Read `docs/PORT_GUIDE.md` first (fidelity, code rules, report), then `docs/API.m
 - Work only in your private copy of the crate. Edit only the files your task lists; new files go next to them, under your own modules. A file `x.rs` may have children in `x/`.
 - Run cargo only as `/private/tmp/claude-501/s/828225863749/scratchpad/tools/cargo-slot <args>` (e.g. `cargo-slot check`): it limits how many builds run at once. Never `clean`, never `--release`.
 - Something missing or wrong in a file you do not own: work around it in your code if you can and report it. Never copy such a file back.
-- When finished: `rsync` or `cp` only your files to `/Users/user/Downloads/desktop-main/liner-gpui` at the same paths. Do not run cargo there. Remove files of yours that you replaced.
+- When finished: `rsync` or `cp` only your files to `/Users/user/Downloads/desktop-main/resonance-gpui` at the same paths. Do not run cargo there. Remove files of yours that you replaced.
 
 ## Look at what you draw
 `src/snapshot.rs` (test only, not yours to edit) draws a view into a PNG without opening a window:

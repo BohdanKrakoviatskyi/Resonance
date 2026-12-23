@@ -6,7 +6,7 @@ use serde_json::Value;
 use super::{Notify, list, stored_map};
 use crate::storage;
 
-const STORAGE_KEY: &str = "liner_search_history";
+const STORAGE_KEY: &str = "resonance_search_history";
 const MAX_ITEMS: usize = 30;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

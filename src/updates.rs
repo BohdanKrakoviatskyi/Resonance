@@ -1,7 +1,7 @@
 //! Updates from the GitHub releases of this repository.
 //!
 //! The repository also holds Resonance on Tauri (`v*`) and its phone app (`mobile-v*`), so the
-//! releases of this player are told apart by their tag, `liner-v<version>`. An update is one
+//! releases of this player are told apart by their tag, `resonance-v<version>`. An update is one
 //! executable. It replaces the running one only when its minisign signature is good and names
 //! exactly that file, so neither another version nor the installer of another app can pass for it.
 
@@ -21,7 +21,8 @@ use serde::Deserialize;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 const REPOSITORY: &str = "BohdanKrakoviatskyi/Resonance";
-const TAG_PREFIX: &str = "liner-v";
+const TAG_PREFIX: &str = "resonance-v";
+const LEGACY_TAG_PREFIX: &str = "liner-v";
 /// The other half is the `TAURI_SIGNING_PRIVATE_KEY` secret of the repository, which signs the
 /// updates of Resonance on Tauri as well.
 const PUBLIC_KEY: &str = "RWTZpf+GOrYqAvzznorxZ9+j8d8T2xOcWb+hqu21/xTM70+YguDyfv8s";
@@ -32,7 +33,7 @@ const MAX_SIZE: u64 = 512 * 1024 * 1024;
 
 static HTTP: LazyLock<Client> = LazyLock::new(|| {
     Client::builder()
-        .user_agent(concat!("liner-gpui/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("resonance-gpui/", env!("CARGO_PKG_VERSION")))
         .https_only(true)
         .connect_timeout(Duration::from_secs(8))
         .read_timeout(READ_TIMEOUT)
@@ -119,7 +120,18 @@ fn file_name(version: &str) -> Option<String> {
 }
 
 fn windows_file_name(version: &str) -> String {
+    format!("Resonance_{version}_x64.exe")
+}
+
+fn legacy_windows_file_name(version: &str) -> String {
     format!("Liner_{version}_x64.exe")
+}
+
+fn release_version(tag: &str) -> Option<Version> {
+    let rest = tag
+        .strip_prefix(TAG_PREFIX)
+        .or_else(|| tag.strip_prefix(LEGACY_TAG_PREFIX))?;
+    Version::parse(rest).ok()
 }
 
 /// The newest release above `current` that holds both the file and its signature.
@@ -132,19 +144,32 @@ fn newest(
         .into_iter()
         .filter(|release| !release.draft)
         .filter_map(|release| {
-            let version = Version::parse(release.tag_name.strip_prefix(TAG_PREFIX)?).ok()?;
+            let version = release_version(&release.tag_name)?;
             if version <= *current {
                 return None;
             }
-            let file = file_name(&version.to_string());
-            let url = |name: &str| {
-                let asset = release.assets.iter().find(|asset| asset.name == name)?;
-                Some(asset.browser_download_url.clone())
+            let find = |name: &str| {
+                release
+                    .assets
+                    .iter()
+                    .find(|asset| asset.name == name)
+                    .map(|asset| asset.browser_download_url.clone())
             };
+            let version_text = version.to_string();
+            let file = file_name(&version_text);
+            let (file, url) = match find(&file) {
+                Some(url) => (file, url),
+                None => {
+                    let legacy = legacy_windows_file_name(&version_text);
+                    let url = find(&legacy)?;
+                    (legacy, url)
+                }
+            };
+            let signature_url = find(&format!("{file}.sig"))?;
             let update = Update {
-                version: version.to_string(),
-                url: url(&file)?,
-                signature_url: url(&format!("{file}.sig"))?,
+                version: version_text,
+                url,
+                signature_url,
                 notes: release.body.filter(|body| !body.trim().is_empty()),
                 file,
             };
@@ -254,7 +279,7 @@ fn make_executable(_: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// `liner.exe` → `liner.exe.<suffix>`, in the same folder so that a rename is enough.
+/// `resonance.exe` → `resonance.exe.<suffix>`, in the same folder so that a rename is enough.
 fn beside(executable: &Path, suffix: &str) -> PathBuf {
     let mut name = OsString::from(executable);
     name.push(".");

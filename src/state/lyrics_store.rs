@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use super::{Notify, field, stored_map};
 use crate::storage;
 
-const STORAGE_KEY: &str = "liner_lyrics_session_v1";
+const STORAGE_KEY: &str = "resonance_lyrics_session_v1";
 
 /// Per-track lyrics offsets.
 #[derive(Default)]

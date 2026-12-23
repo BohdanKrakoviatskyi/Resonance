@@ -1,12 +1,12 @@
-//! "Your Mixes" without Liner's server: the radio of a track of each top artist, one set a day.
+//! "Your Mixes" without the original app's server: the radio of a track of each top artist, one set a day.
 
 use serde::{Deserialize, Serialize};
 
 use super::taste::ArtistTaste;
 use crate::{models::Track, sources, state::MusicService, storage};
 
-const STORAGE_KEY: &str = "liner_daily_mixes_v1";
-const SOUNDCLOUD_STORAGE_KEY: &str = "liner_daily_mixes_soundcloud_v1";
+const STORAGE_KEY: &str = "resonance_daily_mixes_v1";
+const SOUNDCLOUD_STORAGE_KEY: &str = "resonance_daily_mixes_soundcloud_v1";
 const SOUNDCLOUD_ID: &str = "daily-mix-sc-";
 const MIX_LIMIT: usize = 6;
 const ARTIST_LINE: usize = 4;

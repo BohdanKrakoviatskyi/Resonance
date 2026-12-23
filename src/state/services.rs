@@ -13,7 +13,7 @@ use crate::{
     storage,
 };
 
-const STORAGE_KEY: &str = "liner_music_service";
+const STORAGE_KEY: &str = "resonance_music_service";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

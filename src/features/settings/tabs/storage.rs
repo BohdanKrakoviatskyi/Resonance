@@ -233,7 +233,7 @@ impl StorageTab {
         }
 
         let data = storage::data_dir();
-        let custom = std::env::var_os("LINER_DATA_DIR").is_some();
+        let custom = std::env::var_os("RESONANCE_DATA_DIR").is_some();
         let location_label = if custom {
             short_path(&data).into()
         } else {

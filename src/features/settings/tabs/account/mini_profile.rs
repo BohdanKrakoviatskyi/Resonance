@@ -28,7 +28,7 @@ pub fn mini_profile(
     .into_iter()
     .flatten()
     .find(|name| !name.is_empty())
-    .unwrap_or_else(|| "Liner".into());
+    .unwrap_or_else(|| "Resonance".into());
     let avatar = profile
         .avatar_path
         .as_ref()

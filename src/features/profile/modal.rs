@@ -359,7 +359,7 @@ mod tests {
     };
 
     fn picture(name: &str, color: [u8; 3]) -> PathBuf {
-        let path = std::env::temp_dir().join(format!("liner-shot-{name}.png"));
+        let path = std::env::temp_dir().join(format!("resonance-shot-{name}.png"));
         image::RgbImage::from_fn(400, 400, |x, y| {
             image::Rgb(color.map(|c| (u32::from(c) * (500 - (x + y) / 4) / 500) as u8))
         })

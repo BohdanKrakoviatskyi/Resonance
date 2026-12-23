@@ -25,10 +25,10 @@ use crate::{
     runtime, storage,
 };
 
-pub const ENABLED_KEY: &str = "liner_save_liked_enabled";
-pub const LIMIT_KEY: &str = "liner_saved_limit_bytes";
-pub const MEMORY_KEY: &str = "liner_saved_sync_v1";
-pub const SIGN_OUT_CHOICE_KEY: &str = "liner_saved_sign_out_choice";
+pub const ENABLED_KEY: &str = "resonance_save_liked_enabled";
+pub const LIMIT_KEY: &str = "resonance_saved_limit_bytes";
+pub const MEMORY_KEY: &str = "resonance_saved_sync_v1";
+pub const SIGN_OUT_CHOICE_KEY: &str = "resonance_saved_sign_out_choice";
 pub const DEFAULT_LIMIT_BYTES: u64 = 5 * 1024 * 1024 * 1024;
 
 const START_DELAY: Duration = Duration::from_secs(45);
@@ -305,7 +305,7 @@ impl SavedTracks {
         let liked = Library::global(cx).read(cx).liked().to_vec();
         let wanted: HashSet<&str> = liked.iter().map(|t| t.id.as_str()).collect();
         // an unreadable library file must not delete the downloads
-        if storage::load::<Value>("liner_library_v1").is_some() {
+        if storage::load::<Value>("resonance_library_v1").is_some() {
             let stale: Vec<String> = self
                 .records
                 .iter()
