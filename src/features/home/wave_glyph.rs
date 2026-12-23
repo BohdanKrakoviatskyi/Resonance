@@ -176,21 +176,27 @@ impl Render for WaveGlyph {
                         )
                     },
                     move |bounds, dots, window, _| {
-                        for dot in dots {
-                            let level = (dot.level as f32 + 0.5) / LEVELS as f32;
-                            let alpha = if light {
-                                0.48 + level * 0.52
-                            } else {
-                                0.32 + level * 0.68
-                            };
-                            let origin = bounds.origin
-                                + point(px(dot.x - dot.radius), px(dot.y - dot.radius));
-                            let side = px(dot.radius * 2.);
-                            window.paint_quad(
-                                fill(Bounds::new(origin, size(side, side)), color.opacity(alpha))
+                        // the dots never overlap, so one layer spares GPUI ordering each of them
+                        window.paint_layer(bounds, |window| {
+                            for dot in dots {
+                                let level = (dot.level as f32 + 0.5) / LEVELS as f32;
+                                let alpha = if light {
+                                    0.48 + level * 0.52
+                                } else {
+                                    0.32 + level * 0.68
+                                };
+                                let origin = bounds.origin
+                                    + point(px(dot.x - dot.radius), px(dot.y - dot.radius));
+                                let side = px(dot.radius * 2.);
+                                window.paint_quad(
+                                    fill(
+                                        Bounds::new(origin, size(side, side)),
+                                        color.opacity(alpha),
+                                    )
                                     .corner_radii(px(dot.radius)),
-                            );
-                        }
+                                );
+                            }
+                        });
                     },
                 )
                 .size_full(),
