@@ -40,6 +40,9 @@ pub type Bytes = Vec<u8>;
 
 const PLAYER_URL: &str = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false";
 const PLAYER_TIMEOUT: Duration = Duration::from_secs(12);
+/// The key of the client whose cookies are the account's; the only one that is served what its
+/// subscription is entitled to.
+const MUSIC_KEY: &str = "WEB_REMIX";
 /// How many clients are asked at the same time for every track; the others only when these fail.
 const RACED: usize = 2;
 const CHUNK_SIZE: u64 = 1024 * 1024;
@@ -58,6 +61,9 @@ const CLIENT_TIMEOUT: Duration = Duration::from_millis(850);
 const TV_TIMEOUT: Duration = Duration::from_millis(1200);
 const TV_COLD_TIMEOUT: Duration = Duration::from_millis(5000);
 const EMBEDDED_TIMEOUT: Duration = Duration::from_millis(1200);
+/// The player script has to solve the url of the account's stream.
+const MUSIC_TIMEOUT: Duration = Duration::from_millis(2500);
+const MUSIC_COLD_TIMEOUT: Duration = Duration::from_millis(5000);
 const STALL_TIMEOUT: Duration = Duration::from_secs(4);
 
 /// A playable audio url.
@@ -327,7 +333,11 @@ fn formats(player: &Value) -> Vec<Format> {
         .collect()
 }
 
-/// AAC only (there is no Opus decoder): 140, then 139, then any other AAC in mp4.
+/// AAC only (there is no Opus decoder): the highest bitrate one, preferring the default audio
+/// track, a stream that is not DRC and one that plays without the player script.
+///
+/// The bitrate is what an entitled account is served: 141 (256 kbps) for Premium, 140 (128 kbps)
+/// otherwise. Ranking by itag would always stop at 140.
 fn select_format(formats: Vec<Format>) -> Option<Format> {
     formats
         .into_iter()
@@ -335,14 +345,9 @@ fn select_format(formats: Vec<Format>) -> Option<Format> {
             format.mime_type.starts_with("audio/mp4") && format.mime_type.contains("mp4a")
         })
         .max_by_key(|format| {
-            let rank = match format.itag {
-                140 => 2,
-                139 => 1,
-                _ => 0,
-            };
             // a url that plays as it is does not depend on the player script
             let plain = format.cipher.is_none() && query_param(&format.url, "n").is_none();
-            (format.default_track, rank, !format.drc, plain, format.bitrate)
+            (format.default_track, !format.drc, format.bitrate, plain)
         })
 }
 
@@ -588,6 +593,12 @@ fn client_timeout(client: &Client, solver_ready: bool) -> Duration {
         } else {
             TV_COLD_TIMEOUT
         }
+    } else if client.key == MUSIC_KEY {
+        if solver_ready {
+            MUSIC_TIMEOUT
+        } else {
+            MUSIC_COLD_TIMEOUT
+        }
     } else if client.is_embedded {
         EMBEDDED_TIMEOUT
     } else {
@@ -729,6 +740,26 @@ async fn resolve_using(
             .collect()
     };
     let mut failures = Vec::new();
+    // The account is the only caller that is served the streams its subscription allows, so it is
+    // asked first; the anonymous ladder still plays what it cannot.
+    if signed_in {
+        let music = Client {
+            needs_player: true,
+            ..registry.web_remix.clone()
+        };
+        if gates.is_open(&music.key)
+            && let Some(stream) = race(
+                backend,
+                gates,
+                std::slice::from_ref(&music),
+                video_id,
+                &mut failures,
+            )
+            .await
+        {
+            return Ok(stream);
+        }
+    }
     let mut rest = open(ladder);
     let resting = rest.len() < ladder.len();
     let first: Vec<_> = rest.drain(..rest.len().min(RACED)).collect();
@@ -753,14 +784,9 @@ async fn resolve_using(
             needs_player: true,
             ..client.clone()
         });
-    let music = signed_in.then(|| Client {
-        needs_player: true,
-        ..registry.web_remix.clone()
-    });
     let mut last = vec![Client::tv()];
     last.retain(|client| gates.is_open(&client.key));
     last.extend(embedded);
-    last.extend(music);
     for client in last {
         let client = std::slice::from_ref(&client);
         if let Some(stream) = race(backend, gates, client, video_id, &mut failures).await {

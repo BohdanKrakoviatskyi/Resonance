@@ -35,9 +35,25 @@ fn format_choice() {
         format(139, AAC, 50_000),
     );
     assert_eq!(pick(vec![he.clone(), opus.clone(), aac.clone()]), Some(140));
-    assert_eq!(pick(vec![format(141, AAC, 260_000), he.clone()]), Some(139));
+    // 141 is AAC 256 kbps: the best stream an account is served must not lose to 140 or 139
+    assert_eq!(pick(vec![format(141, AAC, 260_000), he.clone()]), Some(141));
     assert_eq!(
         pick(vec![opus.clone(), format(141, AAC, 260_000)]),
+        Some(141)
+    );
+    // a ciphered 141 still beats the plain 140 it comes with
+    let mut ciphered = format(141, AAC, 256_000);
+    ciphered.as_object_mut().unwrap().remove("url");
+    ciphered["signatureCipher"] = "s=abc&sp=sig&url=https%3A%2F%2Fr1.googlevideo.com%2Fv".into();
+    assert_eq!(pick(vec![ciphered, format(140, AAC, 128_000)]), Some(141));
+    // premium answers with 774 (Opus hi-res), 251 (Opus) and 141; Opus has no decoder here
+    assert_eq!(
+        pick(vec![
+            format(774, "audio/webm; codecs=\"opus\"", 256_000),
+            format(251, OPUS, 160_000),
+            format(141, AAC, 256_000),
+            format(140, AAC, 128_000),
+        ]),
         Some(141)
     );
     assert_eq!(
@@ -263,14 +279,18 @@ async fn failures_are_told_apart() {
 }
 
 #[tokio::test]
-async fn youtube_music_is_asked_last_and_only_when_signed_in() {
+async fn youtube_music_comes_first_when_signed_in() {
     let mut mock = Mock::new();
     mock.default = turned_away("Sign in to confirm you’re not a bot");
-    mock.answers = HashMap::from([("WEB_REMIX", player(vec![format(140, AAC, 1)], "OK"))]);
+    mock.answers = HashMap::from([("WEB_REMIX", player(vec![format(141, AAC, 256_000)], "OK"))]);
     assert!(run(&mock, &Gates::default()).await.is_err());
+    mock.asked.lock().clear();
     let registry = Registry::bundled();
-    let stream = resolve_using(&mock, &registry, &Gates::default(), true, ID).await;
-    assert_eq!(stream.unwrap().client, "WEB_REMIX");
+    let stream = resolve_using(&mock, &registry, &Gates::default(), true, ID)
+        .await
+        .unwrap();
+    assert_eq!((stream.client.as_str(), stream.itag), ("WEB_REMIX", 141));
+    assert_eq!(*mock.asked.lock(), ["WEB_REMIX"]);
 }
 
 #[test]
@@ -635,7 +655,11 @@ fn client_timeouts_match_the_fallback_budget() {
     assert_eq!(client_timeout(embedded, false), Duration::from_millis(1200));
     assert_eq!(
         client_timeout(&registry.web_remix, false),
-        Duration::from_millis(850)
+        Duration::from_millis(5000)
+    );
+    assert_eq!(
+        client_timeout(&registry.web_remix, true),
+        Duration::from_millis(2500)
     );
 }
 
