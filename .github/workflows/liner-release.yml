@@ -1,7 +1,7 @@
 # The GPUI player (branch liner-gpui-port).
 #
-# - A pull request tests and builds for every system.
-# - A push to the branch does the same, keeps the caches warm and leaves ready files in the run.
+# - A pull request runs the tests and builds for Windows.
+# - A push to the branch tests and builds for Windows, Linux and Apple Silicon Macs, keeps the caches warm and leaves ready files in the run.
 # - A tag `liner-v<version>` publishes a release that installed players update themselves from. It
 #   takes the files the branch run built for that very commit, so it needs no second compilation.
 #
@@ -65,7 +65,7 @@ jobs:
             # artifacts expire; publish from them only when all of them are still there
             count="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts" \
               --jq '[.artifacts[] | select(.expired | not) | select(.name | startswith("liner-"))] | length')"
-            if [ "$count" = 4 ]; then echo "run=$run" >> "$GITHUB_OUTPUT"; fi
+            if [ "$count" = 3 ]; then echo "run=$run" >> "$GITHUB_OUTPUT"; fi
           fi
 
   test:
@@ -102,11 +102,13 @@ jobs:
       # one broken system does not hide what the others say
       fail-fast: false
       matrix:
-        include:
-          - { name: windows-x64, os: windows-latest }
-          - { name: linux-x64, os: ubuntu-24.04 }
-          - { name: macos-arm64, os: macos-15 }
-          - { name: macos-x64, os: macos-15-intel }
+        # a pull request only needs a quick answer; every system is built after the merge
+        include: >-
+          ${{ fromJSON(github.event_name == 'pull_request'
+          && '[{"name":"windows-x64","os":"windows-latest"}]'
+          || '[{"name":"windows-x64","os":"windows-latest"},
+          {"name":"linux-x64","os":"ubuntu-24.04"},
+          {"name":"macos-arm64","os":"macos-15"}]') }}
     defaults:
       run:
         shell: bash
