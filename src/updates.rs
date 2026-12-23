@@ -19,7 +19,13 @@ use reqwest::{Client, Response};
 use semver::Version;
 use serde::Deserialize;
 
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// The release this build came from: the workflow stamps preview builds with the tag's version, so
+/// a preview compares itself with the one after it. A build from the source tree has only the
+/// package version.
+pub const VERSION: &str = match option_env!("RESONANCE_VERSION") {
+    Some(version) => version,
+    None => env!("CARGO_PKG_VERSION"),
+};
 const REPOSITORY: &str = "BohdanKrakoviatskyi/Resonance";
 const TAG_PREFIX: &str = "resonance-v";
 const LEGACY_TAG_PREFIX: &str = "liner-v";
@@ -113,10 +119,17 @@ pub fn release_url(version: &str) -> String {
     format!("https://github.com/{REPOSITORY}/releases/tag/{TAG_PREFIX}{version}")
 }
 
-/// What the release workflow calls the executable; `None` for systems it does not build for.
+/// What the release workflow calls the file of this system; `None` where it builds nothing.
 fn file_name(version: &str) -> Option<String> {
-    cfg!(all(target_os = "windows", target_arch = "x86_64"))
-        .then(|| windows_file_name(version))
+    if cfg!(all(target_os = "windows", target_arch = "x86_64")) {
+        Some(windows_file_name(version))
+    } else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+        Some(format!("Resonance_{version}_macos-arm64.dmg"))
+    } else if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+        Some(format!("Resonance_{version}_linux_x64.AppImage"))
+    } else {
+        None
+    }
 }
 
 fn windows_file_name(version: &str) -> String {
@@ -222,16 +235,29 @@ pub async fn download(
         .await?;
     let answer = HTTP.get(&update.url).send().await?.error_for_status()?;
     let bytes = read(answer, progress).await?;
-    let (file, target) = (update.file.clone(), beside(executable, "new"));
+    let (file, target) = (update.file.clone(), download_path(executable, &update.file));
     // hashing and writing tens of megabytes would hold up the network threads
     tokio::task::spawn_blocking(move || {
         verify(PUBLIC_KEY, &file, &signature, &bytes)?;
+        if let Some(folder) = target.parent() {
+            fs::create_dir_all(folder).map_err(UpdateError::Folder)?;
+        }
         fs::write(&target, &bytes).map_err(UpdateError::Folder)?;
         make_executable(&target).map_err(UpdateError::Folder)?;
         Ok(target)
     })
     .await
     .map_err(|error| UpdateError::Install(io::Error::other(error)))?
+}
+
+/// Where the downloaded file waits. Windows renames it over the running executable, so it goes
+/// beside it; an app bundle must not be written into, so the others unpack from the data folder.
+fn download_path(executable: &Path, file: &str) -> PathBuf {
+    if cfg!(windows) {
+        beside(executable, "new")
+    } else {
+        crate::storage::data_dir().join("updates").join(file)
+    }
 }
 
 async fn read(
@@ -293,20 +319,134 @@ fn beside(executable: &Path, suffix: &str) -> PathBuf {
     name.into()
 }
 
-/// Puts a downloaded update in place of the executable. Windows cannot overwrite a running
-/// program but can rename it, so the old one steps aside until the next start.
+/// Puts a downloaded update in place of the running app.
 pub fn install(downloaded: &Path, executable: &Path) -> Result<(), UpdateError> {
-    // checked first: a missing update must not move the working program
+    // checked first: a missing update must not move the working app
     fs::metadata(downloaded).map_err(UpdateError::Install)?;
+    #[cfg(target_os = "macos")]
+    {
+        install_app(downloaded, executable)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let target = running_file(executable);
+        install_file(downloaded, &target)
+    }
+}
+
+/// The file a restart would run: the AppImage when there is one, the executable otherwise.
+#[cfg(not(target_os = "macos"))]
+fn running_file(executable: &Path) -> PathBuf {
+    std::env::var_os("APPIMAGE")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| executable.to_path_buf())
+}
+
+/// Windows cannot overwrite a running program but can rename it, so the old one steps aside
+/// until the next start. A Linux AppImage is replaced the same way.
+fn install_file(downloaded: &Path, executable: &Path) -> Result<(), UpdateError> {
     let previous = beside(executable, "old");
     remove(&previous).map_err(UpdateError::Install)?;
     fs::rename(executable, &previous).map_err(UpdateError::Install)?;
-    fs::rename(downloaded, executable).map_err(|error| {
-        if let Err(error) = fs::rename(&previous, executable) {
-            log::error!("cannot put the previous version back: {error}");
+    fs::rename(downloaded, executable)
+        .and_then(|()| make_executable(executable))
+        .map_err(|error| {
+            if let Err(error) = fs::rename(&previous, executable) {
+                log::error!("cannot put the previous version back: {error}");
+            }
+            UpdateError::Install(error)
+        })
+}
+
+/// The `.app` bundle the running executable belongs to.
+#[cfg(target_os = "macos")]
+fn app_bundle(executable: &Path) -> Result<PathBuf, UpdateError> {
+    executable
+        .ancestors()
+        .find(|path| path.extension().is_some_and(|extension| extension == "app"))
+        .map(Path::to_path_buf)
+        .ok_or_else(|| {
+            UpdateError::Install(io::Error::new(
+                io::ErrorKind::NotFound,
+                "this build does not run from an app bundle",
+            ))
+        })
+}
+
+/// Unpacks the app out of the disk image the release ships, then swaps it in.
+#[cfg(target_os = "macos")]
+fn install_app(downloaded: &Path, executable: &Path) -> Result<(), UpdateError> {
+    let bundle = app_bundle(executable)?;
+    let staged = crate::storage::data_dir()
+        .join("updates")
+        .join("Resonance GPUI.app");
+    unpack_image(downloaded, &staged)?;
+    replace_bundle(&staged, &bundle)
+}
+
+/// Mounts the image read only, copies the app inside it into the data folder and unmounts it.
+#[cfg(target_os = "macos")]
+fn unpack_image(image: &Path, staged: &Path) -> Result<(), UpdateError> {
+    use std::process::Command;
+
+    let mount = std::env::temp_dir().join(format!("resonance-update-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&mount);
+    fs::create_dir_all(&mount).map_err(UpdateError::Install)?;
+    let attached = Command::new("hdiutil")
+        .args(["attach", "-nobrowse", "-readonly", "-mountpoint"])
+        .arg(&mount)
+        .arg(image)
+        .output();
+    let attached = match attached {
+        Ok(output) if output.status.success() => Ok(()),
+        Ok(output) => Err(io::Error::other(format!(
+            "hdiutil attach: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ))),
+        Err(error) => Err(error),
+    };
+    let unpacked = attached.and_then(|()| {
+        let app = fs::read_dir(&mount)?
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .find(|path| path.extension().is_some_and(|extension| extension == "app"))
+            .ok_or_else(|| io::Error::other("the image holds no app bundle"))?;
+        remove_all(staged)?;
+        crate::storage::copy_dir(&app, staged)
+    });
+    let _ = Command::new("hdiutil")
+        .args(["detach", "-quiet"])
+        .arg(&mount)
+        .status();
+    let _ = fs::remove_dir_all(&mount);
+    unpacked.map_err(UpdateError::Install)
+}
+
+/// Puts `new` where `current` is, keeping the old one until the copy of the new one lands.
+#[cfg(target_os = "macos")]
+fn replace_bundle(new: &Path, current: &Path) -> Result<(), UpdateError> {
+    let previous = beside(current, "old");
+    remove_all(&previous).map_err(UpdateError::Install)?;
+    fs::rename(current, &previous).map_err(UpdateError::Install)?;
+    match crate::storage::copy_dir(new, current) {
+        // the old app stays until the next start, in case the new one does not come up
+        Ok(()) => Ok(()),
+        Err(error) => {
+            let _ = remove_all(current);
+            if let Err(error) = fs::rename(&previous, current) {
+                log::error!("cannot put the previous app back: {error}");
+            }
+            Err(UpdateError::Install(error))
         }
-        UpdateError::Install(error)
-    })
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn remove_all(path: &Path) -> io::Result<()> {
+    match fs::remove_dir_all(path) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
 }
 
 /// Deletes a file; a missing one is fine.
@@ -319,7 +459,15 @@ pub fn remove(path: &Path) -> io::Result<()> {
 
 /// Deletes the version that the last update replaced.
 pub fn remove_previous() {
-    let removed = std::env::current_exe().and_then(|path| remove(&beside(&path, "old")));
+    let Ok(executable) = std::env::current_exe() else {
+        return;
+    };
+    #[cfg(target_os = "macos")]
+    let removed = app_bundle(&executable).and_then(|bundle| {
+        remove_all(&beside(&bundle, "old")).map_err(UpdateError::Install)
+    });
+    #[cfg(not(target_os = "macos"))]
+    let removed = remove(&beside(&running_file(&executable), "old")).map_err(UpdateError::Install);
     if let Err(error) = removed {
         log::warn!("the previous version stays on the disk: {error}");
     }

@@ -129,7 +129,7 @@ fn replaces_the_executable_and_keeps_the_old_one_aside() {
     fs::write(&downloaded, "next").unwrap();
     fs::write(&previous, "older").unwrap();
 
-    install(&downloaded, &executable).unwrap();
+    install_file(&downloaded, &executable).unwrap();
 
     assert_eq!(fs::read_to_string(&executable).unwrap(), "next");
     assert_eq!(fs::read_to_string(&previous).unwrap(), "current");
@@ -143,7 +143,7 @@ fn a_missing_update_leaves_the_executable_alone() {
     let executable = dir.join("resonance.exe");
     fs::write(&executable, "current").unwrap();
 
-    assert!(install(&beside(&executable, "new"), &executable).is_err());
+    assert!(install_file(&beside(&executable, "new"), &executable).is_err());
 
     assert_eq!(fs::read_to_string(&executable).unwrap(), "current");
     fs::remove_dir_all(dir).unwrap();
@@ -173,7 +173,7 @@ async fn downloads_a_file_signed_by_the_release_key() {
     let path = download(&update, &executable, |done, total| last = (done, total))
         .await
         .unwrap();
-    assert_eq!(path, dir.join("resonance.exe.new"));
+    assert_eq!(path, download_path(&executable, &update.file));
     let size = fs::metadata(&path).unwrap().len();
     assert_eq!(last, (size, size));
     fs::remove_dir_all(dir).unwrap();
@@ -203,4 +203,117 @@ async fn github_lists_the_releases() {
         .await
         .unwrap();
     assert!(releases.iter().any(|release| release.tag_name == "v0.17.1"));
+}
+
+#[test]
+fn names_the_file_of_this_system() {
+    let name = file_name("2.0.0-preview.4").expect("this system has a release file");
+    if cfg!(target_os = "windows") {
+        assert_eq!(name, "Resonance_2.0.0-preview.4_x64.exe");
+    } else if cfg!(target_os = "macos") {
+        assert_eq!(name, "Resonance_2.0.0-preview.4_macos-arm64.dmg");
+    } else {
+        assert_eq!(name, "Resonance_2.0.0-preview.4_linux_x64.AppImage");
+    }
+}
+
+#[test]
+fn a_newer_preview_is_offered_and_the_same_one_is_not() {
+    let current = Version::parse("2.0.0-preview.3").unwrap();
+    let newest_release = || vec![resonance("2.0.0-preview.4"), resonance("2.0.0-preview.3")];
+    let found = newest(
+        newest_release(),
+        &current,
+        windows_file_name,
+        legacy_windows_file_name,
+    )
+    .expect("a newer preview");
+    assert_eq!(found.version, "2.0.0-preview.4");
+    let same = Version::parse("2.0.0-preview.4").unwrap();
+    assert_eq!(
+        newest(newest_release(), &same, windows_file_name, legacy_windows_file_name),
+        None
+    );
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn finds_the_app_bundle_of_the_executable() {
+    let executable = PathBuf::from("/Applications/Resonance GPUI.app/Contents/MacOS/resonance");
+    assert_eq!(
+        app_bundle(&executable).unwrap(),
+        PathBuf::from("/Applications/Resonance GPUI.app")
+    );
+    assert!(app_bundle(Path::new("/tmp/target/debug/resonance")).is_err());
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn unpacks_the_app_out_of_the_image_and_swaps_it_in() {
+    let dir = folder("image");
+    let current = dir.join("Resonance GPUI.app");
+    fs::create_dir_all(current.join("Contents/MacOS")).unwrap();
+    fs::write(current.join("Contents/MacOS/resonance"), "current").unwrap();
+    fs::write(current.join("Contents/Info.plist"), "current plist").unwrap();
+
+    let payload = dir.join("payload/Resonance GPUI.app");
+    fs::create_dir_all(payload.join("Contents/MacOS")).unwrap();
+    fs::write(payload.join("Contents/MacOS/resonance"), "next").unwrap();
+    fs::write(payload.join("Contents/Info.plist"), "next plist").unwrap();
+    let image = dir.join("Resonance_2.1.0_macos-arm64.dmg");
+    let created = std::process::Command::new("hdiutil")
+        .args(["create", "-quiet", "-volname", "Resonance GPUI", "-srcfolder"])
+        .arg(dir.join("payload"))
+        .arg(&image)
+        .arg("-format")
+        .arg("UDZO")
+        .status()
+        .unwrap();
+    assert!(created.success());
+
+    let staged = dir.join("staged.app");
+    unpack_image(&image, &staged).unwrap();
+    assert_eq!(
+        fs::read_to_string(staged.join("Contents/MacOS/resonance")).unwrap(),
+        "next"
+    );
+    replace_bundle(&staged, &current).unwrap();
+
+    assert_eq!(
+        fs::read_to_string(current.join("Contents/MacOS/resonance")).unwrap(),
+        "next"
+    );
+    assert_eq!(
+        fs::read_to_string(current.join("Contents/Info.plist")).unwrap(),
+        "next plist"
+    );
+    // the app it replaced waits for the next start
+    assert_eq!(
+        fs::read_to_string(beside(&current, "old").join("Contents/MacOS/resonance")).unwrap(),
+        "current"
+    );
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[tokio::test]
+#[ignore = "network"]
+async fn finds_the_preview_after_the_one_installed() {
+    let releases: Vec<Release> = HTTP
+        .get(format!("https://api.github.com/repos/{REPOSITORY}/releases?per_page=50"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let current = Version::parse("2.0.0-preview.2").unwrap();
+    let found = newest(
+        releases,
+        &current,
+        |version| file_name(version).unwrap_or_default(),
+        legacy_windows_file_name,
+    )
+    .expect("the preview after this one");
+    assert_eq!(found.version, "2.0.0-preview.3");
+    assert_eq!(found.file, file_name("2.0.0-preview.3").unwrap());
 }
