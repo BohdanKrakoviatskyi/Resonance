@@ -33,7 +33,12 @@ fn legacy(version: &str) -> Release {
 }
 
 fn find(releases: Vec<Release>) -> Option<Update> {
-    newest(releases, &Version::new(2, 2, 0), windows_file_name)
+    newest(
+        releases,
+        &Version::new(2, 2, 0),
+        windows_file_name,
+        legacy_windows_file_name,
+    )
 }
 
 #[test]

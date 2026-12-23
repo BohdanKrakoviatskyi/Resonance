@@ -139,6 +139,7 @@ fn newest(
     releases: Vec<Release>,
     current: &Version,
     file_name: impl Fn(&str) -> String,
+    legacy_file_name: impl Fn(&str) -> String,
 ) -> Option<Update> {
     releases
         .into_iter()
@@ -160,7 +161,7 @@ fn newest(
             let (file, url) = match find(&file) {
                 Some(url) => (file, url),
                 None => {
-                    let legacy = legacy_windows_file_name(&version_text);
+                    let legacy = legacy_file_name(&version_text);
                     let url = find(&legacy)?;
                     (legacy, url)
                 }
@@ -196,7 +197,12 @@ pub async fn check() -> Result<Option<Update>, UpdateError> {
         .json()
         .await?;
     let current = Version::parse(VERSION).expect("the package version is a semantic version");
-    Ok(newest(releases, &current, windows_file_name))
+    Ok(newest(
+        releases,
+        &current,
+        windows_file_name,
+        legacy_windows_file_name,
+    ))
 }
 
 /// Downloads an update, checks it and puts it beside the running executable.

@@ -253,6 +253,7 @@ impl Presence {
 
 pub fn init(cx: &mut App) {
     let application_id = std::env::var("RESONANCE_DISCORD_CLIENT_ID")
+        .or_else(|_| std::env::var("LINER_DISCORD_CLIENT_ID"))
         .ok()
         .map(|id| id.trim().to_owned())
         .filter(|id| !id.is_empty())

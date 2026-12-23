@@ -48,7 +48,13 @@ pub fn data_dir() -> PathBuf {
     }
     let base = dirs::data_dir().unwrap_or_else(std::env::temp_dir);
     let current = base.join("resonance-gpui");
-    migrate_legacy_data_dir(&base.join(LEGACY_DATA_DIR), &current);
+    let legacy = base.join(LEGACY_DATA_DIR);
+    if legacy.is_dir() && !current.exists() {
+        if let Err(error) = migrate_legacy_data_dir(&legacy, &current) {
+            log::warn!("cannot migrate the previous data directory: {error}");
+            return legacy;
+        }
+    }
     current
 }
 
@@ -66,13 +72,27 @@ fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-fn migrate_legacy_data_dir(legacy: &Path, current: &Path) {
+fn migrate_legacy_data_dir(legacy: &Path, current: &Path) -> std::io::Result<()> {
     if current.exists() || !legacy.is_dir() {
-        return;
+        return Ok(());
     }
-    if let Err(error) = copy_dir(legacy, current) {
-        log::warn!("cannot migrate the previous data directory: {error}");
-        let _ = fs::remove_dir_all(current);
+    if fs::rename(legacy, current).is_ok() {
+        return Ok(());
+    }
+    if current.exists() {
+        return Ok(());
+    }
+    match copy_dir(legacy, current) {
+        Ok(()) => {
+            if let Err(error) = fs::remove_dir_all(legacy) {
+                log::warn!("the previous data directory stays on disk: {error}");
+            }
+            Ok(())
+        }
+        Err(error) => {
+            let _ = fs::remove_dir_all(current);
+            Err(error)
+        }
     }
 }
 
@@ -293,7 +313,7 @@ mod tests {
     }
 
     #[test]
-    fn copies_a_legacy_data_directory_once() {
+    fn moves_a_legacy_data_directory_once() {
         let root = std::env::temp_dir().join(format!(
             "resonance-storage-test-{}",
             std::process::id()
@@ -307,20 +327,35 @@ mod tests {
             "\"uk\"",
         )
         .unwrap();
-        migrate_legacy_data_dir(&legacy, &current);
+        migrate_legacy_data_dir(&legacy, &current).unwrap();
+        assert!(!legacy.exists());
         assert_eq!(
             fs::read_to_string(current.join("storage").join("resonance_locale.json")).unwrap(),
             "\"uk\""
         );
-        fs::write(
-            legacy.join("storage").join("resonance_locale.json"),
-            "\"en\"",
-        )
-        .unwrap();
-        migrate_legacy_data_dir(&legacy, &current);
+        migrate_legacy_data_dir(&legacy, &current).unwrap();
         assert_eq!(
             fs::read_to_string(current.join("storage").join("resonance_locale.json")).unwrap(),
             "\"uk\""
+        );
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn copies_a_directory_tree_for_the_cross_device_fallback() {
+        let root = std::env::temp_dir().join(format!(
+            "resonance-storage-copy-test-{}",
+            std::process::id()
+        ));
+        let from = root.join("from");
+        let to = root.join("to");
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(from.join("nested")).unwrap();
+        fs::write(from.join("nested").join("value.json"), "\"old\"").unwrap();
+        copy_dir(&from, &to).unwrap();
+        assert_eq!(
+            fs::read_to_string(to.join("nested").join("value.json")).unwrap(),
+            "\"old\""
         );
         fs::remove_dir_all(&root).unwrap();
     }
