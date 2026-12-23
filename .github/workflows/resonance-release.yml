@@ -10,6 +10,11 @@ name: Resonance preview release
 
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Preview version, e.g. 2.0.1-preview.1 (default: package version + preview run number)"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -36,11 +41,16 @@ jobs:
           sparse-checkout-cone-mode: false
       - name: Read the version
         id: version
+        env:
+          VERSION_INPUT: ${{ inputs.version }}
         run: |
           version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
-          preview="${version}-preview.${GITHUB_RUN_NUMBER}"
-          if [ "${GITHUB_RUN_ATTEMPT}" != "1" ]; then
-            preview="${preview}.${GITHUB_RUN_ATTEMPT}"
+          preview="${VERSION_INPUT}"
+          if [ -z "$preview" ]; then
+            preview="${version}-preview.${GITHUB_RUN_NUMBER}"
+            if [ "${GITHUB_RUN_ATTEMPT}" != "1" ]; then
+              preview="${preview}.${GITHUB_RUN_ATTEMPT}"
+            fi
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "preview_version=$preview" >> "$GITHUB_OUTPUT"
