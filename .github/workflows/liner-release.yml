@@ -1,27 +1,22 @@
 # The GPUI player (branch liner-gpui-port).
 #
-# - A pull request runs the tests and builds for Windows.
-# - A push to the branch tests and builds for Windows, Linux and Apple Silicon Macs, keeps the caches warm and leaves ready files in the run.
-# - A tag `liner-v<version>` publishes a release that installed players update themselves from. It
-#   takes the files the branch run built for that very commit, so it needs no second compilation.
+# - Manual runs only.
+# - A run tests the app, builds Windows, Linux and Apple Silicon macOS, and publishes a signed
+#   preview release.
 #
 # The release is a prerelease on purpose: Resonance on Tauri takes its own updates from the
 # "latest" release of this repository, and a prerelease never becomes the latest one.
-name: Liner release
+name: Liner preview release
 
 on:
-  push:
-    branches: [liner-gpui-port]
-    tags: ["liner-v*"]
-  pull_request:
-    branches: [liner-gpui-port]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 env:
   CARGO_TERM_COLOR: always
@@ -29,14 +24,11 @@ env:
 jobs:
   plan:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    permissions:
-      contents: read
-      actions: read
+    timeout-minutes: 10
     outputs:
       version: ${{ steps.version.outputs.version }}
-      # the branch run whose files a tag can publish; empty when this run has to build them
-      reuse: ${{ steps.reuse.outputs.run }}
+      preview_version: ${{ steps.version.outputs.preview_version }}
+      tag: ${{ steps.version.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -46,31 +38,16 @@ jobs:
         id: version
         run: |
           version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
-          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "liner-v$version" ]; then
-            echo "::error::The tag is $GITHUB_REF_NAME, but Cargo.toml says $version"
-            exit 1
+          preview="${version}-preview.${GITHUB_RUN_NUMBER}"
+          if [ "${GITHUB_RUN_ATTEMPT}" != "1" ]; then
+            preview="${preview}.${GITHUB_RUN_ATTEMPT}"
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
-      - name: Find the files already built for this commit
-        id: reuse
-        if: github.ref_type == 'tag'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          query="head_sha=$GITHUB_SHA&event=push&branch=liner-gpui-port&per_page=1"
-          run="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/liner-release.yml/runs?$query" \
-            --jq '.workflow_runs[0].id // empty')"
-          # a tag pushed together with its commit waits for the branch run instead of building twice
-          if [ -n "$run" ] && gh run watch "$run" -R "$GITHUB_REPOSITORY" --exit-status --interval 20 >/dev/null; then
-            # artifacts expire; publish from them only when all of them are still there
-            count="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts" \
-              --jq '[.artifacts[] | select(.expired | not) | select(.name | startswith("liner-"))] | length')"
-            if [ "$count" = 3 ]; then echo "run=$run" >> "$GITHUB_OUTPUT"; fi
-          fi
+          echo "preview_version=$preview" >> "$GITHUB_OUTPUT"
+          echo "tag=liner-v$preview" >> "$GITHUB_OUTPUT"
 
   test:
     needs: plan
-    if: needs.plan.outputs.reuse == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -94,7 +71,6 @@ jobs:
 
   build:
     needs: plan
-    if: needs.plan.outputs.reuse == ''
     name: build (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
@@ -102,18 +78,15 @@ jobs:
       # one broken system does not hide what the others say
       fail-fast: false
       matrix:
-        # a pull request only needs a quick answer; every system is built after the merge
-        include: >-
-          ${{ fromJSON(github.event_name == 'pull_request'
-          && '[{"name":"windows-x64","os":"windows-latest"}]'
-          || '[{"name":"windows-x64","os":"windows-latest"},
-          {"name":"linux-x64","os":"ubuntu-24.04"},
-          {"name":"macos-arm64","os":"macos-15"}]') }}
+        include:
+          - { name: windows-x64, os: windows-latest }
+          - { name: linux-x64, os: ubuntu-24.04 }
+          - { name: macos-arm64, os: macos-15 }
     defaults:
       run:
         shell: bash
     env:
-      VERSION: ${{ needs.plan.outputs.version }}
+      VERSION: ${{ needs.plan.outputs.preview_version }}
       MACOSX_DEPLOYMENT_TARGET: "12.0"
     steps:
       - uses: actions/checkout@v4
@@ -155,11 +128,9 @@ jobs:
 
   publish:
     needs: [plan, test, build]
-    # test and build are skipped, not failed, when their files are reused
     if: >-
-      !cancelled() && github.ref_type == 'tag' && needs.plan.result == 'success' &&
-      (needs.plan.outputs.reuse != '' ||
-      (needs.test.result == 'success' && needs.build.result == 'success'))
+      !cancelled() && needs.plan.result == 'success' && needs.test.result == 'success' &&
+      needs.build.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -172,8 +143,6 @@ jobs:
           pattern: liner-*
           merge-multiple: true
           path: out
-          run-id: ${{ needs.plan.outputs.reuse || github.run_id }}
-          github-token: ${{ github.token }}
       - name: Sign
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -197,5 +166,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           (cd out && sha256sum -- *.exe *.tar.gz *.zip > SHA256SUMS)
-          gh release create "$GITHUB_REF_NAME" out/* --verify-tag --prerelease --generate-notes \
-            --title "Liner v${{ needs.plan.outputs.version }}"
+          gh release create "${{ needs.plan.outputs.tag }}" out/* \
+            --target "$GITHUB_SHA" --prerelease --generate-notes \
+            --title "Liner v${{ needs.plan.outputs.preview_version }}"
