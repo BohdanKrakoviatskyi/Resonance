@@ -1,4 +1,4 @@
-# The GPUI player (branch liner-gpui-port).
+# The GPUI player (branch v2).
 #
 # - Manual runs only.
 # - A run tests the app, builds Windows, Linux and Apple Silicon macOS, and publishes a signed
@@ -66,7 +66,7 @@ jobs:
       - run: rustup toolchain install
       - uses: swatinem/rust-cache@v2
         with:
-          save-if: ${{ github.ref == 'refs/heads/liner-gpui-port' }}
+          save-if: ${{ github.ref == 'refs/heads/v2' }}
       - run: cargo test --locked
 
   build:
@@ -103,7 +103,7 @@ jobs:
       - run: rustup toolchain install
       - uses: swatinem/rust-cache@v2
         with:
-          save-if: ${{ github.ref == 'refs/heads/liner-gpui-port' }}
+          save-if: ${{ github.ref == 'refs/heads/v2' }}
       - run: cargo build --release --locked
       - name: Package
         run: |
