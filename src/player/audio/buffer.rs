@@ -7,7 +7,7 @@ use std::{
         Arc,
         atomic::{AtomicBool, Ordering},
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use parking_lot::{Condvar, Mutex};
@@ -15,18 +15,41 @@ use tokio::sync::Notify;
 
 use crate::{
     innertube::{self, audio::AudioStream},
+    models::Track,
+    player::hooks,
     runtime,
 };
 
 const CHUNK: u64 = 1024 * 1024;
 /// How far past the reader the download may run.
 const READ_AHEAD: u64 = 64 * CHUNK;
+const HEAD_BYTES: usize = 256 * 1024;
 const RETRIES: u32 = 3;
 /// How many other urls are tried for one piece.
 const SWAPS: u32 = 2;
+const TV_ACTIVATION_DELAYS_MS: [u64; 3] = [200, 300, 400];
+const TV_ACTIVATION_WINDOW: Duration = Duration::from_secs(2);
 
 /// Called once with the whole file when every byte has arrived.
 pub type OnComplete = Box<dyn FnOnce(Vec<u8>) + Send>;
+
+pub trait CacheSink: Send {
+    fn write(&self, offset: u64, bytes: &[u8]);
+    fn finish(self: Box<Self>, ok: bool);
+}
+
+pub fn set_progressive_cache(
+    starter: impl Fn(&Track, u64) -> Option<Box<dyn CacheSink>> + Send + Sync + 'static,
+) {
+    crate::player::hooks::set_progressive_cache(starter);
+}
+
+pub fn set_head_cache(
+    reader: impl Fn(&str) -> Option<(Vec<u8>, u64)> + Send + Sync + 'static,
+    writer: impl Fn(&str, &[u8], u64) + Send + Sync + 'static,
+) {
+    crate::player::hooks::set_head_cache(reader, writer);
+}
 
 #[derive(Default)]
 struct Inner {
@@ -84,7 +107,7 @@ pub struct HttpSource {
 
 impl HttpSource {
     pub fn start(url: String, content_length: u64, on_complete: Option<OnComplete>) -> Self {
-        Self::run(url, content_length, None, on_complete)
+        Self::run(url, content_length, None, on_complete, None)
     }
 
     /// A YouTube stream, which goes on with another url when this one is refused on the way.
@@ -93,9 +116,22 @@ impl HttpSource {
         stream: AudioStream,
         on_complete: Option<OnComplete>,
     ) -> Self {
+        Self::start_youtube_with_cache(video_id, stream, on_complete, None)
+    }
+
+    pub fn start_youtube_with_cache(
+        video_id: String,
+        stream: AudioStream,
+        on_complete: Option<OnComplete>,
+        progressive: Option<Box<dyn CacheSink>>,
+    ) -> Self {
         let (url, length) = (stream.url.clone(), stream.content_length);
-        let spare = Spare { video_id, stream };
-        Self::run(url, length, Some(spare), on_complete)
+        let spare = Spare {
+            video_id,
+            stream,
+            issued_at: Instant::now(),
+        };
+        Self::run(url, length, Some(spare), on_complete, progressive)
     }
 
     fn run(
@@ -103,16 +139,39 @@ impl HttpSource {
         content_length: u64,
         spare: Option<Spare>,
         on_complete: Option<OnComplete>,
+        progressive: Option<Box<dyn CacheSink>>,
     ) -> Self {
+        let head = spare.as_ref().and_then(|spare| hooks::head_bytes(&spare.video_id));
+        let mut inner = Inner {
+            len: (content_length > 0).then_some(content_length),
+            ..Inner::default()
+        };
+        if let Some((bytes, total)) = head
+            && !bytes.is_empty()
+            && total > 0
+            && (content_length == 0 || total == content_length)
+        {
+            inner.received = bytes.len() as u64;
+            inner.pieces.insert(0, bytes.clone());
+            if inner.len.is_none() {
+                inner.len = Some(total);
+            }
+            if let Some(sink) = &progressive {
+                sink.write(0, &bytes);
+            }
+        }
         let buffer = Arc::new(StreamBuffer {
-            inner: Mutex::new(Inner {
-                len: (content_length > 0).then_some(content_length),
-                ..Inner::default()
-            }),
+            inner: Mutex::new(inner),
             arrived: Condvar::new(),
             wanted: Notify::new(),
         });
-        let download = runtime::io(download(buffer.clone(), url, spare, on_complete));
+        let download = runtime::io(download(
+            buffer.clone(),
+            url,
+            spare,
+            on_complete,
+            progressive,
+        ));
         Self {
             buffer,
             _download: download,
@@ -157,6 +216,7 @@ impl HttpSource {
 struct Spare {
     video_id: String,
     stream: AudioStream,
+    issued_at: Instant,
 }
 
 impl Spare {
@@ -168,12 +228,54 @@ impl Spare {
             return Err(refusal);
         }
         self.stream = next;
+        self.issued_at = Instant::now();
         Ok(self.stream.url.clone())
     }
 }
 
+fn is_tv_stream(stream: &AudioStream) -> bool {
+    stream.client == innertube::clients::TV_KEY || stream.client.eq_ignore_ascii_case("TVHTML5")
+}
+
+async fn retry_tv_activation(url: &str, start: u64, end: u64) -> innertube::Result<Vec<u8>> {
+    let mut last = None;
+    for delay in TV_ACTIVATION_DELAYS_MS {
+        tokio::time::sleep(Duration::from_millis(delay)).await;
+        match innertube::audio::download_range_once(url, start, end).await {
+            Ok(bytes) => return Ok(bytes),
+            Err(error) if innertube::audio::is_refusal(&error) => last = Some(error),
+            Err(error) => return Err(error),
+        }
+    }
+    Err(last.unwrap_or_else(|| innertube::Error::Network("TV stream not active".into())))
+}
+
 fn same_file(a: &AudioStream, b: &AudioStream) -> bool {
     a.itag == b.itag && a.content_length > 0 && a.content_length == b.content_length
+}
+
+struct ProgressiveGuard(Option<Box<dyn CacheSink>>);
+
+impl ProgressiveGuard {
+    fn write(&self, offset: u64, bytes: &[u8]) {
+        if let Some(sink) = &self.0 {
+            sink.write(offset, bytes);
+        }
+    }
+
+    fn finish(mut self, ok: bool) {
+        if let Some(sink) = self.0.take() {
+            sink.finish(ok);
+        }
+    }
+}
+
+impl Drop for ProgressiveGuard {
+    fn drop(&mut self) {
+        if let Some(sink) = self.0.take() {
+            sink.finish(false);
+        }
+    }
 }
 
 async fn download(
@@ -181,7 +283,10 @@ async fn download(
     mut url: String,
     mut spare: Option<Spare>,
     on_complete: Option<OnComplete>,
+    progressive: Option<Box<dyn CacheSink>>,
 ) {
+    let progressive = ProgressiveGuard(progressive);
+    let video_id = spare.as_ref().map(|spare| spare.video_id.clone());
     let mut failures = 0;
     let mut swaps = 0;
     loop {
@@ -194,22 +299,42 @@ async fn download(
             buffer.wanted.notified().await;
             continue;
         }
-        match innertube::audio::download_range(&url, start, end - 1).await {
+        let mut result = innertube::audio::download_range(&url, start, end - 1).await;
+        if let Err(error) = &result
+            && innertube::audio::is_refusal(error)
+            && let Some(spare) = &spare
+            && is_tv_stream(&spare.stream)
+            && spare.issued_at.elapsed() < TV_ACTIVATION_WINDOW
+        {
+            result = retry_tv_activation(&url, start, end - 1).await;
+        }
+        match result {
             Ok(bytes) => {
                 (failures, swaps) = (0, 0);
-                let mut inner = buffer.inner.lock();
-                let take = bytes.len().min((end - start) as usize);
-                if take == 0 {
-                    inner.len = Some(start);
-                } else {
-                    // without a known length a short answer marks the end
-                    if inner.len.is_none() && (take as u64) + 1 < end - start {
-                        inner.len = Some(start + take as u64);
+                let (take, total) = {
+                    let mut inner = buffer.inner.lock();
+                    let take = bytes.len().min((end - start) as usize);
+                    if take == 0 {
+                        inner.len = Some(start);
+                    } else {
+                        // without a known length a short answer marks the end
+                        if inner.len.is_none() && (take as u64) + 1 < end - start {
+                            inner.len = Some(start + take as u64);
+                        }
+                        inner.received += take as u64;
+                        inner.pieces.insert(start, bytes[..take].to_vec());
                     }
-                    inner.received += take as u64;
-                    inner.pieces.insert(start, bytes[..take].to_vec());
+                    (take, inner.len.unwrap_or(0))
+                };
+                if take > 0 {
+                    progressive.write(start, &bytes[..take]);
+                    if start == 0
+                        && let Some(video_id) = &video_id
+                    {
+                        let cap = take.min(HEAD_BYTES);
+                        hooks::store_head_bytes(video_id, &bytes[..cap], total);
+                    }
                 }
-                drop(inner);
                 buffer.arrived.notify_all();
             }
             Err(mut error) => {
@@ -242,7 +367,10 @@ async fn download(
             let inner = buffer.inner.lock();
             inner.pieces.values().flatten().copied().collect()
         };
+        progressive.finish(true);
         tokio::task::spawn_blocking(move || on_complete(bytes));
+    } else {
+        progressive.finish(true);
     }
 }
 
@@ -366,6 +494,8 @@ mod tests {
 
     #[test]
     fn a_stream_refused_on_the_way_goes_on_with_another_url() {
+        let _guard = innertube::audio::TEST_LOCK.lock();
+        innertube::audio::clear_state();
         let id = "swapstream0";
         innertube::audio::remember(id, stream(server(2, u64::MAX), 140));
         let source = HttpSource::start_youtube(id.into(), stream(server(1, CHUNK), 140), None);
@@ -373,10 +503,13 @@ mod tests {
         assert_eq!(bytes.len(), LEN);
         assert_eq!((bytes[0], bytes[LEN - 1]), (1, 2));
         assert_eq!(source.error(), None);
+        innertube::audio::clear_state();
     }
 
     #[test]
     fn another_file_is_not_spliced_in() {
+        let _guard = innertube::audio::TEST_LOCK.lock();
+        innertube::audio::clear_state();
         let id = "swapstream1";
         innertube::audio::remember(id, stream(server(2, u64::MAX), 139));
         let source = HttpSource::start_youtube(id.into(), stream(server(1, CHUNK), 140), None);
@@ -384,5 +517,172 @@ mod tests {
         assert!(read_all(&source).is_err());
         assert!(source.error().is_some_and(|error| innertube::audio::is_refusal(&error)));
         assert!(started.elapsed() < Duration::from_secs(5));
+        innertube::audio::clear_state();
+    }
+
+    fn flaky_server(byte: u8, refusals: usize) -> (String, Arc<Mutex<usize>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        let requests = Arc::new(Mutex::new(0usize));
+        let seen = requests.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { break };
+                let mut request = Vec::new();
+                let mut part = [0; 1024];
+                while !request.windows(4).any(|w| w == b"\r\n\r\n") {
+                    let Ok(count) = stream.read(&mut part) else { break };
+                    if count == 0 {
+                        break;
+                    }
+                    request.extend_from_slice(&part[..count]);
+                }
+                let request = String::from_utf8_lossy(&request).to_lowercase();
+                let range = request.split("range: bytes=").nth(1).unwrap_or("0-0");
+                let (start, rest) = range.split_once('-').unwrap_or(("0", "0"));
+                let end = rest.split_once("\r\n").map_or(rest, |(end, _)| end);
+                let (start, end) = (
+                    start.parse::<u64>().unwrap_or(0),
+                    end.parse::<u64>().unwrap_or(0),
+                );
+                let mut count = seen.lock();
+                *count += 1;
+                let refuse = *count <= refusals;
+                drop(count);
+                let (status, body) = if refuse {
+                    ("403 Forbidden", Vec::new())
+                } else {
+                    ("206 Partial Content", vec![byte; (end - start + 1) as usize])
+                };
+                let head = format!(
+                    "HTTP/1.1 {status}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = stream
+                    .write_all(head.as_bytes())
+                    .and_then(|()| stream.write_all(&body));
+            }
+        });
+        (url, requests)
+    }
+
+    #[test]
+    fn a_fresh_tv_url_refused_at_first_is_retried() {
+        let _guard = innertube::audio::TEST_LOCK.lock();
+        innertube::audio::clear_state();
+        let (url, requests) = flaky_server(7, 2);
+        let mut tv = stream(url, 140);
+        tv.content_length = 100;
+        tv.client = "TVHTML5_SAMSUNG".into();
+        let source = HttpSource::start_youtube("test".into(), tv, None);
+        let bytes = read_all(&source).unwrap();
+        assert_eq!(bytes, vec![7; 100]);
+        assert_eq!(*requests.lock(), 3);
+        innertube::audio::clear_state();
+    }
+
+    struct RecordingSink {
+        writes: Arc<Mutex<Vec<(u64, Vec<u8>)>>>,
+        finished: Arc<Mutex<Option<bool>>>,
+    }
+
+    impl CacheSink for RecordingSink {
+        fn write(&self, offset: u64, bytes: &[u8]) {
+            self.writes.lock().push((offset, bytes.to_vec()));
+        }
+
+        fn finish(self: Box<Self>, ok: bool) {
+            *self.finished.lock() = Some(ok);
+        }
+    }
+
+    #[test]
+    fn a_seeded_head_starts_the_download_after_it() {
+        let _guard = innertube::audio::TEST_LOCK.lock();
+        innertube::audio::clear_state();
+        let head = vec![9u8; 100];
+        set_head_cache(
+            move |video_id| (video_id == "headtest").then(|| (head.clone(), 200)),
+            |_, _, _| {},
+        );
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let seen_clone = seen.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { break };
+                let mut request = Vec::new();
+                let mut part = [0; 1024];
+                while !request.windows(4).any(|w| w == b"\r\n\r\n") {
+                    let Ok(count) = stream.read(&mut part) else { break };
+                    if count == 0 {
+                        break;
+                    }
+                    request.extend_from_slice(&part[..count]);
+                }
+                let request = String::from_utf8_lossy(&request).to_lowercase();
+                let range = request.split("range: bytes=").nth(1).unwrap_or("0-0");
+                let (start, rest) = range.split_once('-').unwrap_or(("0", "0"));
+                let end = rest.split_once("\r\n").map_or(rest, |(end, _)| end);
+                let (start, end) = (
+                    start.parse::<u64>().unwrap_or(0),
+                    end.parse::<u64>().unwrap_or(0),
+                );
+                seen_clone.lock().push((start, end));
+                let (status, body) = if start < 100 {
+                    ("403 Forbidden", Vec::new())
+                } else {
+                    ("206 Partial Content", vec![3u8; (end - start + 1) as usize])
+                };
+                let head = format!(
+                    "HTTP/1.1 {status}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = stream
+                    .write_all(head.as_bytes())
+                    .and_then(|()| stream.write_all(&body));
+            }
+        });
+        let mut stream = stream(url, 140);
+        stream.content_length = 200;
+        let source = HttpSource::start_youtube("headtest".into(), stream, None);
+        let bytes = read_all(&source).unwrap();
+        assert_eq!(bytes[..100], [9u8; 100]);
+        assert_eq!(bytes[100..], [3u8; 100]);
+        assert_eq!(*seen.lock(), vec![(100, 199)]);
+        crate::player::hooks::clear_cache_hooks();
+        innertube::audio::clear_state();
+    }
+
+    #[test]
+    fn a_progressive_sink_receives_chunks_and_finishes() {
+        let _guard = innertube::audio::TEST_LOCK.lock();
+        innertube::audio::clear_state();
+        let writes = Arc::new(Mutex::new(Vec::new()));
+        let finished = Arc::new(Mutex::new(None));
+        let writes_clone = writes.clone();
+        let finished_clone = finished.clone();
+        set_progressive_cache(move |_track, _length| {
+            Some(Box::new(RecordingSink {
+                writes: writes_clone.clone(),
+                finished: finished_clone.clone(),
+            }) as Box<dyn CacheSink>)
+        });
+        let (url, _) = flaky_server(5, 0);
+        let mut stream = stream(url, 140);
+        stream.content_length = 2500;
+        let sink = crate::player::hooks::progressive_cache(
+            &crate::models::Track::default(),
+            2500,
+        );
+        let source = HttpSource::start_youtube_with_cache("test".into(), stream, None, sink);
+        let bytes = read_all(&source).unwrap();
+        assert_eq!(bytes, vec![5u8; 2500]);
+        let total: usize = writes.lock().iter().map(|(_, bytes)| bytes.len()).sum();
+        assert_eq!(total, 2500);
+        assert_eq!(*finished.lock(), Some(true));
+        crate::player::hooks::clear_cache_hooks();
+        innertube::audio::clear_state();
     }
 }
