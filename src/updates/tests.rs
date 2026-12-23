@@ -261,10 +261,10 @@ fn a_newer_preview_is_offered_and_the_same_one_is_not() {
 #[cfg(target_os = "macos")]
 #[test]
 fn finds_the_app_bundle_of_the_executable() {
-    let executable = PathBuf::from("/Applications/Resonance GPUI.app/Contents/MacOS/resonance");
+    let executable = PathBuf::from("/Applications/Resonance.app/Contents/MacOS/resonance");
     assert_eq!(
         app_bundle(&executable).unwrap(),
-        PathBuf::from("/Applications/Resonance GPUI.app")
+        PathBuf::from("/Applications/Resonance.app")
     );
     assert!(app_bundle(Path::new("/tmp/target/debug/resonance")).is_err());
 }
@@ -273,18 +273,18 @@ fn finds_the_app_bundle_of_the_executable() {
 #[test]
 fn unpacks_the_app_out_of_the_image_and_swaps_it_in() {
     let dir = folder("image");
-    let current = dir.join("Resonance GPUI.app");
+    let current = dir.join("Resonance.app");
     fs::create_dir_all(current.join("Contents/MacOS")).unwrap();
     fs::write(current.join("Contents/MacOS/resonance"), "current").unwrap();
     fs::write(current.join("Contents/Info.plist"), "current plist").unwrap();
 
-    let payload = dir.join("payload/Resonance GPUI.app");
+    let payload = dir.join("payload/Resonance.app");
     fs::create_dir_all(payload.join("Contents/MacOS")).unwrap();
     fs::write(payload.join("Contents/MacOS/resonance"), "next").unwrap();
     fs::write(payload.join("Contents/Info.plist"), "next plist").unwrap();
     let image = dir.join("Resonance_2.1.0_macos-arm64.dmg");
     let created = std::process::Command::new("hdiutil")
-        .args(["create", "-quiet", "-volname", "Resonance GPUI", "-srcfolder"])
+        .args(["create", "-quiet", "-volname", "Resonance", "-srcfolder"])
         .arg(dir.join("payload"))
         .arg(&image)
         .arg("-format")

@@ -1,11 +1,11 @@
 #!/bin/bash
-# Builds "target/Resonance GPUI.app". Usage: scripts/bundle-macos.sh [debug|release]
+# Builds "target/Resonance.app". Usage: scripts/bundle-macos.sh [debug|release]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 profile="${1:-release}"
 if [ "$profile" = release ]; then cargo build --release; else cargo build; fi
 
-app="target/Resonance GPUI.app"
+app="target/Resonance.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "target/$profile/resonance" "$app/Contents/MacOS/resonance"
@@ -24,8 +24,8 @@ cat > "$app/Contents/Info.plist" <<P
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-  <key>CFBundleName</key><string>Resonance GPUI</string>
-  <key>CFBundleDisplayName</key><string>Resonance GPUI</string>
+  <key>CFBundleName</key><string>Resonance</string>
+  <key>CFBundleDisplayName</key><string>Resonance</string>
   <key>CFBundleIdentifier</key><string>local.resonance.gpui</string>
   <key>CFBundleExecutable</key><string>resonance</string>
   <key>CFBundleIconFile</key><string>resonance</string>

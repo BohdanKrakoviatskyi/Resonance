@@ -384,7 +384,7 @@ fn install_app(downloaded: &Path, executable: &Path) -> Result<(), UpdateError> 
     let bundle = app_bundle(executable)?;
     let staged = crate::storage::data_dir()
         .join("updates")
-        .join("Resonance GPUI.app");
+        .join("Resonance.app");
     unpack_image(downloaded, &staged)?;
     replace_bundle(&staged, &bundle)
 }

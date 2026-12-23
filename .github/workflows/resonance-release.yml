@@ -131,7 +131,7 @@ jobs:
               printf '%s\n' \
                 '[Desktop Entry]' \
                 'Type=Application' \
-                'Name=Resonance GPUI' \
+                'Name=Resonance' \
                 'Comment=Music player on YouTube Music' \
                 'Exec=resonance' \
                 'Icon=resonance' \
@@ -157,9 +157,9 @@ jobs:
             macOS)
               scripts/bundle-macos.sh release
               staging="$(mktemp -d)"
-              ditto "target/Resonance GPUI.app" "$staging/Resonance GPUI.app"
+              ditto "target/Resonance.app" "$staging/Resonance.app"
               ln -s /Applications "$staging/Applications"
-              hdiutil create -volname "Resonance GPUI" -srcfolder "$staging" -ov -format UDZO \
+              hdiutil create -volname "Resonance" -srcfolder "$staging" -ov -format UDZO \
                 "out/Resonance_${VERSION}_${{ matrix.name }}.dmg"
               ;;
           esac
