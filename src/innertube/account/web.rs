@@ -183,24 +183,51 @@ pub(super) async fn playlists() -> Result<Vec<Release>> {
     playlists_with(&Account).await
 }
 
+async fn playlist_pages_with(
+    transport: &impl Transport,
+    playlist_id: &str,
+    max_pages: usize,
+) -> Result<(CollectionDetails, bool)> {
+    let mut playlist = collections::playlist_with_occurrences(transport, playlist_id).await?;
+    let mut next = playlist.continuation.take();
+    let mut pages = 1;
+    while let Some(token) = next {
+        if pages >= max_pages {
+            return Ok((playlist, false));
+        }
+        let (tracks, after) = collections::more_tracks_with_occurrences(transport, &token).await?;
+        playlist.tracks.extend(tracks);
+        next = after;
+        pages += 1;
+    }
+    Ok((playlist, true))
+}
+
 async fn full_playlist_with(
     transport: &impl Transport,
     playlist_id: &str,
 ) -> Result<CollectionDetails> {
-    let mut playlist = collections::playlist_with_occurrences(transport, playlist_id).await?;
-    let mut next = playlist.continuation.take();
-    for _ in 1..MAX_TRACK_PAGES {
-        let Some(token) = next else { break };
-        let (tracks, after) = collections::more_tracks_with_occurrences(transport, &token).await?;
-        playlist.tracks.extend(tracks);
-        next = after;
-    }
-    Ok(playlist)
+    Ok(playlist_pages_with(transport, playlist_id, MAX_TRACK_PAGES)
+        .await?
+        .0)
 }
 
 /// A playlist with all its tracks: only the account may read the further pages of a private one.
 pub(super) async fn playlist(playlist_id: &str) -> Result<CollectionDetails> {
     full_playlist_with(&Account, playlist_id).await
+}
+
+/// One page of a playlist, for checking a mutation without reading the whole list.
+pub(super) async fn playlist_page(playlist_id: &str) -> Result<CollectionDetails> {
+    Ok(playlist_pages_with(&Account, playlist_id, 1).await?.0)
+}
+
+/// Up to `max_pages` pages of a playlist, and whether the end was reached.
+pub(super) async fn playlist_pages(
+    playlist_id: &str,
+    max_pages: usize,
+) -> Result<(CollectionDetails, bool)> {
+    playlist_pages_with(&Account, playlist_id, max_pages.max(1)).await
 }
 
 fn is_valid_video_id(id: &str) -> bool {
@@ -300,13 +327,6 @@ pub(super) async fn edit_playlist_with(
         return Err(Error::Unplayable("Invalid YouTube video ID.".to_owned()));
     }
     let action = if add {
-        let current = full_playlist_with(transport, playlist_id).await?;
-        if current.tracks.iter().any(|track| track.id == video_id) {
-            return Err(Error::Unplayable(
-                "This track is already in the YouTube Music playlist. The playlist was refreshed."
-                    .to_owned(),
-            ));
-        }
         json!({ "action": "ACTION_ADD_VIDEO", "addedVideoId": video_id })
     } else {
         let set_video_id = set_video_id
@@ -318,15 +338,6 @@ pub(super) async fn edit_playlist_with(
                         .to_owned(),
                 )
             })?;
-        let current = full_playlist_with(transport, playlist_id).await?;
-        if !current.tracks.iter().any(|track| {
-            track.id == video_id && track.set_video_id.as_deref() == Some(set_video_id)
-        }) {
-            return Err(Error::Unplayable(
-                "This YouTube Music playlist item changed. Refresh the playlist and try again."
-                    .to_owned(),
-            ));
-        }
         json!({
             "action": "ACTION_REMOVE_VIDEO",
             "setVideoId": set_video_id,
@@ -522,6 +533,26 @@ mod tests {
             .map(|track| track.set_video_id.as_deref())
             .collect();
         assert_eq!(set_ids, [Some("ITEM_1"), Some("ITEM_2")]);
+    }
+
+    #[tokio::test]
+    async fn playlist_pages_stops_at_the_page_bound() {
+        let first = json!({
+            "header": { "musicResponsiveHeaderRenderer": { "title": { "runs": [{ "text": "Mix" }] } } },
+            "contents": { "musicPlaylistShelfRenderer": {
+                "contents": [
+                    playlist_row("AAAAAAAAAAA", "ITEM_1"),
+                    { "continuationItemRenderer": { "continuationEndpoint": {
+                        "continuationCommand": { "token": "next" }
+                    } } },
+                ],
+            } },
+        });
+        let mock = Mock::new([first]);
+        let (playlist, complete) = playlist_pages_with(&mock, "PLx", 1).await.unwrap();
+        assert_eq!(playlist.tracks.len(), 1);
+        assert!(!complete);
+        assert_eq!(mock.calls.lock().unwrap().len(), 1);
     }
 
     #[tokio::test]

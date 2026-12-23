@@ -74,6 +74,7 @@ impl ProgressiveCache {
         &self,
         track: Track,
         content_length: u64,
+        itag: u32,
         on_finish: impl FnOnce() + Send + 'static,
     ) -> Option<super::audio_cache::ProgressiveWriter> {
         let started_generation = *self.generation.lock();
@@ -84,6 +85,7 @@ impl ProgressiveCache {
         Some(super::audio_cache::ProgressiveWriter::new(
             self.cache.clone(),
             entry,
+            itag,
             self.limit.load(Ordering::Relaxed),
             self.generation.clone(),
             started_generation,
@@ -91,14 +93,14 @@ impl ProgressiveCache {
         ))
     }
 
-    pub fn head_bytes(&self, video_id: &str) -> Option<(Vec<u8>, u64)> {
-        self.cache.lock().head_bytes(video_id)
+    pub fn head_bytes(&self, video_id: &str, itag: u32) -> Option<(Vec<u8>, u64)> {
+        self.cache.lock().head_bytes(video_id, itag)
     }
 
-    pub fn store_head_bytes(&self, video_id: &str, bytes: &[u8], total: u64) {
+    pub fn store_head_bytes(&self, video_id: &str, itag: u32, bytes: &[u8], total: u64) {
         self.cache
             .lock()
-            .store_head_bytes(video_id, bytes, total);
+            .store_head_bytes(video_id, itag, bytes, total);
     }
 }
 
@@ -265,7 +267,7 @@ mod tests {
         let finished_clone = finished.clone();
         let writer = store
             .progressive_cache()
-            .begin(track.clone(), 100, move || *finished_clone.lock() = true)
+            .begin(track.clone(), 100, 140, move || *finished_clone.lock() = true)
             .unwrap();
         let mut audio = vec![0u8; 100];
         audio[..4].copy_from_slice(b"OggS");

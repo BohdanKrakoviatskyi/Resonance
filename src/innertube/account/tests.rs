@@ -197,7 +197,7 @@ async fn follows_every_page_up_to_the_limit() {
 #[tokio::test]
 async fn stops_when_a_page_brings_nothing_new() {
     let calls = Cell::new(0);
-    let (_, tiles) = browse_tiles("VLLM", TileKind::Video, 500, |_| {
+    let (_, tiles, _) = browse_tiles("VLLM", TileKind::Video, 500, |_| {
         calls.set(calls.get() + 1);
         let page = json!({
             "contents": [video(0)],
@@ -243,26 +243,6 @@ impl Transport for Mock {
             .pop_front()
             .unwrap_or(Err(Error::NotFound))
     }
-}
-
-fn playlist_row(video_id: &str, set_video_id: Option<&str>) -> Value {
-    let mut data = json!({ "videoId": video_id });
-    if let Some(set_video_id) = set_video_id {
-        data["setVideoId"] = json!(set_video_id);
-    }
-    json!({ "musicResponsiveListItemRenderer": {
-        "playlistItemData": data,
-        "flexColumns": [{ "musicResponsiveListItemFlexColumnRenderer": {
-            "text": { "runs": [{ "text": "Song" }] }
-        } }],
-    } })
-}
-
-fn playlist_body(rows: Vec<Value>) -> Value {
-    json!({
-        "header": { "musicResponsiveHeaderRenderer": { "title": { "runs": [{ "text": "Mix" }] } } },
-        "contents": { "musicPlaylistShelfRenderer": { "contents": rows } },
-    })
 }
 
 fn unplayable(error: Error) -> String {
@@ -313,42 +293,18 @@ async fn rejects_failed_or_unconfirmed_likes() {
 }
 
 #[tokio::test]
-async fn adding_a_track_already_in_the_playlist_is_rejected() {
-    let mock = Mock::new([Ok(playlist_body(vec![playlist_row(
-        "AAAAAAAAAAA",
-        Some("ITEM_1"),
-    )]))]);
-    let error = web::edit_playlist_with(&mock, "VLPLx", "AAAAAAAAAAA", None, true)
-        .await
-        .unwrap_err();
-    assert!(unplayable(error).contains("already in"));
-    let calls = mock.calls();
-    assert_eq!(calls.len(), 1);
-    assert_eq!(calls[0].0, "browse");
-    assert_eq!(calls[0].1["browseId"], "VLPLx");
-}
-
-#[tokio::test]
-async fn adds_a_track_to_a_playlist() {
-    let mock = Mock::new([
-        Ok(playlist_body(vec![playlist_row(
-            "BBBBBBBBBBB",
-            Some("ITEM_1"),
-        )])),
-        Ok(json!({ "playlistEditResults": [{
-            "playlistEditVideoAddedResultData": { "videoId": "AAAAAAAAAAA" }
-        }] })),
-    ]);
+async fn adding_a_track_sends_only_the_mutation() {
+    let mock = Mock::new([Ok(json!({ "playlistEditResults": [{
+        "playlistEditVideoAddedResultData": { "videoId": "AAAAAAAAAAA" }
+    }] }))]);
     web::edit_playlist_with(&mock, " VLPLx ", "AAAAAAAAAAA", None, true)
         .await
         .unwrap();
     let calls = mock.calls();
-    assert_eq!(calls.len(), 2);
-    assert_eq!(calls[0].0, "browse");
-    assert_eq!(calls[0].1["browseId"], "VLPLx");
-    assert_eq!(calls[1].0, "browse/edit_playlist");
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].0, "browse/edit_playlist");
     assert_eq!(
-        calls[1].1,
+        calls[0].1,
         json!({
             "playlistId": "PLx",
             "actions": [{ "action": "ACTION_ADD_VIDEO", "addedVideoId": "AAAAAAAAAAA" }]
@@ -369,39 +325,16 @@ async fn removing_requires_the_playlist_entry_id() {
 }
 
 #[tokio::test]
-async fn removing_rejects_a_changed_playlist_item() {
-    for rows in [
-        vec![playlist_row("AAAAAAAAAAA", Some("OTHER"))],
-        vec![playlist_row("BBBBBBBBBBB", Some("ITEM_1"))],
-    ] {
-        let mock = Mock::new([Ok(playlist_body(rows))]);
-        let error = web::edit_playlist_with(&mock, "PLx", "AAAAAAAAAAA", Some("ITEM_1"), false)
-            .await
-            .unwrap_err();
-        assert!(unplayable(error).contains("changed"));
-        let calls = mock.calls();
-        assert_eq!(calls.len(), 1);
-        assert_eq!(calls[0].0, "browse");
-    }
-}
-
-#[tokio::test]
 async fn removes_a_track_by_its_playlist_entry_id() {
-    let mock = Mock::new([
-        Ok(playlist_body(vec![
-            playlist_row("AAAAAAAAAAA", Some("ITEM_1")),
-            playlist_row("AAAAAAAAAAA", Some("ITEM_2")),
-        ])),
-        Ok(json!({ "status": "STATUS_SUCCEEDED" })),
-    ]);
+    let mock = Mock::new([Ok(json!({ "status": "STATUS_SUCCEEDED" }))]);
     web::edit_playlist_with(&mock, "PLx", "AAAAAAAAAAA", Some(" ITEM_2 "), false)
         .await
         .unwrap();
     let calls = mock.calls();
-    assert_eq!(calls.len(), 2);
-    assert_eq!(calls[1].0, "browse/edit_playlist");
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].0, "browse/edit_playlist");
     assert_eq!(
-        calls[1].1,
+        calls[0].1,
         json!({
             "playlistId": "PLx",
             "actions": [{
@@ -422,7 +355,7 @@ async fn playlist_edits_require_confirmation() {
         }] }),
         json!({ "playlistEditResults": [{ "status": "STATUS_SUCCEEDED" }] }),
     ] {
-        let mock = Mock::new([Ok(playlist_body(vec![])), Ok(answer)]);
+        let mock = Mock::new([Ok(answer)]);
         web::edit_playlist_with(&mock, "PLx", "AAAAAAAAAAA", None, true)
             .await
             .unwrap();
@@ -434,7 +367,7 @@ async fn playlist_edits_require_confirmation() {
         json!({ "playlistEditResults": [{ "status": "STATUS_FAILED" }] }),
         json!({}),
     ] {
-        let mock = Mock::new([Ok(playlist_body(vec![])), Ok(answer)]);
+        let mock = Mock::new([Ok(answer)]);
         let error = web::edit_playlist_with(&mock, "PLx", "AAAAAAAAAAA", None, true)
             .await
             .unwrap_err();
@@ -474,14 +407,11 @@ async fn validates_video_and_playlist_ids() {
     assert_eq!(mock.calls().len(), 1);
 
     let id = "a".repeat(128);
-    let mock = Mock::new([
-        Ok(playlist_body(vec![])),
-        Ok(json!({ "status": "STATUS_SUCCEEDED" })),
-    ]);
+    let mock = Mock::new([Ok(json!({ "status": "STATUS_SUCCEEDED" }))]);
     web::edit_playlist_with(&mock, &id, "AAAAAAAAAAA", None, true)
         .await
         .unwrap();
-    assert_eq!(mock.calls()[0].1["browseId"], format!("VL{id}"));
+    assert_eq!(mock.calls()[0].1["playlistId"], id);
 }
 
 #[tokio::test]

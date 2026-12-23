@@ -155,7 +155,7 @@ impl Prepared {
             requested_at_ms,
             expires_at_ms,
         };
-        let progressive = hooks::progressive_cache(track, stream.content_length);
+        let progressive = hooks::progressive_cache(track, stream.content_length, stream.itag);
         let writer = if progressive.is_some() {
             None
         } else {
@@ -265,7 +265,7 @@ mod tests {
         let finished = Arc::new(Mutex::new(None));
         let written_clone = written.clone();
         let finished_clone = finished.clone();
-        set_progressive_cache(move |_track, _length| {
+        set_progressive_cache(move |_track, _length, _itag| {
             Some(Box::new(RecordingSink {
                 bytes: written_clone.clone(),
                 finished: finished_clone.clone(),

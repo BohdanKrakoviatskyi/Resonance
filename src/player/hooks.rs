@@ -10,9 +10,9 @@ use crate::models::Track;
 type Resolver = Arc<dyn Fn(&str) -> Option<PathBuf> + Send + Sync>;
 type CacheWriter = Arc<dyn Fn(Track, Vec<u8>) + Send + Sync>;
 type HiddenFilter = Arc<dyn Fn(&Track) -> bool + Send + Sync>;
-type ProgressiveStarter = Arc<dyn Fn(&Track, u64) -> Option<Box<dyn CacheSink>> + Send + Sync>;
-type HeadReader = Arc<dyn Fn(&str) -> Option<(Vec<u8>, u64)> + Send + Sync>;
-type HeadWriter = Arc<dyn Fn(&str, &[u8], u64) + Send + Sync>;
+type ProgressiveStarter = Arc<dyn Fn(&Track, u64, u32) -> Option<Box<dyn CacheSink>> + Send + Sync>;
+type HeadReader = Arc<dyn Fn(&str, u32) -> Option<(Vec<u8>, u64)> + Send + Sync>;
+type HeadWriter = Arc<dyn Fn(&str, u32, &[u8], u64) + Send + Sync>;
 
 static LOCAL: RwLock<Option<Resolver>> = RwLock::new(None);
 static CACHE: RwLock<Option<Resolver>> = RwLock::new(None);
@@ -45,14 +45,14 @@ pub fn set_hidden_filter(filter: impl Fn(&Track) -> bool + Send + Sync + 'static
 }
 
 pub fn set_progressive_cache(
-    starter: impl Fn(&Track, u64) -> Option<Box<dyn CacheSink>> + Send + Sync + 'static,
+    starter: impl Fn(&Track, u64, u32) -> Option<Box<dyn CacheSink>> + Send + Sync + 'static,
 ) {
     *PROGRESSIVE.write() = Some(Arc::new(starter));
 }
 
 pub fn set_head_cache(
-    reader: impl Fn(&str) -> Option<(Vec<u8>, u64)> + Send + Sync + 'static,
-    writer: impl Fn(&str, &[u8], u64) + Send + Sync + 'static,
+    reader: impl Fn(&str, u32) -> Option<(Vec<u8>, u64)> + Send + Sync + 'static,
+    writer: impl Fn(&str, u32, &[u8], u64) + Send + Sync + 'static,
 ) {
     *HEAD_READER.write() = Some(Arc::new(reader));
     *HEAD_WRITER.write() = Some(Arc::new(writer));
@@ -87,23 +87,24 @@ pub(super) fn cache_writer(track: &Track) -> Option<super::audio::buffer::OnComp
 pub(super) fn progressive_cache(
     track: &Track,
     content_length: u64,
+    itag: u32,
 ) -> Option<Box<dyn CacheSink>> {
     if track.duration_ms > LONGEST_CACHED_MS {
         return None;
     }
     let starter = PROGRESSIVE.read().clone()?;
-    starter(track, content_length)
+    starter(track, content_length, itag)
 }
 
-pub(super) fn head_bytes(video_id: &str) -> Option<(Vec<u8>, u64)> {
+pub(super) fn head_bytes(video_id: &str, itag: u32) -> Option<(Vec<u8>, u64)> {
     let reader = HEAD_READER.read().clone()?;
-    reader(video_id)
+    reader(video_id, itag)
 }
 
-pub(super) fn store_head_bytes(video_id: &str, bytes: &[u8], total: u64) {
+pub(super) fn store_head_bytes(video_id: &str, itag: u32, bytes: &[u8], total: u64) {
     let writer = HEAD_WRITER.read().clone();
     if let Some(writer) = writer {
-        writer(video_id, bytes, total);
+        writer(video_id, itag, bytes, total);
     }
 }
 

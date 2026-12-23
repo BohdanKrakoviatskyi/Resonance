@@ -190,11 +190,11 @@ fn connect_files(cx: &mut App) {
     let (finished_sender, mut finished) = mpsc::unbounded::<()>();
     let starter = progressive.clone();
     let sender = finished_sender.clone();
-    player::audio::buffer::set_progressive_cache(move |track, content_length| {
+    player::audio::buffer::set_progressive_cache(move |track, content_length, itag| {
         let cache = starter.clone();
         let sender = sender.clone();
         cache
-            .begin(track.clone(), content_length, move || {
+            .begin(track.clone(), content_length, itag, move || {
                 let _ = sender.unbounded_send(());
             })
             .map(|writer| Box::new(ProgressiveSink(writer)) as Box<dyn CacheSink>)
@@ -202,8 +202,8 @@ fn connect_files(cx: &mut App) {
     let reader = progressive.clone();
     let writer = progressive;
     player::audio::buffer::set_head_cache(
-        move |video_id| reader.head_bytes(video_id),
-        move |video_id, bytes, total| writer.store_head_bytes(video_id, bytes, total),
+        move |video_id, itag| reader.head_bytes(video_id, itag),
+        move |video_id, itag, bytes, total| writer.store_head_bytes(video_id, itag, bytes, total),
     );
     cx.spawn(async move |cx| {
         while finished.next().await.is_some() {

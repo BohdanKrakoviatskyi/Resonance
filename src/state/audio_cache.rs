@@ -71,7 +71,7 @@ pub struct CacheEntry {
 pub struct AudioCache {
     root: PathBuf,
     pub entries: Vec<CacheEntry>,
-    head_cache: HashMap<String, (Vec<u8>, u64)>,
+    head_cache: HashMap<(String, u32), (Vec<u8>, u64)>,
     active: HashMap<String, Arc<ActiveWrite>>,
 }
 
@@ -133,6 +133,7 @@ impl ActiveWrite {
 pub struct ProgressiveWriter {
     cache: Arc<Mutex<AudioCache>>,
     entry: Arc<ActiveWrite>,
+    itag: u32,
     limit: u64,
     generation: Arc<Mutex<u64>>,
     started_generation: u64,
@@ -144,6 +145,7 @@ impl ProgressiveWriter {
     pub fn new(
         cache: Arc<Mutex<AudioCache>>,
         entry: Arc<ActiveWrite>,
+        itag: u32,
         limit: u64,
         generation: Arc<Mutex<u64>>,
         started_generation: u64,
@@ -152,6 +154,7 @@ impl ProgressiveWriter {
         Self {
             cache,
             entry,
+            itag,
             limit,
             generation,
             started_generation,
@@ -168,7 +171,7 @@ impl ProgressiveWriter {
         if *self.generation.lock() != self.started_generation {
             return;
         }
-        cache.append_chunk(&self.entry.track.id, &self.entry, offset, bytes);
+        cache.append_chunk(&self.entry.track.id, self.itag, &self.entry, offset, bytes);
     }
 
     pub fn finish(mut self, ok: bool) {
@@ -245,17 +248,20 @@ impl AudioCache {
         self.root.join(&entry.file)
     }
 
-    pub fn head_bytes(&self, video_id: &str) -> Option<(Vec<u8>, u64)> {
-        self.head_cache.get(video_id).cloned()
+    pub fn head_bytes(&self, video_id: &str, itag: u32) -> Option<(Vec<u8>, u64)> {
+        self.head_cache
+            .get(&(video_id.to_owned(), itag))
+            .cloned()
     }
 
-    pub fn store_head_bytes(&mut self, video_id: &str, bytes: &[u8], total: u64) {
+    pub fn store_head_bytes(&mut self, video_id: &str, itag: u32, bytes: &[u8], total: u64) {
         if bytes.is_empty() || bytes.len() > HEAD_LIMIT_BYTES * 2 {
             return;
         }
-        if self.head_cache.len() >= HEAD_ENTRIES && !self.head_cache.contains_key(video_id) {
-            if let Some(key) = self.head_cache.keys().next().cloned() {
-                self.head_cache.remove(&key);
+        let key = (video_id.to_owned(), itag);
+        if self.head_cache.len() >= HEAD_ENTRIES && !self.head_cache.contains_key(&key) {
+            if let Some(old) = self.head_cache.keys().next().cloned() {
+                self.head_cache.remove(&old);
             }
         }
         let cap = bytes
@@ -263,7 +269,11 @@ impl AudioCache {
             .min(HEAD_LIMIT_BYTES)
             .min(usize::try_from(total).unwrap_or(usize::MAX));
         self.head_cache
-            .insert(video_id.to_owned(), (bytes[..cap].to_vec(), total));
+            .insert(key, (bytes[..cap].to_vec(), total));
+    }
+
+    fn remove_heads(&mut self, video_id: &str) {
+        self.head_cache.retain(|(id, _), _| id != video_id);
     }
 
     pub fn begin_write(&mut self, track: Track, content_length: u64) -> Option<Arc<ActiveWrite>> {
@@ -293,12 +303,13 @@ impl AudioCache {
     pub fn append_chunk(
         &mut self,
         video_id: &str,
+        itag: u32,
         entry: &Arc<ActiveWrite>,
         offset: u64,
         data: &[u8],
     ) {
         if offset == 0 && !data.is_empty() {
-            self.store_head_bytes(video_id, data, entry.content_length);
+            self.store_head_bytes(video_id, itag, data, entry.content_length);
         }
         entry.write(offset, data);
     }
@@ -390,7 +401,7 @@ impl AudioCache {
             active.close();
             let _ = fs::remove_file(&active.temp_path);
         }
-        self.head_cache.remove(&track.id);
+        self.remove_heads(&track.id);
         let file = format!("{}.{extension}", file_key(&track.id));
         write_atomic(&self.root.join(&file), bytes)?;
         if let Some(ix) = self.entries.iter().position(|e| e.track.id == track.id) {
@@ -423,7 +434,7 @@ impl AudioCache {
             delete(&self.path_of(&entry));
             self.save_logged();
         }
-        self.head_cache.remove(track_id);
+        self.remove_heads(track_id);
         if let Some(active) = self.active.remove(track_id) {
             active.cancelled.store(true, Ordering::Relaxed);
             active.close();
@@ -456,7 +467,7 @@ impl AudioCache {
         while total > target && !self.entries.is_empty() {
             let entry = self.entries.remove(0);
             delete(&self.path_of(&entry));
-            self.head_cache.remove(&entry.track.id);
+            self.remove_heads(&entry.track.id);
             total -= entry.bytes;
         }
         self.save_logged();
@@ -506,18 +517,33 @@ mod tests {
         let root = super::super::test_data_dir().join("head-cache-test");
         let mut cache = AudioCache::open(root);
         let big = vec![1u8; 300 * 1024];
-        cache.store_head_bytes("video000001", &big, 1_000_000);
-        let (head, total) = cache.head_bytes("video000001").unwrap();
+        cache.store_head_bytes("video000001", 140, &big, 1_000_000);
+        let (head, total) = cache.head_bytes("video000001", 140).unwrap();
         assert_eq!(head.len(), 256 * 1024);
         assert_eq!(total, 1_000_000);
+        assert!(cache.head_bytes("video000001", 251).is_none());
         for index in 0..33 {
             let id = format!("video{index:06}");
-            cache.store_head_bytes(&id, &[2u8; 16], 100);
+            cache.store_head_bytes(&id, 140, &[2u8; 16], 100);
         }
         assert!(cache.head_cache.len() <= 32);
-        assert!(cache.head_bytes("video000032").is_some());
+        assert!(cache.head_bytes("video000032", 140).is_some());
         cache.clear();
-        assert!(cache.head_bytes("video000032").is_none());
+        assert!(cache.head_bytes("video000032", 140).is_none());
+    }
+
+    #[test]
+    fn head_cache_separates_audio_formats() {
+        let root = super::super::test_data_dir().join("head-format-test");
+        let mut cache = AudioCache::open(root);
+        cache.store_head_bytes("video000001", 140, &[1u8; 16], 100);
+        cache.store_head_bytes("video000001", 251, &[2u8; 16], 200);
+        assert_eq!(cache.head_bytes("video000001", 140).unwrap().0, vec![1u8; 16]);
+        assert_eq!(cache.head_bytes("video000001", 251).unwrap().0, vec![2u8; 16]);
+        assert!(cache.head_bytes("video000001", 139).is_none());
+        cache.remove("video000001");
+        assert!(cache.head_bytes("video000001", 140).is_none());
+        assert!(cache.head_bytes("video000001", 251).is_none());
     }
 
     #[test]
@@ -532,14 +558,14 @@ mod tests {
         let entry = cache.begin_write(track.clone(), 100).unwrap();
         let mut audio = vec![0u8; 100];
         audio[..4].copy_from_slice(b"OggS");
-        cache.append_chunk(&track.id, &entry, 0, &audio[..50]);
-        cache.append_chunk(&track.id, &entry, 50, &audio[50..]);
+        cache.append_chunk(&track.id, 140, &entry, 0, &audio[..50]);
+        cache.append_chunk(&track.id, 140, &entry, 50, &audio[50..]);
         cache.finalize_write(&entry, true);
         assert_eq!(cache.entries.len(), 1);
         assert_eq!(cache.entries[0].bytes, 100);
         let path = cache.path_of(&cache.entries[0]);
         assert_eq!(fs::read(&path).unwrap(), audio);
-        assert_eq!(cache.head_bytes(&track.id).unwrap().0, audio[..50]);
+        assert_eq!(cache.head_bytes(&track.id, 140).unwrap().0, audio[..50]);
         let reopened = AudioCache::open(root.clone());
         assert_eq!(reopened.entries.len(), 1);
         assert_eq!(
@@ -559,12 +585,12 @@ mod tests {
             ..Default::default()
         };
         let entry = cache.begin_write(track.clone(), 100).unwrap();
-        cache.append_chunk(&track.id, &entry, 0, b"OggS");
+        cache.append_chunk(&track.id, 140, &entry, 0, b"OggS");
         cache.finalize_write(&entry, true);
         assert!(cache.entries.is_empty());
         assert!(!root.join(format!("{}.part", file_key(&track.id))).exists());
         let entry = cache.begin_write(track.clone(), 100).unwrap();
-        cache.append_chunk(&track.id, &entry, 0, b"OggS");
+        cache.append_chunk(&track.id, 140, &entry, 0, b"OggS");
         cache.finalize_write(&entry, false);
         assert!(cache.entries.is_empty());
         let _ = fs::remove_dir_all(root);
@@ -580,7 +606,7 @@ mod tests {
             ..Default::default()
         };
         let entry = cache.begin_write(track.clone(), 100).unwrap();
-        cache.append_chunk(&track.id, &entry, 0, b"OggS");
+        cache.append_chunk(&track.id, 140, &entry, 0, b"OggS");
         cache.clear();
         cache.finalize_write(&entry, true);
         assert!(cache.entries.is_empty());
@@ -604,6 +630,7 @@ mod tests {
         let writer = ProgressiveWriter::new(
             cache.clone(),
             entry,
+            140,
             DEFAULT_LIMIT_BYTES,
             generation,
             0,
@@ -631,6 +658,7 @@ mod tests {
         let writer = ProgressiveWriter::new(
             cache.clone(),
             entry,
+            140,
             DEFAULT_LIMIT_BYTES,
             Arc::new(Mutex::new(0)),
             0,
@@ -657,6 +685,7 @@ mod tests {
         let writer = ProgressiveWriter::new(
             cache.clone(),
             entry,
+            140,
             DEFAULT_LIMIT_BYTES,
             generation.clone(),
             0,

@@ -39,14 +39,14 @@ pub trait CacheSink: Send {
 }
 
 pub fn set_progressive_cache(
-    starter: impl Fn(&Track, u64) -> Option<Box<dyn CacheSink>> + Send + Sync + 'static,
+    starter: impl Fn(&Track, u64, u32) -> Option<Box<dyn CacheSink>> + Send + Sync + 'static,
 ) {
     crate::player::hooks::set_progressive_cache(starter);
 }
 
 pub fn set_head_cache(
-    reader: impl Fn(&str) -> Option<(Vec<u8>, u64)> + Send + Sync + 'static,
-    writer: impl Fn(&str, &[u8], u64) + Send + Sync + 'static,
+    reader: impl Fn(&str, u32) -> Option<(Vec<u8>, u64)> + Send + Sync + 'static,
+    writer: impl Fn(&str, u32, &[u8], u64) + Send + Sync + 'static,
 ) {
     crate::player::hooks::set_head_cache(reader, writer);
 }
@@ -141,7 +141,9 @@ impl HttpSource {
         on_complete: Option<OnComplete>,
         progressive: Option<Box<dyn CacheSink>>,
     ) -> Self {
-        let head = spare.as_ref().and_then(|spare| hooks::head_bytes(&spare.video_id));
+        let head = spare
+            .as_ref()
+            .and_then(|spare| hooks::head_bytes(&spare.video_id, spare.stream.itag));
         let mut inner = Inner {
             len: (content_length > 0).then_some(content_length),
             ..Inner::default()
@@ -287,7 +289,9 @@ async fn download(
     progressive: Option<Box<dyn CacheSink>>,
 ) {
     let progressive = ProgressiveGuard(progressive);
-    let video_id = spare.as_ref().map(|spare| spare.video_id.clone());
+    let head_key = spare
+        .as_ref()
+        .map(|spare| (spare.video_id.clone(), spare.stream.itag));
     let mut failures = 0;
     let mut swaps = 0;
     loop {
@@ -330,10 +334,10 @@ async fn download(
                 if take > 0 {
                     progressive.write(start, &bytes[..take]);
                     if start == 0
-                        && let Some(video_id) = &video_id
+                        && let Some((video_id, itag)) = &head_key
                     {
                         let cap = take.min(HEAD_BYTES);
-                        hooks::store_head_bytes(video_id, &bytes[..cap], total);
+                        hooks::store_head_bytes(video_id, *itag, &bytes[..cap], total);
                     }
                 }
                 buffer.arrived.notify_all();
@@ -576,9 +580,15 @@ mod tests {
         tv.content_length = 100;
         tv.client = "TVHTML5_SAMSUNG".into();
         let source = HttpSource::start_youtube("test".into(), tv, None);
+        let started = Instant::now();
         let bytes = read_all(&source).unwrap();
+        let elapsed = started.elapsed();
         assert_eq!(bytes, vec![7; 100]);
         assert_eq!(*requests.lock(), 3);
+        assert!(
+            elapsed < Duration::from_millis(1500),
+            "TV activation retry took {elapsed:?}"
+        );
         innertube::audio::clear_state();
     }
 
@@ -603,8 +613,10 @@ mod tests {
         innertube::audio::clear_state();
         let head = vec![9u8; 100];
         set_head_cache(
-            move |video_id| (video_id == "headtest").then(|| (head.clone(), 200)),
-            |_, _, _| {},
+            move |video_id, itag| {
+                (video_id == "headtest" && itag == 140).then(|| (head.clone(), 200))
+            },
+            |_, _, _, _| {},
         );
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/", listener.local_addr().unwrap());
@@ -664,7 +676,7 @@ mod tests {
         let finished = Arc::new(Mutex::new(None));
         let writes_clone = writes.clone();
         let finished_clone = finished.clone();
-        set_progressive_cache(move |_track, _length| {
+        set_progressive_cache(move |_track, _length, _itag| {
             Some(Box::new(RecordingSink {
                 writes: writes_clone.clone(),
                 finished: finished_clone.clone(),
@@ -676,6 +688,7 @@ mod tests {
         let sink = crate::player::hooks::progressive_cache(
             &crate::models::Track::default(),
             2500,
+            140,
         );
         let source = HttpSource::start_youtube_with_cache("test".into(), stream, None, sink);
         let bytes = read_all(&source).unwrap();
