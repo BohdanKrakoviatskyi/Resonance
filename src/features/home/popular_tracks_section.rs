@@ -219,10 +219,10 @@ impl HomePage {
             div()
                 .flex()
                 .flex_col()
-                .child(section_heading(t(title), px(30.), margin_top, cx))
+                .child(section_heading(t(title), margin_top, cx))
                 .child(
                     ScrollableRow::new(section)
-                        .gap(px(28.))
+                        .gap(px(20.))
                         .px(px(24.))
                         .mt(px(12.))
                         .pb(px(2.))

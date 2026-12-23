@@ -80,6 +80,8 @@ impl RenderOnce for ArtistAvatar {
                 1 => size,
                 _ => size + step,
             })
+            // the gap before the names, only when there is a picture
+            .mr(px(if count > 0 { 5. } else { 0. }))
             .children(
                 urls.get(1)
                     .map(|url| div().absolute().top_0().left(step).child(circle(url))),

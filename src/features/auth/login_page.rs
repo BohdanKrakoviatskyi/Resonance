@@ -1,15 +1,13 @@
 //! Port of `LoginPage.tsx`. Liner's own accounts are gone: the page offers the YouTube sign-in
 //! or going on without an account.
 
-use std::{cell::RefCell, rc::Rc};
-
 use gpui::{
     App, Context, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, Render,
     SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div,
     prelude::FluentBuilder as _, px,
 };
 
-use super::{dithered_liner_art::ArtCache, login_brand_panel::login_brand_panel};
+use super::login_brand_panel::login_brand_panel;
 use crate::{
     i18n,
     router::{Route, Router},
@@ -27,7 +25,6 @@ const PRIVACY_URL: &str = "https://tryliner.fun/privacy";
 const BRAND_PANEL_FROM: f32 = 768.;
 
 pub struct LoginPage {
-    art: Rc<RefCell<ArtCache>>,
     _store: Subscription,
     _connected: Subscription,
 }
@@ -49,7 +46,6 @@ impl LoginPage {
             cx.defer(leave);
         }
         Self {
-            art: Rc::default(),
             _store: cx.observe(&youtube, |_, _, cx| cx.notify()),
             _connected: cx.subscribe(&youtube, |_, _, event, cx| {
                 if matches!(event, YoutubeAuthEvent::Connected(_)) {
@@ -91,9 +87,9 @@ impl Render for LoginPage {
             .child(
                 div()
                     .font_family(font::DISPLAY)
-                    .text_size(px(24.))
+                    .text_size(px(36.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .line_height(px(27.6))
+                    .line_height(px(36.))
                     .child(i18n::t("login.auth_title_login")),
             )
             .child(
@@ -149,7 +145,7 @@ impl Render for LoginPage {
             .flex_wrap()
             .justify_center()
             .gap_x(px(3.))
-            .text_size(px(11.))
+            .text_size(px(12.))
             .line_height(px(16.5))
             .text_color(colors.text_tertiary)
             .children(words(i18n::t("login.legal")))
@@ -195,11 +191,7 @@ impl Render for LoginPage {
             .flex()
             .size_full()
             .overflow_hidden()
-            .bg(if dark {
-                gpui::rgb(0x050506).into()
-            } else {
-                colors.bg_canvas
-            })
+            .bg(colors.bg_primary)
             .when(!edge_to_edge, |page| {
                 page.rounded(radius::ITEM).border_1().border_color(if dark {
                     theme::white(0.06)
@@ -216,7 +208,7 @@ impl Render for LoginPage {
                         .flex_basis(px(0.))
                         .h_full()
                         .min_w_0()
-                        .child(login_brand_panel(&self.art, cx)),
+                        .child(login_brand_panel(cx)),
                 )
             })
             .child(

@@ -412,7 +412,7 @@ impl RenderOnce for DropdownMenu {
                 .p(px(PADDING))
                 .max_h(px(max_height))
                 .overflow_y_scroll()
-                .rounded(px(11.))
+                .rounded(crate::theme::radius::ITEM)
                 // no backdrop blur: the panel color stays solid
                 .bg(colors.bg_panel)
                 .font_family(theme::font::SANS)

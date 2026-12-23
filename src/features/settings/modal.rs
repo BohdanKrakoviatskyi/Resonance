@@ -315,8 +315,8 @@ impl Render for SettingsModal {
             .my(px(8.))
             .mr(px(8.))
             .overflow_hidden()
-            .rounded(px(14.))
-            .rounded_l(px(8.))
+            .rounded(crate::theme::radius::XL2)
+            .rounded_l(crate::theme::radius::CONTROL)
             .bg(surface)
             .child(
                 DialogHeader::new(t(active.label_key()))

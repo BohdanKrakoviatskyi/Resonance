@@ -33,7 +33,7 @@ pub(super) fn search_field(
         .w(px(220.))
         .items_center()
         .gap(px(8.))
-        .rounded(px(9.))
+        .rounded(crate::theme::radius::CONTROL)
         .px(px(10.))
         .bg(background)
         .cursor_text()

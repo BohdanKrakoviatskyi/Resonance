@@ -239,7 +239,7 @@ impl Render for TooltipView {
                 div()
                     .px(px(10.))
                     .py(px(4.))
-                    .rounded(px(4.))
+                    .rounded(crate::theme::radius::XS)
                     .bg(fill)
                     .shadow(theme::shadow(8., 20., if dark { 0.5 } else { 0.12 }))
                     .text_size(theme::text::CAPTION)
@@ -252,7 +252,7 @@ impl Render for TooltipView {
             Kind::Box { content, multiline } => {
                 let body = div()
                     .px(px(12.))
-                    .rounded(px(4.))
+                    .rounded(crate::theme::radius::XS)
                     .border_1()
                     .border_color(colors.border_primary)
                     .bg(colors.bg_elevated)

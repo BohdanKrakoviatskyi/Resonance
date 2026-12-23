@@ -15,7 +15,7 @@ pub fn account_card_action<E: Styled>(element: E) -> E {
     element
         .h(px(30.))
         .flex_none()
-        .rounded_full()
+        .rounded(crate::theme::radius::CONTROL)
         .border_0()
         .px(px(14.))
         .text_size(text::BODY)

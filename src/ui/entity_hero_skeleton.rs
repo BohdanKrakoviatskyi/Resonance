@@ -44,7 +44,7 @@ pub(crate) fn button_block(width: f32) -> Skeleton {
         .id(("hero-button", width as u64))
         .h(px(32.))
         .w(px(width))
-        .rounded(px(9.))
+        .rounded(crate::theme::radius::CONTROL)
 }
 
 impl RenderOnce for EntityHeroSkeleton {
@@ -66,7 +66,7 @@ impl RenderOnce for EntityHeroSkeleton {
                 .mt(px(8.))
                 .h(px(18.))
                 .w(relative(0.2))
-                .rounded(px(6.))
+                .rounded(crate::theme::radius::CONTROL)
                 .into_any_element(),
         };
         let buttons = |widths: [f32; 3], count: usize| {
@@ -90,12 +90,12 @@ impl RenderOnce for EntityHeroSkeleton {
                     .flex_none()
                     .size(px(140.))
                     .overflow_hidden()
-                    .rounded(px(10.))
+                    .rounded(crate::theme::radius::CONTROL)
                     .bg(cx.colors().border_alpha_14)
                     .child(self.cover.unwrap_or_else(|| {
                         Skeleton::new()
                             .size_full()
-                            .rounded(px(10.))
+                            .rounded(crate::theme::radius::CONTROL)
                             .into_any_element()
                     })),
             )
@@ -112,7 +112,7 @@ impl RenderOnce for EntityHeroSkeleton {
                             .mt(px(10.))
                             .h(px(14.))
                             .w(px(180.))
-                            .rounded(px(5.)),
+                            .rounded(crate::theme::radius::CONTROL),
                     )
                     .child(
                         div()

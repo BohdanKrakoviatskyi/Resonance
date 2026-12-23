@@ -16,15 +16,14 @@ use super::{
     my_wave_hero::MyWaveHero,
     popular_tracks_section::Item,
     taste::Taste,
-    wave_backdrop::wave_backdrop,
 };
 use crate::{
     features::player::song_menu_items,
     i18n::t,
     innertube, runtime,
     state::{
-        AccountLikes, Connectivity, History, Library, Modals, MusicService, SavedKind, Services, modal_store::LibraryItemDetail,
-        share_store,
+        AccountLikes, Connectivity, History, Library, Modals, MusicService, SavedKind, Services,
+        modal_store::LibraryItemDetail, share_store,
     },
     theme::{self, ActiveTheme as _},
     ui::{Button, DropdownMenu, MenuItem, OverlayScrollbar},
@@ -379,7 +378,6 @@ impl HomePage {
         if !self.mixes_loading && mixes.is_empty() && recent.is_empty() && feed.is_empty() {
             return self.failure(cx);
         }
-        let mixes_slot = self.mixes_loading || !mixes.is_empty();
         let albums = feed.albums.iter().cloned().map(Item::Album).collect();
         let popular = feed.tracks.iter().cloned().map(Item::Track).collect();
 
@@ -388,31 +386,17 @@ impl HomePage {
         } else {
             self.mixes_section(mixes, cx)
         };
-        let albums = self.shelf(
-            "home-albums",
-            "home.popularAlbums",
-            albums,
-            if mixes_slot { 22. } else { 14. },
-            cx,
-        );
-        let recent = self.shelf("home-recent", "home.jumpBackIn", recent, 22., cx);
+        let albums = self.shelf("home-albums", "home.popularAlbums", albums, 26., cx);
+        let recent = self.shelf("home-recent", "home.jumpBackIn", recent, 26., cx);
         let title = match Services::global(cx).read(cx).current(cx) {
             MusicService::Youtube => "home.mostListened",
             MusicService::SoundCloud => "home.trendingBadge",
         };
-        let popular = self.shelf("home-popular", title, popular, 22., cx);
+        let popular = self.shelf("home-popular", title, popular, 26., cx);
 
         div()
             .relative()
             .w_full()
-            .child(
-                div()
-                    .absolute()
-                    .top(px(-10.))
-                    .left_0()
-                    .right_0()
-                    .child(wave_backdrop(cx)),
-            )
             .child(
                 div()
                     .relative()
@@ -459,7 +443,6 @@ impl Render for HomePage {
                     .size_full()
                     .overflow_y_scroll()
                     .track_scroll(&self.scroll)
-                    .pt(px(10.))
                     .child(content),
             )
             .child(OverlayScrollbar::new("home-scrollbar", &self.scroll))

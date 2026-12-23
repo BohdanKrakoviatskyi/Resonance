@@ -23,10 +23,10 @@ const SOLID: f32 = 0.55;
 pub fn banner_title(title: impl Into<SharedString>, cx: &App) -> Div {
     div()
         .min_w_0()
-        .font_family(font::DISPLAY_TIGHT)
+        .font_family(font::DISPLAY)
         .font_weight(FontWeight::BOLD)
-        .text_size(px(48.))
-        .line_height(relative(1.05))
+        .text_size(px(68.))
+        .line_height(relative(1.))
         .text_color(cx.colors().text_primary)
         .truncate()
         .child(title.into())
@@ -196,7 +196,7 @@ fn artwork_box(artwork: AnyElement, cx: &App) -> Div {
         .flex_none()
         .size(px(140.))
         .overflow_hidden()
-        .rounded(px(6.))
+        .rounded(crate::theme::radius::CONTROL)
         .bg(cx.colors().border_alpha_14)
         .child(artwork)
 }
@@ -397,7 +397,7 @@ impl RenderOnce for CoverBannerSkeleton {
         let artwork = self.artwork.unwrap_or_else(|| {
             Skeleton::new()
                 .size_full()
-                .rounded(px(6.))
+                .rounded(crate::theme::radius::CONTROL)
                 .into_any_element()
         });
         let subtitle = self.title.as_ref().and(self.subtitle);
@@ -417,7 +417,7 @@ impl RenderOnce for CoverBannerSkeleton {
                 .flex_none()
                 .h(px(18.))
                 .w(px(120.))
-                .rounded(px(6.))
+                .rounded(crate::theme::radius::CONTROL)
                 .into_any_element(),
         };
         let buttons = |name: &'static str, widths: &[f32]| {
@@ -456,7 +456,7 @@ impl RenderOnce for CoverBannerSkeleton {
                                             .flex_none()
                                             .h(px(14.))
                                             .w(px(160.))
-                                            .rounded(px(5.)),
+                                            .rounded(crate::theme::radius::CONTROL),
                                     ),
                             ),
                     ),

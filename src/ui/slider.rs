@@ -286,29 +286,60 @@ impl RenderOnce for Slider {
             })
         };
 
+        let slot = if dragging && !disabled {
+            active_track
+        } else {
+            colors.fill_strong
+        };
+        // a fader: a thin slot, lit up to the cap that rides on it
         let bar = div()
             .relative()
             .w_full()
-            .h(px(6.))
-            .rounded(radius::FULL)
-            .overflow_hidden()
-            .bg(if dragging && !disabled {
-                active_track
-            } else {
-                colors.fill_strong
-            })
-            .when(!disabled, |bar| {
-                bar.group_hover(group.clone(), move |s| s.bg(active_track))
-            })
+            .h(px(18.))
             .child(
                 div()
                     .absolute()
-                    .top_0()
-                    .bottom_0()
+                    .top(px(7.))
                     .left_0()
-                    .rounded(radius::FULL)
-                    .bg(colors.text_primary)
+                    .right_0()
+                    .h(px(4.))
+                    .rounded(radius::XS)
+                    .bg(slot)
+                    .when(!disabled, |bar| {
+                        bar.group_hover(group.clone(), move |s| s.bg(active_track))
+                    }),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .top(px(7.))
+                    .left_0()
+                    .h(px(4.))
+                    .rounded(radius::XS)
+                    .bg(colors.accent_brand_text)
                     .w(relative(fraction)),
+            )
+            .child(
+                div().absolute().top_0().left(relative(fraction)).child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left(px(-5. - 10. * (fraction - 0.5)))
+                        .w(px(10.))
+                        .h(px(18.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(radius::XS)
+                        .bg(theme::key_face(dark))
+                        .shadow(theme::key_shadow(dark))
+                        .child(
+                            div()
+                                .w(px(2.))
+                                .h(px(12.))
+                                .bg(colors.text_primary.opacity(0.75)),
+                        ),
+                ),
             );
 
         let (on_change, on_release) = (self.on_change.clone(), self.on_release.clone());

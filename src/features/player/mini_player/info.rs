@@ -60,7 +60,9 @@ impl InfoPane {
         let _subscriptions = [
             cx.observe(&player, |this, _, cx| this.refresh(cx)),
             cx.observe(&library, |this, _, cx| this.refresh(cx)),
-            cx.observe(&crate::state::AccountLikes::global(cx), |this, _, cx| this.refresh(cx)),
+            cx.observe(&crate::state::AccountLikes::global(cx), |this, _, cx| {
+                this.refresh(cx)
+            }),
         ];
         let (track, liked) = current(cx);
         Self {
@@ -180,8 +182,9 @@ impl InfoPane {
                 div()
                     .flex()
                     .min_w_0()
-                    .text_size(px(15.))
-                    .line_height(px(17.))
+                    .text_size(px(16.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .line_height(px(19.))
                     .text_color(colors.text_primary)
                     .child(title),
             )
@@ -190,17 +193,17 @@ impl InfoPane {
                     .flex()
                     .min_w_0()
                     .items_center()
-                    .gap(px(5.))
                     .mt(px(3.))
-                    .text_size(px(13.))
-                    .line_height(px(15.))
-                    .font_weight(FontWeight::LIGHT)
+                    .text_size(px(14.))
+                    .line_height(px(17.))
+                    .font_weight(FontWeight::NORMAL)
                     .text_color(colors.text_tertiary)
                     .when(explicit, |line| {
                         line.child(
                             div()
                                 .flex_none()
                                 .mt(px(-2.))
+                                .mr(px(5.))
                                 .child(ExplicitBadge::new().md()),
                         )
                     })
@@ -228,14 +231,14 @@ impl Render for InfoPane {
         let cover = div()
             .id("mini-cover")
             .flex_none()
-            .size(px(50.))
+            .size(px(48.))
             .cursor_pointer()
             .on_click(|_, _, cx| open_fullscreen(cx))
             .child(CrossfadeCover::new(
                 "mini-cover-image",
                 cover_url,
-                px(50.),
-                px(8.),
+                px(48.),
+                crate::theme::radius::CONTROL,
             ));
 
         let enter = Animation::new(Duration::from_millis(200)).with_easing(ease::out_quint_ui());
@@ -304,7 +307,7 @@ impl Render for InfoPane {
             .size_full()
             .items_center()
             .gap(px(12.))
-            .pl(px(8.))
+            .pl(px(9.))
             .pr(px(12.))
             .on_mouse_down(
                 MouseButton::Right,

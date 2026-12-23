@@ -328,7 +328,7 @@ impl Render for PlaylistPage {
         if self.view.is_none() {
             return root.flex().items_center().justify_center().child(
                 div()
-                    .text_size(px(14.))
+                    .text_size(px(15.))
                     .text_color(cx.colors().text_secondary)
                     .child(t("playlist.not_found")),
             );

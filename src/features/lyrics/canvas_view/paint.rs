@@ -13,8 +13,8 @@ use super::super::{
 };
 use crate::theme::{self, white};
 
-const SIZE: f32 = 32.;
-const LINE_HEIGHT: f32 = 44.8;
+const SIZE: f32 = 44.;
+const LINE_HEIGHT: f32 = 50.;
 const PADDING_Y: f32 = 20.;
 const SIDE: f32 = 24. + 8.;
 const TOP_INSET: f32 = 32.;
@@ -48,7 +48,7 @@ pub(super) struct Laid {
 
 fn text_run(len: usize, color: Hsla) -> TextRun {
     let mut face = font(theme::font::DISPLAY);
-    face.weight = FontWeight::SEMIBOLD;
+    face.weight = FontWeight::BOLD;
     TextRun {
         len,
         font: face,

@@ -1,27 +1,32 @@
-//! Port of `DailyMixCover.tsx`: the cover as a Bayer-dithered dot matrix under a tinted gradient,
-//! with the logo, "MIX" and the number.
+//! The cover of a mix: the picture over a plate in its color, with the mix's number and the
+//! needle standing at that number.
 
 use std::sync::Arc;
 
 use gpui::{
-    App, Asset, InteractiveElement as _, IntoElement, ParentElement as _, RenderImage, RenderOnce,
-    SharedString, Styled, StyledImage as _, Window, div, img, linear_color_stop, linear_gradient,
-    px, svg,
+    App, Asset, Bounds, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
+    RenderImage, RenderOnce, SharedString, Styled, StyledImage as _, Window, canvas, div, fill,
+    img, point, px, size,
 };
-use image::{DynamicImage, Rgba, RgbaImage, imageops::FilterType};
+use image::imageops::FilterType;
 
 use super::fluid_colors::{self, FluidColors};
 use crate::{
     i18n,
     theme::{self, ActiveTheme as _, font, radius},
-    util::{blur, color::rgb_alpha, cover},
+    ui::paint_needle,
+    util::{
+        blur,
+        color::{hsl_to_rgb, rgb_alpha, rgb_to_hsl},
+        cover,
+    },
 };
 
 const SIDE: u32 = 175;
 /// Device pixels per logical one.
 const SCALE: u32 = 2;
-const CELL: f32 = 5.;
-const BAYER: [[u8; 4]; 4] = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+/// Marks on the plate; the needle stands at the mix's number.
+const MARKS: usize = 16;
 
 #[derive(Clone)]
 struct Art {
@@ -42,66 +47,17 @@ impl Asset for MixArt {
                 let image = blur::load_image(source).await?;
                 blur::blocking(move || Art {
                     colors: fluid_colors::extract(&image),
-                    picture: blur::render_image(dither(&image)),
+                    picture: blur::render_image(
+                        image
+                            .resize_to_fill(SIDE * SCALE, SIDE * SCALE, FilterType::Triangle)
+                            .to_rgba8(),
+                    ),
                 })
                 .await
             };
             work.await
                 .inspect_err(|error: &anyhow::Error| log::warn!("mix cover: {error}"))
                 .ok()
-        }
-    }
-}
-
-/// A dot per 5px cell, coloured by the picture and sized by its lightness, on near black.
-fn dither(image: &DynamicImage) -> RgbaImage {
-    let source = image
-        .resize_to_fill(SIDE, SIDE, FilterType::Triangle)
-        .to_rgba8();
-    let scale = SCALE as f32;
-    let mut canvas = RgbaImage::from_pixel(SIDE * SCALE, SIDE * SCALE, Rgba([11, 11, 11, 255]));
-    let cells = (SIDE as f32 / CELL) as u32;
-    let offset = (SIDE as f32 - cells as f32 * CELL) / 2. + CELL / 2.;
-    for gy in 0..cells {
-        let py = offset + gy as f32 * CELL;
-        for gx in 0..cells {
-            let px = offset + gx as f32 * CELL;
-            let [r, g, b, _] = source
-                .get_pixel((px as u32).min(SIDE - 1), (py as u32).min(SIDE - 1))
-                .0;
-            let lum = (0.299 * f32::from(r) + 0.587 * f32::from(g) + 0.114 * f32::from(b)) / 255.;
-            let threshold = (f32::from(BAYER[gy as usize % 4][gx as usize % 4]) + 0.5) / 16.;
-            if lum < 0.08 && lum <= threshold * 0.25 {
-                continue;
-            }
-            let boost = if lum > threshold * 0.65 { 1. } else { 0.72 };
-            dot(
-                &mut canvas,
-                (px * scale, py * scale),
-                (0.85 + lum * 1.4) * boost * scale,
-                [r, g, b],
-            );
-        }
-    }
-    canvas
-}
-
-/// An anti-aliased filled circle.
-fn dot(canvas: &mut RgbaImage, (cx, cy): (f32, f32), radius: f32, color: [u8; 3]) {
-    let low = |v: f32| (v - radius - 1.).floor().max(0.) as u32;
-    let high = |v: f32, side: u32| ((v + radius + 1.).ceil().max(0.) as u32).min(side);
-    for y in low(cy)..high(cy, canvas.height()) {
-        for x in low(cx)..high(cx, canvas.width()) {
-            let distance = (x as f32 + 0.5 - cx).hypot(y as f32 + 0.5 - cy);
-            let cover = (radius + 0.5 - distance).clamp(0., 1.);
-            if cover <= 0. {
-                continue;
-            }
-            let pixel = canvas.get_pixel_mut(x, y);
-            for (channel, value) in color.iter().enumerate() {
-                let under = f32::from(pixel[channel]);
-                pixel[channel] = (under + (f32::from(*value) - under) * cover).round() as u8;
-            }
         }
     }
 }
@@ -146,8 +102,30 @@ impl RenderOnce for DailyMixCover {
                 .size_full()
                 .rounded(radius::CONTROL)
         };
-        let russian = i18n::locale() == "ru";
-        let lines: &[&str] = if russian { &["МИ", "КС"] } else { &["MIX"] };
+        let label = if i18n::locale() == "ru" {
+            "МИКС"
+        } else {
+            "MIX"
+        };
+        let place = self.number.parse::<usize>().unwrap_or(1).min(MARKS);
+        let marks = canvas(
+            |_, _, _| (),
+            move |bounds, (), window, _| {
+                let gap = bounds.size.width / MARKS as f32;
+                for index in 0..=MARKS {
+                    let x = bounds.left() + gap * index as f32;
+                    let height = px(if index % 4 == 0 { 9. } else { 5. });
+                    window.paint_quad(fill(
+                        Bounds::new(point(x, bounds.bottom() - height), size(px(1.), height)),
+                        theme::white(0.6),
+                    ));
+                }
+                let x = bounds.left() + gap * place as f32;
+                paint_needle(x, bounds.top(), bounds.bottom(), 0.6, window);
+            },
+        )
+        .flex_1()
+        .h(px(20.));
 
         div()
             .relative()
@@ -162,49 +140,49 @@ impl RenderOnce for DailyMixCover {
                         .object_fit(gpui::ObjectFit::Cover)
                         .into_any_element(),
                     layer()
-                        .group_hover(self.group, |style| style.bg(theme::white(0.08)))
+                        .group_hover(self.group, |style| style.bg(theme::white(0.1)))
                         .into_any_element(),
                 ],
                 None => vec![layer().bg(cx.colors().border_alpha_14).into_any_element()],
             })
-            .child(layer().bg(linear_gradient(
-                45.,
-                linear_color_stop(rgb_alpha(colors.color1, 1.), 0.),
-                linear_color_stop(theme::black(0.2), 1.),
-            )))
-            .child(
-                svg()
-                    .path("images/logo.svg")
-                    .absolute()
-                    .top(px(12.))
-                    .left(px(12.))
-                    .w(px(22.))
-                    .h(px(17.))
-                    .text_color(rgb_alpha(colors.logo, 1.)),
-            )
             .child(
                 div()
                     .absolute()
-                    .bottom(px(8.))
-                    .left(px(10.))
+                    .left_0()
+                    .right_0()
+                    .bottom_0()
+                    .h(px(46.))
                     .flex()
-                    .flex_col()
-                    .font_family(font::MIX_LABEL)
-                    .text_size(px(44.))
-                    .line_height(px(35.2))
+                    .items_center()
+                    .gap(px(8.))
+                    .pl(px(10.))
+                    .pr(px(12.))
+                    .rounded_b(radius::CONTROL)
+                    .bg(rgb_alpha(plate(colors.color1), 1.))
+                    .font_family(font::DISPLAY)
+                    .font_weight(FontWeight::EXTRA_BOLD)
                     .text_color(theme::white(1.))
-                    .children(lines.iter().map(|line| div().child(*line))),
-            )
-            .child(
-                div()
-                    .absolute()
-                    .bottom(px(8.))
-                    .right(px(10.))
-                    .font_family(font::MIX_NUMBER)
-                    .text_size(px(46.))
-                    .line_height(px(36.8))
-                    .text_color(theme::white(1.))
-                    .child(self.number),
+                    .child(
+                        div()
+                            .text_size(px(38.))
+                            .line_height(px(40.))
+                            .child(self.number),
+                    )
+                    .child(
+                        div()
+                            .mr(px(6.))
+                            .text_size(px(20.))
+                            .line_height(px(40.))
+                            .text_color(theme::white(0.8))
+                            .child(label),
+                    )
+                    .child(marks),
             )
     }
+}
+
+/// The tint deep enough for white lettering.
+fn plate(color: [u8; 3]) -> [u8; 3] {
+    let (h, s, l) = rgb_to_hsl(color[0], color[1], color[2]);
+    hsl_to_rgb(h, s.min(0.6), l.clamp(0.14, 0.26))
 }

@@ -518,7 +518,7 @@ impl RightDrawer {
             .child(
                 div().bg(colors.border_alpha_14).child(
                     div()
-                        .rounded(px(10.))
+                        .rounded(crate::theme::radius::CONTROL)
                         .bg(colors.bg_elevated)
                         .border_1()
                         .border_color(theme::white(0.1))

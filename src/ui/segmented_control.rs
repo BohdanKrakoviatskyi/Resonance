@@ -154,7 +154,10 @@ impl<T: Clone + PartialEq + 'static> RenderOnce for SegmentedControl<T> {
             &track,
             active,
             SpringConfig::new(500., 38., 1.),
-            div().rounded(radius::CONTROL).bg(colors.fill_hover),
+            div()
+                .rounded(radius::XS)
+                .bg(theme::key_face(cx.theme().is_dark))
+                .shadow(theme::key_shadow(cx.theme().is_dark)),
             cx,
         );
         let measured = pill.is_some();

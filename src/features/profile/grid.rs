@@ -391,7 +391,7 @@ impl ProfileModal {
                                 .child(
                                     div()
                                         .font_family(font::DISPLAY)
-                                        .text_size(px(20.))
+                                        .text_size(px(26.))
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .text_color(colors.text_primary.opacity(0.8))
                                         .child(t("profile.hidden_title")),

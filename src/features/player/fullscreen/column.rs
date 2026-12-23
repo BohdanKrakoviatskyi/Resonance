@@ -4,27 +4,27 @@
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnimationExt as _, AnyElement, Context, FontWeight, InteractiveElement as _, IntoElement,
+    AnimationExt as _, AnyElement, Context, FontWeight, Hsla, InteractiveElement as _, IntoElement,
     ParentElement as _, ScrollEvent, SharedString, StatefulInteractiveElement as _, Styled as _,
-    Window, div, prelude::FluentBuilder as _, px, svg,
+    Window, canvas, div, prelude::FluentBuilder as _, px, svg,
 };
 
 use super::{
     FullscreenPlayer,
-    controls::{Bar, BarStyle, Glyph, bar, glyph},
+    controls::{Bar, Glyph, bar, glyph},
 };
 use crate::{
     features::artist::ArtistLink,
     i18n::t,
     models::Track,
     player::{Player, PlayerStatus, Repeat},
-    theme::{self, black, radius, white},
-    ui::{CoverImage, ScrollableText, Spinner},
+    theme::{self, ActiveTheme as _, black, radius, white},
+    ui::{CoverImage, ScrollableText, Spinner, paint_glass},
     util::{cover, ease::cubic_bezier, format},
 };
 
 const BASE_WIDTH: f32 = 340.;
-const CONTROLS_HEIGHT: f32 = 260.;
+const CONTROLS_HEIGHT: f32 = 292.;
 const MAX_SCALE: f32 = 1.6;
 /// Height of the controls beside the cover in the horizontal layout.
 const INFO_HEIGHT: f32 = 223.;
@@ -47,7 +47,7 @@ fn column_width(width: f32, height: f32, horizontal: bool) -> f32 {
     let natural = if horizontal {
         360f32.min(width * 0.34).min(height - 200.)
     } else {
-        BASE_WIDTH.min(width * 0.32).min(height - 340.)
+        BASE_WIDTH.min(width * 0.32).min(height - 372.)
     };
     natural.max(240.)
 }
@@ -72,6 +72,28 @@ fn button(id: &'static str, side: f32, opacity: f32) -> gpui::Stateful<gpui::Div
         .cursor_pointer()
         .opacity(opacity)
         .hover(|s| s.opacity(1.))
+}
+
+/// A key of the transport: raised metal of the black front, or lit by a lamp.
+fn key(id: &'static str, width: f32, lamp: Option<Hsla>) -> gpui::Stateful<gpui::Div> {
+    let (face, hover) = match lamp {
+        Some(color) => (color.into(), color.opacity(0.9).into()),
+        None => (theme::key_face(true), theme::key_face_hover(true)),
+    };
+    div()
+        .id(id)
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .w(px(width))
+        .h(px(44.))
+        .rounded(radius::CONTROL)
+        .bg(face)
+        .shadow(theme::key_shadow(true))
+        .cursor_pointer()
+        .hover(move |s| s.bg(hover))
+        .active(|s| s.pt(px(1.)))
 }
 
 fn icon(path: &'static str, side: f32) -> impl IntoElement {
@@ -185,11 +207,11 @@ impl FullscreenPlayer {
                 .items_center()
                 .justify_center()
                 .size(px(18.))
-                .rounded(px(5.))
+                .rounded(crate::theme::radius::CONTROL)
                 .bg(white(0.7))
                 .child(
                     div()
-                        .text_size(px(11.))
+                        .text_size(px(12.))
                         .font_weight(FontWeight::BOLD)
                         .text_color(black(0.8))
                         .child("E"),
@@ -208,9 +230,9 @@ impl FullscreenPlayer {
                 )
                 .no_fade()
                 .font_family(theme::font::DISPLAY)
-                .text_size(px(20.))
-                .line_height(px(24.))
-                .font_weight(FontWeight::SEMIBOLD)
+                .text_size(px(36.))
+                .line_height(px(38.))
+                .font_weight(FontWeight::BOLD)
                 .text_color(white(1.)),
             )
             .child(
@@ -272,7 +294,7 @@ impl FullscreenPlayer {
                 .items_center()
                 .justify_center()
                 .size(px(40.))
-                .rounded(px(11.))
+                .rounded(crate::theme::radius::ITEM)
                 .bg(white(0.06))
                 .hover(|s| s.bg(white(0.12)))
                 .cursor_pointer()
@@ -305,6 +327,7 @@ impl FullscreenPlayer {
         let player = Player::global(cx).read(cx);
         let duration = player.state().duration_ms;
         let position = player.position_now().min(duration);
+        let playing = player.state().status == PlayerStatus::Playing;
         let scrub = self
             .scrub
             .map(|ratio| (ratio as f64 * duration as f64) as u64);
@@ -331,12 +354,6 @@ impl FullscreenPlayer {
         if value != self.fill.to {
             window.request_animation_frame();
         }
-        let style = BarStyle {
-            height: 6.,
-            grow: 1.35,
-            track: 0.16,
-            active_track: 0.30,
-        };
         let label = |ms: u64| -> SharedString {
             if ms == 0 {
                 "0:00".into()
@@ -347,14 +364,29 @@ impl FullscreenPlayer {
         div()
             .flex()
             .flex_col()
-            .gap(px(4.))
-            .child(div().h(px(24.)).child(bar(
-                Bar::Seek,
-                value,
-                self.scrub.is_some(),
-                style,
-                cx.entity().downgrade(),
-            )))
+            .gap(px(8.))
+            .child(
+                div()
+                    .relative()
+                    .h(px(44.))
+                    .px(px(12.))
+                    .child(
+                        canvas(
+                            |_, _, _| (),
+                            |bounds, (), window, _| paint_glass(bounds, radius::CONTROL, window),
+                        )
+                        .absolute()
+                        .inset_0(),
+                    )
+                    .child(div().relative().size_full().child(bar(
+                        Bar::Seek,
+                        value,
+                        self.scrub.is_some(),
+                        playing,
+                        duration,
+                        cx.entity().downgrade(),
+                    ))),
+            )
             .child(
                 div()
                     .flex()
@@ -373,6 +405,8 @@ impl FullscreenPlayer {
     }
 
     fn transport(&mut self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let lamp = cx.theme().dark_scope();
+        let ink = lamp.btn_primary_text;
         let state = Player::global(cx).read(cx).state();
         let (status, shuffle, repeat) = (state.status, state.shuffle, state.repeat);
         let playing = status == PlayerStatus::Playing;
@@ -381,7 +415,7 @@ impl FullscreenPlayer {
             Spinner::new()
                 .size(px(24.))
                 .thickness(px(2.))
-                .color(white(1.))
+                .color(ink)
                 .track(gpui::transparent_black())
                 .into_any_element()
         } else {
@@ -389,8 +423,8 @@ impl FullscreenPlayer {
                 .when(!playing, |this| this.pl(px(2.)))
                 .child(glyph(
                     if playing { Glyph::Pause } else { Glyph::Play },
-                    30.,
-                    white(1.),
+                    22.,
+                    ink,
                 ))
                 .into_any_element()
         };
@@ -399,9 +433,9 @@ impl FullscreenPlayer {
             .w_full()
             .items_center()
             .justify_center()
-            .gap(px(18.))
+            .gap(px(6.))
             .child(
-                button("fullscreen-shuffle", 36., if shuffle { 1. } else { 0.6 })
+                button("fullscreen-shuffle", 40., if shuffle { 1. } else { 0.6 })
                     .tooltip(crate::ui::tooltip(t(if shuffle {
                         "player.shuffle_on"
                     } else {
@@ -410,29 +444,29 @@ impl FullscreenPlayer {
                     .on_click(cx.listener(move |_, _, _, cx| {
                         Player::global(cx).update(cx, |p, cx| p.set_shuffle(!shuffle, cx));
                     }))
-                    .child(icon("icons/solar/shuffle.svg", 24.)),
+                    .child(icon("icons/solar/shuffle.svg", 22.)),
             )
             .child(
-                button("fullscreen-previous", 36., 0.8)
+                key("fullscreen-previous", 56., None)
                     .on_click(|_, _, cx| Player::global(cx).update(cx, |p, cx| p.previous(cx)))
                     .child(glyph(Glyph::SkipPrevious, 22., white(1.))),
             )
             .child(
-                button("fullscreen-play", 44., 0.95)
+                key("fullscreen-play", 88., Some(lamp.btn_primary_bg))
                     .on_click(|_, _, cx| {
                         Player::global(cx).update(cx, |p, cx| p.toggle_play_pause(cx))
                     })
                     .child(play),
             )
             .child(
-                button("fullscreen-next", 36., 0.8)
+                key("fullscreen-next", 56., None)
                     .on_click(|_, _, cx| Player::global(cx).update(cx, |p, cx| p.next(cx)))
                     .child(glyph(Glyph::SkipNext, 22., white(1.))),
             )
             .child(
                 button(
                     "fullscreen-repeat",
-                    36.,
+                    40.,
                     if repeat == Repeat::Off { 0.6 } else { 1. },
                 )
                 .on_click(|_, _, cx| Player::global(cx).update(cx, |p, cx| p.cycle_repeat(cx)))
@@ -442,7 +476,7 @@ impl FullscreenPlayer {
                     } else {
                         "icons/solar/repeat.svg"
                     },
-                    24.,
+                    22.,
                 )),
             )
     }
@@ -458,12 +492,6 @@ impl FullscreenPlayer {
             Glyph::VolumeLow
         } else {
             Glyph::VolumeHigh
-        };
-        let style = BarStyle {
-            height: 6.,
-            grow: 1.35,
-            track: 0.18,
-            active_track: 0.28,
         };
         div()
             .id("fullscreen-volume")
@@ -499,7 +527,8 @@ impl FullscreenPlayer {
                 Bar::Volume,
                 level,
                 self.volume_drag.is_some(),
-                style,
+                false,
+                0,
                 cx.entity().downgrade(),
             )))
     }
@@ -512,7 +541,7 @@ mod tests {
     #[test]
     fn the_column_grows_with_large_windows_only() {
         assert_eq!(column_width(1200., 780., false), 384.0f32.round());
-        assert_eq!(column_width(1000., 600., false), 260.);
+        assert_eq!(column_width(1000., 620., false), 248.);
         assert_eq!(column_width(1200., 780., true), 384.);
         assert_eq!(column_scale(4000., 4000.), 1.6);
         assert_eq!(volume_gain(volume_level(0.25)), 0.25);

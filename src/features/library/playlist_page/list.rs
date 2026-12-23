@@ -389,7 +389,7 @@ impl PlaylistPage {
             .mx(px(PANEL_MARGIN))
             .mb(px(24.))
             .overflow_hidden()
-            .rounded(px(14.))
+            .rounded(crate::theme::radius::XL2)
             .bg(colors.fill_subtle)
             .p(px(PANEL_PADDING));
         if let Some(empty) = self.empty_state(window, cx) {

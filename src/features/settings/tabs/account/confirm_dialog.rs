@@ -83,7 +83,7 @@ impl RenderOnce for AccountConfirmDialog {
                     .child(
                         div()
                             .mt(px(6.))
-                            .text_size(px(13.))
+                            .text_size(px(14.))
                             .line_height(px(18.85))
                             .text_color(tertiary)
                             .child(self.description),

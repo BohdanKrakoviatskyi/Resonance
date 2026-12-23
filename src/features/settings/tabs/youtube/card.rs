@@ -94,12 +94,12 @@ fn action_pill(
     cx: &App,
 ) -> AnyElement {
     let colors = cx.colors();
-    let hover = colors.text_primary;
+    let hover = colors.btn_primary_bg.opacity(0.9);
     account_card_action(div().id(id))
         .flex()
         .items_center()
-        .bg(colors.text_primary.opacity(0.85))
-        .text_color(colors.bg_primary)
+        .bg(colors.btn_primary_bg)
+        .text_color(colors.btn_primary_text)
         .hover(move |s| s.bg(hover))
         .on_click(move |_, _, cx| on_click(cx))
         .child(label)

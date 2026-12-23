@@ -1,125 +1,123 @@
 //! `ThemePicker.tsx`: three little windows of the app, each in its own theme.
 
 use gpui::{
-    App, Div, FontWeight, IntoElement, Pixels, RenderOnce, SharedString, Window, div, prelude::*,
-    px, relative, rgb,
+    App, Bounds, Div, FontWeight, IntoElement, Pixels, RenderOnce, SharedString, Window, canvas,
+    div, fill, point, prelude::*, px, relative, size,
 };
 
 use crate::{
     i18n::t,
     state,
-    theme::{ActiveTheme, ThemeMode},
+    theme::{ActiveTheme, Colors, ThemeMode, dial, radius},
+    ui::paint_glass,
 };
 
 const GAP: f32 = 14.;
 const FRAME: f32 = 6.;
 
-/// Fixed colors, so a preview shows its own theme whatever the app is in.
-struct Palette {
-    window: u32,
-    panel: u32,
-    item: u32,
-    dot: u32,
-    lead: u32,
-}
-
-fn palette(dark: bool, picked: bool) -> Palette {
-    let [window, panel, item, dot, lead] = match (dark, picked) {
-        (true, false) => [0x0f0f10, 0x171718, 0x252527, 0x2c2c2f, 0x5a5a5e],
-        (true, true) => [0x0b0b0c, 0x1a1a1b, 0x36363a, 0x404044, 0xededef],
-        (false, false) => [0xf4f4f5, 0xffffff, 0xececee, 0xe0e0e3, 0xc2c2c7],
-        (false, true) => [0xeeeef0, 0xffffff, 0xdcdce0, 0xcfcfd4, 0x3f3f46],
-    };
-    Palette {
-        window,
-        panel,
-        item,
-        dot,
-        lead,
-    }
-}
-
-/// The app's window, roughly: the narrow sidebar, the page panel and the mini player under it.
+/// The app's window, roughly: the labelled sidebar, the page panel and the player with its dial.
+/// The colors are those of the previewed theme, whatever the app is in.
 fn mockup(dark: bool, picked: bool, width: Pixels) -> Div {
-    let c = palette(dark, picked);
-    let dot = |color: u32| {
+    let c = if dark {
+        Colors::dark()
+    } else {
+        Colors::light()
+    };
+    let ink = c.text_primary;
+    let row = |on: bool| {
         div()
             .flex_shrink_0()
-            .size(px(7.))
-            .rounded_full()
-            .bg(rgb(color))
+            .h(px(7.))
+            .w_full()
+            .rounded(radius::XS)
+            .bg(ink.opacity(if on { 0.45 } else { 0.16 }))
     };
+    let scale = canvas(
+        |_, _, _| (),
+        |bounds, (), window, _| {
+            paint_glass(bounds, radius::XS, window);
+            let (left, bottom) = (bounds.left() + px(5.), bounds.bottom() - px(2.));
+            let room = bounds.size.width - px(10.);
+            for mark in 0..=20 {
+                let tall = if mark % 5 == 0 { px(5.) } else { px(3.) };
+                let x = left + room * (mark as f32 / 20.);
+                window.paint_quad(fill(
+                    Bounds::new(point(x, bottom - tall), size(px(1.), tall)),
+                    dial::mark().opacity(0.7),
+                ));
+            }
+            window.paint_quad(fill(
+                Bounds::new(
+                    point(left + room * 0.4, bounds.top() + px(1.)),
+                    size(px(1.5), bounds.size.height - px(2.)),
+                ),
+                dial::needle(),
+            ));
+        },
+    )
+    .flex_shrink_0()
+    .h(px(11.))
+    .w_full();
     div()
         .absolute()
         .top_0()
         .bottom_0()
         .w(width)
         .flex()
-        .gap(px(5.))
+        .flex_col()
+        .gap(px(4.))
         .p(px(5.))
-        .rounded(px(10.))
-        .bg(rgb(c.window))
+        .rounded(radius::CONTROL)
+        .bg(c.bg_canvas)
+        .child(
+            div()
+                .flex()
+                .flex_1()
+                .min_h_0()
+                .gap(px(5.))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_shrink_0()
+                        .gap(px(4.))
+                        .pt(px(4.))
+                        .w(relative(0.2))
+                        .child(row(picked))
+                        .children((0..3).map(|_| row(false))),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_1()
+                        .min_w_0()
+                        .gap(px(5.))
+                        .p(px(6.))
+                        .rounded(radius::XS)
+                        .bg(c.bg_primary)
+                        .children(
+                            (0..3)
+                                .map(|_| div().flex_1().rounded(radius::XS).bg(ink.opacity(0.12))),
+                        ),
+                ),
+        )
         .child(
             div()
                 .flex()
                 .flex_col()
                 .flex_shrink_0()
                 .items_center()
-                .gap(px(8.))
-                .py(px(6.))
-                .w(relative(0.09))
-                .child(dot(c.lead))
-                .child(dot(c.dot))
-                .child(dot(c.dot))
-                .child(dot(c.dot).mt_auto()),
-        )
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .flex_1()
-                .min_w_0()
-                .gap(px(5.))
+                .gap(px(3.))
+                .p(px(3.))
+                .rounded(radius::XS)
+                .bg(c.bg_primary)
+                .child(scale)
                 .child(
                     div()
-                        .flex()
-                        .flex_col()
-                        .flex_1()
-                        .min_h_0()
-                        .gap(px(7.))
-                        .rounded(px(7.))
-                        .p(px(8.))
-                        .bg(rgb(c.panel))
-                        .child(
-                            div()
-                                .flex_shrink_0()
-                                .h(px(7.))
-                                .w(relative(0.4))
-                                .rounded_full()
-                                .bg(rgb(if picked { c.lead } else { c.dot })),
-                        )
-                        .child(div().flex().flex_1().gap(px(6.)).children(
-                            (0..3).map(|_| div().flex_1().rounded(px(5.)).bg(rgb(c.item))),
-                        )),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .flex_shrink_0()
-                        .items_center()
-                        .gap(px(6.))
-                        .h(px(20.))
-                        .px(px(5.))
-                        .rounded(px(6.))
-                        .bg(rgb(c.panel))
-                        .child(
-                            div()
-                                .flex_shrink_0()
-                                .size(px(11.))
-                                .rounded(px(3.))
-                                .bg(rgb(c.item)),
-                        )
-                        .child(div().flex_1().h(px(5.)).rounded_full().bg(rgb(c.dot))),
+                        .h(px(6.))
+                        .w(relative(0.24))
+                        .rounded(radius::XS)
+                        .bg(c.btn_primary_bg),
                 ),
         )
 }
@@ -195,7 +193,7 @@ impl RenderOnce for ThemePicker {
                     .child(
                         div()
                             .w_full()
-                            .rounded(px(16.))
+                            .rounded(crate::theme::radius::XL2)
                             .p(px(FRAME))
                             .bg(primary.opacity(if picked { 0.11 } else { 0.05 }))
                             .when(!picked, |frame| {
@@ -208,7 +206,7 @@ impl RenderOnce for ThemePicker {
                     .child(
                         div()
                             .pl(px(4.))
-                            .text_size(px(13.))
+                            .text_size(px(14.))
                             .font_weight(if picked {
                                 FontWeight::SEMIBOLD
                             } else {

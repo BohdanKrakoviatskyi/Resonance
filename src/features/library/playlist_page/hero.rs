@@ -172,7 +172,7 @@ impl PlaylistPage {
                 .min_w_0()
                 .ml(px(-4.))
                 .px(px(4.))
-                .rounded(px(4.))
+                .rounded(crate::theme::radius::XS)
                 .bg(cx.colors().border_alpha_14)
                 .child(div().flex_1().min_w_0().child(editing.input.clone())),
         )
@@ -186,10 +186,10 @@ impl PlaylistPage {
                 .h(px(50.))
                 .w(px(520.))
                 .max_w_full()
-                .font_family(font::DISPLAY_TIGHT)
+                .font_family(font::DISPLAY)
                 .font_weight(FontWeight::BOLD)
-                .text_size(px(48.))
-                .line_height(relative(1.05))
+                .text_size(px(68.))
+                .line_height(relative(1.))
                 .text_color(cx.colors().text_primary)
                 .into_any_element();
         }

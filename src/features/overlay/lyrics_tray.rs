@@ -165,7 +165,7 @@ pub fn lyrics_tray(tray: Tray, window: &Window) -> impl IntoElement {
         .right(px(PADDING))
         .top(px(PADDING + CARD_HEIGHT - TUCK))
         .h(px(height))
-        .rounded_b(px(16.))
+        .rounded_b(crate::theme::radius::XL2)
         .bg(theme::black(1.))
         .child(
             div()

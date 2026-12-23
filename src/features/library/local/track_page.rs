@@ -220,7 +220,7 @@ impl<K: PageKind> TrackPage<K> {
             .w(px(220.))
             .px(px(10.))
             .gap(px(8.))
-            .rounded(px(9.))
+            .rounded(crate::theme::radius::CONTROL)
             .bg(hero_glass(cx))
             .child(icon(
                 "icons/mingcute/search2-line.svg",
@@ -299,7 +299,7 @@ impl<K: PageKind> TrackPage<K> {
             .disabled(empty)
             .on_click(cx.listener(|this, _, _, cx| this.shuffle(cx)));
         let mut hero = EntityHero::new()
-            .cover(LibraryCover::new(K::COVER).radius(px(10.)))
+            .cover(LibraryCover::new(K::COVER).radius(crate::theme::radius::CONTROL))
             .title(hero_title(t(K::TITLE), cx))
             .subtitle(HeroSubtitle::new("subtitle", t(K::SUBTITLE)))
             .meta(meta)

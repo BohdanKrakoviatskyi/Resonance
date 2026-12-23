@@ -1,7 +1,7 @@
 //! Updates from the GitHub releases of this repository.
 //!
 //! The repository also holds Resonance on Tauri (`v*`) and its phone app (`mobile-v*`), so the
-//! releases of this player are told apart by their tag, `liner-v<version>`. An update is one
+//! releases of this player are told apart by their tag, `liner-tuner-v<version>`. An update is one
 //! executable. It replaces the running one only when its minisign signature is good and names
 //! exactly that file, so neither another version nor the installer of another app can pass for it.
 
@@ -21,7 +21,7 @@ use serde::Deserialize;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 const REPOSITORY: &str = "BohdanKrakoviatskyi/Resonance";
-const TAG_PREFIX: &str = "liner-v";
+const TAG_PREFIX: &str = "liner-tuner-v";
 /// The other half is the `TAURI_SIGNING_PRIVATE_KEY` secret of the repository, which signs the
 /// updates of Resonance on Tauri as well.
 const PUBLIC_KEY: &str = "RWTZpf+GOrYqAvzznorxZ9+j8d8T2xOcWb+hqu21/xTM70+YguDyfv8s";

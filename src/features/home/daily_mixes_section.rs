@@ -227,13 +227,12 @@ impl HomePage {
                 .relative()
                 .flex()
                 .flex_col()
-                .pt(px(22.))
-                .child(section_heading(t("home.dailyMixes"), px(34.), 0., cx))
+                .child(section_heading(t("home.dailyMixes"), 26., cx))
                 .child(
                     ScrollableRow::new("home-mixes")
-                        .gap(px(28.))
+                        .gap(px(20.))
                         .px(px(24.))
-                        .mt(px(22.))
+                        .mt(px(12.))
                         .pb(px(2.))
                         .children(cards),
                 )

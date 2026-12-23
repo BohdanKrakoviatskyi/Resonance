@@ -202,7 +202,7 @@ pub fn window_controls_capsule(window: &Window, cx: &App) -> impl IntoElement + 
         .gap(px(2.))
         .h(px(32.))
         .px(px(3.))
-        .rounded(px(8.))
+        .rounded(crate::theme::radius::CONTROL)
         .bg(theme::black(0.5))
         .when(!uses_native_controls(window), |capsule| {
             capsule.children(window_control_buttons(true, window, cx))

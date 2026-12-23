@@ -140,17 +140,13 @@ impl<T: Clone + PartialEq + 'static> RenderOnce for PillTabs<T> {
         let dark = cx.theme().is_dark;
         let colors = cx.colors();
         let (height, pad_x, text, gap, corner) = match self.size {
-            PillSize::Sm => (30., 12., theme::text::CAPTION, 6., 10.),
-            PillSize::Md => (36., 16., theme::text::BODY, 8., 12.),
-            PillSize::Lg => (42., 20., theme::text::LABEL, 10., 14.),
+            PillSize::Sm => (30., 12., theme::text::CAPTION, 6., 3.),
+            PillSize::Md => (36., 16., theme::text::BODY, 8., 3.),
+            PillSize::Lg => (42., 20., theme::text::LABEL, 10., 4.),
         };
         let pad = if self.size == PillSize::Sm { 3. } else { 4. };
-        let indicator: Hsla = gpui::rgb(if dark { 0xb4c5ff } else { 0xadc6ff }).into();
-        let active_text: Hsla = if dark {
-            gpui::rgb(0x0b101b).into()
-        } else {
-            theme::black(1.)
-        };
+        let indicator: Hsla = colors.btn_primary_bg;
+        let active_text: Hsla = colors.btn_primary_text;
         let (idle_text, hover_text) = if dark {
             (theme::white(0.5), theme::white(0.9))
         } else {
@@ -165,13 +161,7 @@ impl<T: Clone + PartialEq + 'static> RenderOnce for PillTabs<T> {
             div()
                 .rounded(px(corner))
                 .bg(indicator)
-                .shadow(vec![gpui::BoxShadow {
-                    color: gpui::rgba(0xb4c6ff40).into(),
-                    offset: gpui::point(px(0.), px(2.)),
-                    blur_radius: px(12.),
-                    spread_radius: px(0.),
-                    inset: false,
-                }]),
+                .shadow(theme::key_shadow(dark)),
             cx,
         );
         let measured = pill.is_some();
@@ -250,7 +240,7 @@ impl<T: Clone + PartialEq + 'static> RenderOnce for PillTabs<T> {
             .items_center()
             .p(px(pad))
             .gap(px(pad))
-            .rounded(px(14.));
+            .rounded(crate::theme::radius::XL2);
         // no backdrop blur: the glass tints are a little denser
         bar = match self.variant {
             PillVariant::Solid => bar.bg(colors.bg_elevated),

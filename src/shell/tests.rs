@@ -214,3 +214,156 @@ fn snapshot_shell_keys_and_login() {
     shot.settle(SETTLED);
     save(&mut shot, "shell-login-dark");
 }
+
+/// A flat picture for `track`, in its own colors.
+fn drawn_cover(index: u32) -> String {
+    let colors: [[[u8; 3]; 3]; 4] = [
+        [[28, 92, 122], [240, 190, 84], [226, 92, 60]],
+        [[126, 34, 58], [238, 150, 120], [250, 224, 190]],
+        [[34, 84, 60], [168, 206, 120], [240, 236, 200]],
+        [[62, 48, 120], [150, 130, 226], [246, 176, 90]],
+    ];
+    let [back, shape, spot] = colors[index as usize % colors.len()];
+    let picture = image::RgbImage::from_fn(400, 400, |x, y| {
+        let (x, y) = (x as i32, y as i32);
+        let away = (x - 260).pow(2) + (y - 150).pow(2);
+        let color = match index % 4 {
+            _ if away < 4_900 => spot,
+            0 if y > 230 + (x - 200).abs() / 3 => shape,
+            1 if (x + y) / 40 % 3 == 0 => shape,
+            2 if (x - 130).pow(2) + (y - 300).pow(2) < 22_500 => shape,
+            3 if (x / 50 + 2) * 40 > 400 - y => shape,
+            _ => back,
+        };
+        image::Rgb(color)
+    });
+    let path = std::env::temp_dir().join(format!(
+        "liner-shell-{}-cover-{index}.png",
+        std::process::id()
+    ));
+    picture.save(&path).expect("the cover is written");
+    format!("file://{}", path.display())
+}
+
+/// The whole window in use, without a network: a page tinted by its cover, and the bottom player's
+/// like, popups, queue and fullscreen button clicked where they are drawn.
+#[test]
+#[ignore = "draws pictures"]
+fn snapshot_shell_player_in_use() {
+    use crate::{models::Cover, models::Track, player::Player};
+    let songs = [
+        ("Тихая частота", "Северный Приём", 213),
+        ("Станция без имени", "Мира Ковач", 187),
+        ("Огни на шкале", "Северный Приём", 254),
+        ("Paper Lanterns", "The Invented Band", 231),
+        ("Средние волны", "Хор Диспетчеров", 176),
+        ("Ночной эфир", "Мира Ковач", 302),
+        ("Лампа на окне", "Хор Диспетчеров", 198),
+        ("Slow Boats", "The Invented Band", 265),
+    ];
+    let tracks: Vec<Track> = (0u32..)
+        .zip(songs)
+        .map(|(ix, (title, artist, seconds))| Track {
+            id: format!("local-look-{ix}"),
+            title: title.into(),
+            artists: vec![crate::models::TrackArtist {
+                id: None,
+                name: artist.into(),
+            }],
+            duration_ms: seconds * 1_000,
+            cover: Some(Cover {
+                url: drawn_cover(ix),
+                width: None,
+                height: None,
+            }),
+            ..Track::default()
+        })
+        .collect();
+    let data = std::env::temp_dir().join(format!("liner-snapshot-{}", std::process::id()));
+    // SAFETY: snapshots run with --test-threads=1.
+    unsafe { std::env::set_var("LINER_DATA_DIR", &data) };
+    crate::storage::save(
+        "liner_player_session_v2",
+        &serde_json::json!({ "queue": tracks, "currentIndex": 0, "durationMs": 213000, "volume": 0.4 }),
+    );
+    crate::storage::save(
+        "liner_player_resume_v1",
+        &serde_json::json!({ "trackId": tracks[0].id, "positionMs": 83000 }),
+    );
+    crate::storage::flush();
+
+    for (mode, name) in [(ThemeMode::Dark, "dark"), (ThemeMode::Light, "light")] {
+        let mut shot = Snapshot::open(1200., 780., mode, |window, cx| {
+            crate::features::shortcuts::init(cx);
+            crate::i18n::set_locale("ru");
+            navigate(Route::Library, cx);
+            cx.new(|cx| AppFrame::new(window, cx))
+        });
+        let id = shot.update(|_, cx| {
+            Library::global(cx).update(cx, |library, cx| {
+                if let Some(first) = library.playlists().first() {
+                    return first.id.to_string();
+                }
+                for (title, from) in [("Ночная смена", 0), ("Утро", 2), ("В дорогу", 4)]
+                {
+                    let id = library.create_playlist(title, None, cx);
+                    library.add_tracks(&id, tracks[from..].to_vec(), cx);
+                }
+                let id = library.create_playlist("Дальний приём", None, cx);
+                library.add_tracks(&id, tracks.clone(), cx);
+                id
+            })
+        });
+        shot.settle(Duration::from_secs(2));
+        save(&mut shot, &format!("use-library-{name}"));
+        shot.update(|_, cx| navigate(Route::Playlist { id: id.into() }, cx));
+        shot.settle(Duration::from_secs(2));
+        save(&mut shot, &format!("use-playlist-{name}"));
+
+        let liked =
+            |shot: &mut Snapshot| shot.update(|_, cx| Library::global(cx).read(cx).liked().len());
+        let before = liked(&mut shot);
+        shot.click(212., 741.);
+        shot.settle(SETTLED);
+        assert_ne!(liked(&mut shot), before, "the heart is under the pointer");
+
+        shot.click(620., 688.);
+        shot.settle(SETTLED);
+        let at = shot.update(|_, cx| Player::global(cx).read(cx).position_now());
+        assert!(
+            (95_000..125_000).contains(&at),
+            "the dial seeks to its middle: {at}"
+        );
+
+        for (popup, x) in [("equalizer", 949.), ("speed", 983.)] {
+            shot.click(x, 741.);
+            shot.settle(SETTLED);
+            save(&mut shot, &format!("use-{popup}-{name}"));
+            press(&mut shot, "escape");
+        }
+        shot.click(1017., 741.);
+        shot.settle(SETTLED);
+        save(&mut shot, &format!("use-queue-{name}"));
+        shot.click(1017., 741.);
+        shot.click(1167., 741.);
+        shot.settle(Duration::from_secs(2));
+        let open = shot.update(|_, cx| Player::global(cx).read(cx).state().fullscreen);
+        assert!(open, "the last tool opens the fullscreen player");
+        save(&mut shot, &format!("use-fullscreen-{name}"));
+        shot.update(|_, cx| {
+            Player::global(cx).update(cx, |player, cx| player.set_fullscreen(false, cx))
+        });
+    }
+    crate::i18n::set_locale("en");
+}
+
+/// The smallest window: nothing in the sidebar, the library toolbar or the player is cut.
+#[test]
+#[ignore = "draws pictures"]
+fn snapshot_shell_smallest() {
+    let mut shot = open(1100., 705., ThemeMode::Dark, Route::Library);
+    shot.update(|_, _| crate::i18n::set_locale("ru"));
+    fill_library(&mut shot);
+    save(&mut shot, "shell-smallest");
+    crate::i18n::set_locale("en");
+}

@@ -329,10 +329,10 @@ impl ArtistPage {
                 div()
                     .min_w_0()
                     .truncate()
-                    .font_family(font::DISPLAY_TIGHT)
+                    .font_family(font::DISPLAY)
                     .font_weight(FontWeight::BOLD)
-                    .text_size(px(48.))
-                    .line_height(relative(1.05))
+                    .text_size(px(68.))
+                    .line_height(relative(1.))
                     .text_color(colors.text_primary)
                     .child(data.name.clone()),
             )
@@ -615,7 +615,7 @@ impl ArtistPage {
                 div().size(px(24.)).child(
                     CoverImage::new(cover::sized(&url, 96))
                         .size(px(24.))
-                        .radius(px(12.)),
+                        .radius(crate::theme::radius::ITEM),
                 ),
             );
         }
@@ -722,9 +722,9 @@ fn card_cover(release: &Release) -> SharedString {
 fn section_title(title: SharedString, cx: &gpui::App) -> gpui::Div {
     div()
         .font_family(font::DISPLAY)
-        .text_size(px(22.))
-        .font_weight(FontWeight::MEDIUM)
-        .line_height(relative(1.5))
+        .text_size(px(30.))
+        .font_weight(FontWeight::BOLD)
+        .line_height(relative(1.1))
         .text_color(cx.colors().text_primary)
         .child(title)
 }

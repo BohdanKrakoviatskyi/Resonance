@@ -144,7 +144,7 @@ impl EqualizerPicker {
                 .placeholder(t("player.eq_preset_name"))
                 .max_length(EQ_PRESET_NAME_MAX)
                 .bare()
-                .text_size(px(11.))
+                .text_size(px(12.))
         });
         input.update(cx, |input, cx| input.focus(window, cx));
         let events = cx.subscribe(&input, |this, input, event, cx| {
@@ -184,7 +184,9 @@ impl EqualizerPicker {
             &track,
             active,
             SpringConfig::new(450., 32., 1.),
-            div().rounded(px(6.)).bg(colors.fill_hover),
+            div()
+                .rounded(crate::theme::radius::CONTROL)
+                .bg(colors.fill_hover),
             cx,
         );
         let buttons = Tab::all().enumerate().map(|(ix, tab)| {
@@ -199,7 +201,7 @@ impl EqualizerPicker {
                 .justify_center()
                 .h(px(24.))
                 .px(px(6.))
-                .rounded(px(6.))
+                .rounded(crate::theme::radius::CONTROL)
                 .cursor_pointer()
                 .text_color(if on {
                     colors.text_primary
@@ -225,7 +227,7 @@ impl EqualizerPicker {
             } else {
                 theme::black(0.04)
             })
-            .text_size(px(11.))
+            .text_size(px(12.))
             .font_weight(FontWeight::SEMIBOLD)
             .child(measure_track(&track))
             .children(pill)
@@ -251,9 +253,9 @@ impl EqualizerPicker {
                 .px(px(6.))
                 .items_center()
                 .justify_center()
-                .rounded(px(6.))
+                .rounded(crate::theme::radius::CONTROL)
                 .cursor_pointer()
-                .text_size(px(11.))
+                .text_size(px(12.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .map(|chip| {
                     if on {
@@ -351,7 +353,7 @@ impl EqualizerPicker {
                                 .h(px(26.))
                                 .px(px(8.))
                                 .items_center()
-                                .rounded(px(6.))
+                                .rounded(crate::theme::radius::CONTROL)
                                 .bg(idle)
                                 .font_weight(FontWeight::MEDIUM)
                                 .child(input.clone()),
@@ -365,7 +367,7 @@ impl EqualizerPicker {
                                 .h(px(26.))
                                 .items_center()
                                 .justify_center()
-                                .rounded(px(6.))
+                                .rounded(crate::theme::radius::CONTROL)
                                 .bg(lit)
                                 .map(|b| {
                                     if empty {
@@ -394,7 +396,7 @@ impl EqualizerPicker {
                         .items_center()
                         .justify_center()
                         .gap(px(4.))
-                        .rounded(px(6.))
+                        .rounded(crate::theme::radius::CONTROL)
                         .border_1()
                         .border_dashed()
                         .border_color(if cx.theme().is_dark {
@@ -402,7 +404,7 @@ impl EqualizerPicker {
                         } else {
                             theme::black(0.12)
                         })
-                        .text_size(px(11.))
+                        .text_size(px(12.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(colors.text_secondary)
                         .map(|b| {
@@ -432,7 +434,7 @@ impl EqualizerPicker {
             };
         let hint = (shown.presets.is_empty() && self.naming.is_none()).then(|| {
             div()
-                .text_size(px(11.))
+                .text_size(px(12.))
                 .line_height(px(14.85))
                 .text_color(colors.text_tertiary)
                 .child(t("player.eq_custom_empty"))
@@ -490,7 +492,7 @@ impl EqualizerPicker {
                         .bottom(px(ratio * HEIGHT - 5.))
                         .w(px(14.))
                         .h(px(10.))
-                        .rounded(px(4.))
+                        .rounded(crate::theme::radius::XS)
                         .bg(thumb_color)
                         .shadow(theme::shadow(1., 2., 0.2)),
                 )
@@ -532,7 +534,7 @@ impl EqualizerPicker {
             .child(
                 div()
                     .h(px(13.))
-                    .text_size(px(10.))
+                    .text_size(px(11.))
                     .line_height(px(13.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(if value.abs() > 0.01 {
@@ -569,7 +571,7 @@ impl EqualizerPicker {
             )
             .child(
                 div()
-                    .text_size(px(10.))
+                    .text_size(px(11.))
                     .line_height(px(15.))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(colors.text_tertiary)

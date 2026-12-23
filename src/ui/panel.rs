@@ -105,7 +105,7 @@ impl RenderOnce for ListPanel {
             .mb(px(24.))
             .flex_shrink_0()
             .overflow_hidden()
-            .rounded(px(14.))
+            .rounded(crate::theme::radius::XL2)
             .bg(cx.colors().fill_subtle)
             .p(px(4.));
         panel.style().refine(&self.style);

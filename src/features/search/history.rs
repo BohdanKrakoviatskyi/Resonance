@@ -35,7 +35,7 @@ fn remove_button(row: usize, id: String, cx: &App) -> impl IntoElement + use<> {
         .items_center()
         .justify_center()
         .size(px(28.))
-        .rounded(px(6.))
+        .rounded(crate::theme::radius::CONTROL)
         .cursor_pointer()
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_click(move |_, _, cx| {
@@ -103,7 +103,7 @@ impl SearchPanel {
                             .flex_1()
                             .min_w_0()
                             .truncate()
-                            .text_size(px(14.5))
+                            .text_size(px(15.5))
                             .text_color(colors.text_primary)
                             .child(text),
                     ),
@@ -165,7 +165,7 @@ impl SearchPanel {
             .pb(px(4.))
             .child(
                 div()
-                    .text_size(px(13.))
+                    .text_size(px(14.))
                     .font_weight(gpui::FontWeight::MEDIUM)
                     .text_color(colors.text_secondary)
                     .child(t("common.recent_searches")),
@@ -173,7 +173,7 @@ impl SearchPanel {
             .child(
                 div()
                     .id("search-clear-history")
-                    .text_size(px(12.))
+                    .text_size(px(13.))
                     .text_color(colors.text_tertiary)
                     .cursor_pointer()
                     .hover(move |s| s.text_color(strong))

@@ -279,7 +279,7 @@ impl Render for ArtistProfileModal {
             Some(url) => div().flex_none().size(px(36.)).child(
                 CoverImage::new(url)
                     .size(px(36.))
-                    .radius(px(18.))
+                    .radius(crate::theme::radius::PANEL)
                     .placeholder(colors.fill),
             ),
             None => div()
@@ -311,7 +311,7 @@ impl Render for ArtistProfileModal {
             .justify_center()
             .size(px(30.))
             .mr(px(-6.))
-            .rounded(px(9.))
+            .rounded(crate::theme::radius::CONTROL)
             .cursor_pointer()
             .hover(|style| style.bg(colors.fill))
             .child(

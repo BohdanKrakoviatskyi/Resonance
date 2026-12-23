@@ -144,7 +144,7 @@ pub(super) fn row(
                         .child(
                             div()
                                 .truncate()
-                                .text_size(px(16.))
+                                .text_size(px(17.))
                                 .line_height(relative(1.2))
                                 .text_color(colors.text_primary)
                                 .child(title),

@@ -187,7 +187,16 @@ fn wake_hover(event: &DragMoveEvent<ExternalPaths>, window: &mut Window, cx: &mu
     });
 }
 
-/// The canvas color outside the 14px arc of one corner of the page.
+/// A press beside the search popup closes it.
+fn close_search(_: &gpui::MouseDownEvent, _: &mut Window, cx: &mut gpui::App) {
+    Modals::global(cx).update(cx, |modals, cx| {
+        if modals.search_open {
+            modals.close_search(cx);
+        }
+    });
+}
+
+/// The canvas color outside the arc of one corner of the page.
 fn corner(right: bool, bottom: bool, color: gpui::Hsla) -> impl IntoElement {
     let r = f32::from(layout::PAGE_RADIUS);
     let paint = canvas(
@@ -225,20 +234,12 @@ fn corner(right: bool, bottom: bool, color: gpui::Hsla) -> impl IntoElement {
 }
 
 impl AppFrame {
-    /// The header, page, drawer and mini player.
+    /// The header, page and drawer.
     fn main_column(&mut self, width: Pixels, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let colors = cx.colors().clone();
         let search_open = Modals::global(cx).read(cx).search_open;
         let fullscreen = self.playing.fullscreen;
         let covered = self.layers.drawer.read(cx).inset();
-
-        let close_search = |_: &gpui::MouseDownEvent, _: &mut Window, cx: &mut gpui::App| {
-            Modals::global(cx).update(cx, |modals, cx| {
-                if modals.search_open {
-                    modals.close_search(cx);
-                }
-            });
-        };
 
         let page = div()
             .absolute()
@@ -249,6 +250,7 @@ impl AppFrame {
             .overflow_hidden()
             .rounded(layout::PAGE_RADIUS)
             .bg(colors.bg_primary)
+            .shadow(theme::panel_edge(cx.theme().is_dark))
             // the queue does not squeeze the page: it keeps its width and is clipped
             .child(
                 div()
@@ -305,16 +307,6 @@ impl AppFrame {
                     // it places itself at the right edge and closes itself
                     .child(self.layers.drawer.clone()),
             )
-            .when(self.playing.mini_player, |column| {
-                column.child(
-                    div()
-                        .flex_none()
-                        .relative()
-                        .w_full()
-                        .capture_any_mouse_down(close_search)
-                        .child(self.layers.mini_player.clone()),
-                )
-            })
     }
 }
 
@@ -377,9 +369,10 @@ impl Render for AppFrame {
                 .h(px(16.));
             let row = div()
                 .flex()
-                .size_full()
+                .w_full()
+                .flex_1()
+                .min_h_0()
                 .gap(px(GAP))
-                .p(px(GAP))
                 .child(
                     div()
                         .relative()
@@ -389,7 +382,25 @@ impl Render for AppFrame {
                         .child(self.sidebar.clone()),
                 )
                 .child(self.main_column(width, cx));
-            root.child(row)
+            // the player is the lower half of the panel: it runs under the sidebar too
+            let panel = div()
+                .flex()
+                .flex_col()
+                .size_full()
+                .gap(px(GAP))
+                .p(px(GAP))
+                .child(row)
+                .when(self.playing.mini_player, |panel| {
+                    panel.child(
+                        div()
+                            .flex_none()
+                            .relative()
+                            .w_full()
+                            .capture_any_mouse_down(close_search)
+                            .child(self.layers.mini_player.clone()),
+                    )
+                });
+            root.child(panel)
                 .child(strip_top)
                 .child(strip_logo)
                 .when(slide > 0., |root| {

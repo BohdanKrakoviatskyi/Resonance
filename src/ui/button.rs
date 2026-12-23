@@ -159,6 +159,8 @@ pub enum ButtonSize {
 }
 
 struct Look {
+    /// A raised key; a background set by the caller lies flat instead.
+    raised: bool,
     bg: Option<Hsla>,
     hover_bg: Option<Hsla>,
     text: Hsla,
@@ -173,6 +175,7 @@ impl ButtonVariant {
     fn look(self, cx: &App) -> Look {
         let colors = cx.colors();
         let base = Look {
+            raised: false,
             bg: None,
             hover_bg: None,
             text: colors.text_primary,
@@ -184,6 +187,7 @@ impl ButtonVariant {
         };
         match self {
             Self::Primary => Look {
+                raised: true,
                 bg: Some(colors.btn_primary_bg),
                 text: colors.btn_primary_text,
                 hover_text: colors.btn_primary_text,
@@ -191,8 +195,7 @@ impl ButtonVariant {
                 ..base
             },
             Self::Secondary => Look {
-                bg: Some(colors.border_alpha_14),
-                hover_bg: Some(colors.border_alpha_33),
+                raised: true,
                 ..base
             },
             Self::Outline => Look {
@@ -435,7 +438,7 @@ impl RenderOnce for Button {
             .rounded(radius::CONTROL)
             .border_1()
             .border_color(look.border.unwrap_or(gpui::transparent_black()))
-            .text_size(px(13.5))
+            .text_size(px(14.5))
             .line_height(px(16.))
             .whitespace_nowrap()
             .text_color(look.text);
@@ -450,6 +453,15 @@ impl RenderOnce for Button {
         }
         if let Some(alpha) = look.gradient {
             button = button.bg(glass(alpha));
+        }
+        let dark = cx.theme().is_dark;
+        let flat = self.style.background.is_some();
+        let face = look.raised && !flat && look.bg.is_none();
+        if face {
+            button = button.bg(theme::key_face(dark));
+        }
+        if look.raised && !flat {
+            button = button.shadow(theme::key_shadow(dark));
         }
         button.style().refine(&self.style);
 
@@ -466,6 +478,8 @@ impl RenderOnce for Button {
                     s = s.text_color(hover_text);
                     if let Some(bg) = hover_bg {
                         s = s.bg(bg);
+                    } else if face {
+                        s = s.bg(theme::key_face_hover(dark));
                     }
                     if let Some(alpha) = hover_gradient {
                         s = s.bg(glass(alpha));

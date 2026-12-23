@@ -659,7 +659,11 @@ impl CollectionPage {
             .trailing(queue)
             .trailing(sort);
         if let Some(url) = cover {
-            banner = banner.artwork(CoverImage::new(url).display_size(px(140.)).radius(px(6.)));
+            banner = banner.artwork(
+                CoverImage::new(url)
+                    .display_size(px(140.))
+                    .radius(crate::theme::radius::CONTROL),
+            );
         }
         if let Some(byline) = self.byline(data, cx) {
             banner = banner.subtitle(byline);

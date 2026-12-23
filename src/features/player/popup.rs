@@ -116,7 +116,7 @@ impl RenderOnce for PlayerPopup {
                         .bottom(mix(origin.bottom, 0.))
                         .w(mix(origin.width, POPUP_WIDTH))
                         .h(mix(origin.height, height))
-                        .rounded(mix(8., 14.))
+                        .rounded(theme::radius::PANEL)
                         .opacity(shown)
                 },
             );
@@ -135,7 +135,13 @@ impl RenderOnce for PlayerPopup {
             popup.child(panel).child(body).into_any_element()
         } else {
             popup
-                .child(panel.size_full().top_0().left_0().rounded(px(14.)))
+                .child(
+                    panel
+                        .size_full()
+                        .top_0()
+                        .left_0()
+                        .rounded(crate::theme::radius::XL2),
+                )
                 .child(body)
                 .with_animation(
                     ("popup-slide", fade),

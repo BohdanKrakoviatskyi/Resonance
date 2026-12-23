@@ -82,7 +82,7 @@ fn step_button(
         .h(px(28.))
         .items_center()
         .justify_center()
-        .rounded(px(6.))
+        .rounded(crate::theme::radius::CONTROL)
         .bg(colors.fill_hover)
         .tip(label)
         .map(|b| {
@@ -143,7 +143,7 @@ impl RenderOnce for RulerControl {
             .px(px(10.))
             .items_center()
             .justify_center()
-            .rounded(px(6.))
+            .rounded(crate::theme::radius::CONTROL)
             .bg(colors.fill_hover)
             .text_size(theme::text::BODY)
             .font_weight(FontWeight::SEMIBOLD)

@@ -42,7 +42,7 @@ impl RenderOnce for ExplicitBadge {
             .items_center()
             .justify_center()
             .size(px(side))
-            .rounded(px(3.))
+            .rounded(crate::theme::radius::XS)
             .bg(cx.colors().fill_strong)
             .child(
                 canvas(

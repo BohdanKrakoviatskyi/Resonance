@@ -105,7 +105,7 @@ impl<T: Clone + PartialEq + 'static> RenderOnce for MenuSelect<T> {
             .min_w_0()
             .pl(px(12.))
             .pr(px(10.))
-            .rounded(px(11.))
+            .rounded(crate::theme::radius::ITEM)
             .bg(if open { hover } else { colors.fill })
             .text_size(theme::text::BODY)
             .font_weight(FontWeight::MEDIUM)

@@ -109,7 +109,7 @@ impl RenderOnce for StickyHeader {
             });
         }
         let changes = state.read(cx).changes;
-        let max_width = (window.viewport_size().width - px(360.)).max(px(0.));
+        let max_width = (window.viewport_size().width - px(510.)).max(px(0.));
 
         let back = self.show_back.then(|| {
             let on_back = self.on_back;

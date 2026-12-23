@@ -115,7 +115,7 @@ pub fn search_field(
         .w(px(220.))
         .gap(px(8.))
         .px(px(10.))
-        .rounded(px(9.))
+        .rounded(crate::theme::radius::CONTROL)
         .bg(hero_glass(cx))
         .child(
             svg()

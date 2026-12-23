@@ -100,7 +100,7 @@ fn ring() -> impl IntoElement {
     div()
         .absolute()
         .inset(px(10.))
-        .rounded(px(18.))
+        .rounded(crate::theme::radius::PANEL)
         .border_2()
         .border_color(theme::white(0.2))
         .with_animation(
@@ -118,9 +118,11 @@ fn stack(file_count: usize) -> impl IntoElement {
         div()
             .absolute()
             .size(px(132.))
-            .rounded(px(16.))
+            .rounded(crate::theme::radius::XL2)
             .shadow(theme::shadow(20., 25., 0.25))
-            .child(LibraryCover::new(LibraryCoverKind::LocalFiles).radius(px(16.)))
+            .child(
+                LibraryCover::new(LibraryCoverKind::LocalFiles).radius(crate::theme::radius::XL2),
+            )
     };
     div()
         .relative()
@@ -158,14 +160,14 @@ fn message(file_count: usize) -> impl IntoElement {
                 .child(
                     div()
                         .font_family(font::DISPLAY)
-                        .text_size(px(22.))
+                        .text_size(px(32.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(theme::white(1.))
                         .child(t("library.local.drop_title")),
                 )
                 .child(
                     div()
-                        .text_size(px(13.5))
+                        .text_size(px(14.5))
                         .text_color(theme::white(0.6))
                         .child(t("library.local.drop_subtitle")),
                 ),
@@ -173,11 +175,11 @@ fn message(file_count: usize) -> impl IntoElement {
         .when(file_count > 0, |column| {
             column.child(
                 div()
-                    .rounded_full()
+                    .rounded(crate::theme::radius::CONTROL)
                     .bg(theme::white(0.1))
                     .px(px(12.))
                     .py(px(5.))
-                    .text_size(px(12.5))
+                    .text_size(px(13.5))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(theme::white(0.85))
                     .child(counted("library.local.drop_count", file_count)),

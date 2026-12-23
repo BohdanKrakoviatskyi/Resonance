@@ -125,13 +125,14 @@ impl Render for ReportLyricsDialog {
                 .items_center()
                 .h(px(34.))
                 .px(px(13.))
-                .rounded(px(9.))
+                .rounded(crate::theme::radius::CONTROL)
                 .cursor_pointer()
                 .text_size(theme::text::LABEL)
                 .font_weight(FontWeight::MEDIUM)
                 .map(|this| {
                     if checked {
-                        this.bg(colors.text_primary).text_color(colors.bg_primary)
+                        this.bg(colors.btn_primary_bg)
+                            .text_color(colors.btn_primary_text)
                     } else {
                         this.bg(colors.fill)
                             .text_color(colors.text_primary)

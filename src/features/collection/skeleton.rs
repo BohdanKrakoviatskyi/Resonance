@@ -31,7 +31,7 @@ fn block(width: gpui::Pixels, height: f32) -> Skeleton {
         .flex_none()
         .w(width)
         .h(px(height))
-        .rounded(px(4.))
+        .rounded(crate::theme::radius::XS)
 }
 
 fn row(index: usize, album: bool) -> impl IntoElement {
@@ -48,7 +48,7 @@ fn row(index: usize, album: bool) -> impl IntoElement {
                         .id(("lead", index))
                         .w(px(18.))
                         .h(px(14.))
-                        .rounded(px(3.)),
+                        .rounded(crate::theme::radius::XS),
                 )
             } else {
                 lead.child(
@@ -85,14 +85,14 @@ fn row(index: usize, album: bool) -> impl IntoElement {
                                 .id(("title", index))
                                 .h(px(15.))
                                 .w(relative(TITLE_WIDTHS[index % 8]))
-                                .rounded(px(4.)),
+                                .rounded(crate::theme::radius::XS),
                         )
                         .child(
                             Skeleton::new()
                                 .id(("artist", index))
                                 .h(px(13.))
                                 .w(relative(ARTIST_WIDTHS[index % 8]))
-                                .rounded(px(4.)),
+                                .rounded(crate::theme::radius::XS),
                         ),
                 ),
         )
@@ -120,7 +120,11 @@ impl RenderOnce for CollectionPageSkeleton {
             .title(self.preview.title)
             .subtitle(self.preview.subtitle)
             .when_some(cover, |banner, url| {
-                banner.artwork(CoverImage::new(url).display_size(px(140.)).radius(px(6.)))
+                banner.artwork(
+                    CoverImage::new(url)
+                        .display_size(px(140.))
+                        .radius(crate::theme::radius::CONTROL),
+                )
             });
         div()
             .size_full()
@@ -136,7 +140,7 @@ impl RenderOnce for CollectionPageSkeleton {
                     .overflow_hidden()
                     .mx(px(24.))
                     .mb(px(8.))
-                    .rounded(px(14.))
+                    .rounded(crate::theme::radius::XL2)
                     .bg(cx.colors().border_alpha_14)
                     .flex()
                     .flex_col()

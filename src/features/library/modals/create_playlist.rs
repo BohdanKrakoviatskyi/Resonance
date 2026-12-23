@@ -137,7 +137,7 @@ impl CreatePlaylist {
                 .with_text(prefill)
                 .suffix(move |_, cx| {
                     div()
-                        .text_size(px(11.))
+                        .text_size(px(12.))
                         .text_color(cx.colors().text_tertiary)
                         .child(format!("{}/{TITLE_MAX}", counter.get()))
                         .into_any_element()
@@ -410,7 +410,7 @@ impl CreatePlaylist {
                 .items_center()
                 .justify_center()
                 .h(px(34.))
-                .rounded(px(9.))
+                .rounded(crate::theme::radius::CONTROL)
                 .cursor_pointer()
                 .text_size(text::BODY)
                 .font_weight(FontWeight::MEDIUM)

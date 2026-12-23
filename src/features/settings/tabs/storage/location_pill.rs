@@ -82,7 +82,7 @@ impl RenderOnce for StorageLocationPill {
             .h(px(30.))
             .max_w(px(220.))
             .px(px(12.))
-            .rounded_full()
+            .rounded(crate::theme::radius::CONTROL)
             .overflow_hidden()
             .cursor_pointer()
             .bg(background)

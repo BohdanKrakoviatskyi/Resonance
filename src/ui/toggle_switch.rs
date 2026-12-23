@@ -1,10 +1,10 @@
-//! Port of `ToggleSwitch.tsx`: a 38x22 switch whose knob springs across and stretches on press.
+//! A 40x22 slide switch: a ribbed cap in a slot that is lit while the switch is on.
 
 use std::rc::Rc;
 
 use gpui::{
-    AnimationExt, App, ElementId, IntoElement, RenderOnce, SharedString, SpringAnimation,
-    SpringConfig, Window, div, prelude::*, px,
+    AnimationExt, App, ElementId, IntoElement, RenderOnce, SpringAnimation, SpringConfig, Window,
+    div, prelude::*, px,
 };
 
 use super::{control_focus, focus_ring};
@@ -52,30 +52,19 @@ impl RenderOnce for ToggleSwitch {
         let colors = cx.colors();
         let checked = self.checked;
         let disabled = self.disabled;
-        let group: SharedString = "toggle".into();
-        // light: the deeper pistachio under a white knob; dark: the pale one under a dark knob
+        // the slot is lit in the accent
         let track = match (checked, dark) {
             (true, false) => colors.accent_brand_text,
             (true, true) => colors.accent_brand,
-            (false, false) => theme::black(0.1),
-            (false, true) => theme::white(0.1),
+            (false, false) => theme::black(0.18),
+            (false, true) => theme::black(0.45),
         };
         let hover = match (checked, dark) {
             (true, _) => track.opacity(0.9),
-            (false, false) => theme::black(0.14),
-            (false, true) => theme::white(0.14),
+            (false, false) => theme::black(0.24),
+            (false, true) => theme::black(0.3),
         };
-        let knob = match (checked, dark) {
-            (true, true) => colors.btn_primary_text,
-            (false, true) => theme::white(0.5),
-            _ => theme::white(1.),
-        };
-        let shadow = match (checked, dark) {
-            (true, _) => theme::shadow(1., 3., 0.2),
-            (false, false) => theme::shadow(1., 2., 0.12),
-            (false, true) => Vec::new(),
-        };
-        let left = px(if checked { 18. } else { 2. });
+        let left = px(if checked { 20. } else { 2. });
 
         let thumb = div()
             .id("toggle-thumb")
@@ -83,18 +72,19 @@ impl RenderOnce for ToggleSwitch {
             .top(px(2.))
             .h(px(18.))
             .w(px(18.))
-            .rounded(radius::FULL)
-            .bg(knob)
-            .shadow(shadow)
-            .when(!disabled, |thumb| {
-                thumb.group_active(group.clone(), move |s| {
-                    if checked {
-                        s.w(px(22.)).ml(px(-4.))
-                    } else {
-                        s.w(px(22.))
-                    }
-                })
-            })
+            .flex()
+            .items_center()
+            .justify_center()
+            .gap(px(2.))
+            .rounded(radius::XS)
+            .bg(theme::key_face(dark))
+            .shadow(theme::key_shadow(dark))
+            .children((0..3).map(|_| {
+                div()
+                    .w(px(1.))
+                    .h(px(8.))
+                    .bg(colors.text_primary.opacity(0.4))
+            }))
             .with_spring(
                 "toggle-knob",
                 // stands in for cubic-bezier(0.34, 1.3, 0.64, 1) over 300ms
@@ -105,12 +95,11 @@ impl RenderOnce for ToggleSwitch {
         let on_change = self.on_change;
         div()
             .id(self.id)
-            .group(group)
             .relative()
             .flex_shrink_0()
-            .w(px(38.))
+            .w(px(40.))
             .h(px(22.))
-            .rounded(radius::FULL)
+            .rounded(radius::CONTROL)
             .bg(track)
             .map(|switch| {
                 if disabled {
@@ -134,7 +123,7 @@ impl RenderOnce for ToggleSwitch {
             .children(focus_ring(
                 &focus,
                 window,
-                px(11.),
+                radius::CONTROL,
                 colors.text_primary.opacity(0.25),
             ))
     }

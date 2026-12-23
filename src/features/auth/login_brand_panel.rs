@@ -1,18 +1,20 @@
-//! Port of `LoginBrandPanel.tsx`: the art, the logo and the language picker.
+//! The lit half of the login page: a large dial, the name and the language picker.
 
-use std::{cell::RefCell, rc::Rc};
+use gpui::{
+    App, FontWeight, IntoElement, ParentElement as _, Styled as _, canvas, div, px, size, svg,
+};
 
-use gpui::{App, IntoElement, ParentElement as _, Styled as _, div, px, svg};
-
-use super::dithered_liner_art::{ArtCache, dithered_liner_art};
 use crate::{
     i18n,
-    theme::ActiveTheme as _,
-    ui::{MenuAlign, MenuIcon, MenuSelect, MenuSide, SelectOption},
+    theme::{ActiveTheme as _, dial, font, radius},
+    ui::{
+        MenuAlign, MenuIcon, MenuSelect, MenuSide, SelectOption, paint_glass, paint_needle,
+        paint_resonance,
+    },
 };
 
 /// The left half of the login page.
-pub fn login_brand_panel(art: &Rc<RefCell<ArtCache>>, cx: &App) -> impl IntoElement {
+pub fn login_brand_panel(cx: &App) -> impl IntoElement {
     let colors = cx.colors();
     let languages = i18n::LOCALES.iter().map(|(code, name, flag)| {
         SelectOption::new(*code, *name).icon(MenuIcon::Text((*flag).into()))
@@ -26,19 +28,44 @@ pub fn login_brand_panel(art: &Rc<RefCell<ArtCache>>, cx: &App) -> impl IntoElem
         .overflow_hidden()
         .p(px(28.))
         .child(
-            div()
-                .absolute()
-                .inset_0()
-                .child(dithered_liner_art(art, cx.theme().is_dark)),
+            canvas(
+                |_, _, _| (),
+                |bounds, (), window, _| {
+                    let glass = bounds.dilate(px(-10.));
+                    paint_glass(glass, radius::ITEM, window);
+                    let mut scale = glass;
+                    scale.origin += gpui::point(px(28.), px(96.));
+                    scale.size = size(glass.size.width - px(56.), glass.size.height - px(196.));
+                    paint_resonance(scale, 0.62, px(12.), dial::mark(), window);
+                    let needle = scale.left() + scale.size.width * 0.62;
+                    paint_needle(needle, scale.top(), scale.bottom() + px(12.), 1., window);
+                },
+            )
+            .absolute()
+            .inset_0(),
         )
         .child(
-            div().relative().flex().items_center().child(
-                svg()
-                    .path("images/logo.svg")
-                    .w(px(30.86))
-                    .h(px(24.))
-                    .text_color(colors.text_primary),
-            ),
+            div()
+                .relative()
+                .flex()
+                .items_center()
+                .gap(px(10.))
+                .child(
+                    svg()
+                        .path("images/logo.svg")
+                        .w(px(30.86))
+                        .h(px(24.))
+                        .text_color(dial::mark()),
+                )
+                .child(
+                    div()
+                        .font_family(font::DISPLAY)
+                        .font_weight(FontWeight::BOLD)
+                        .text_size(px(30.))
+                        .line_height(px(30.))
+                        .text_color(dial::bright())
+                        .child(crate::app::NAME),
+                ),
         )
         .child(
             div().relative().flex().child(

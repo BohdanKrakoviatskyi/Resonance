@@ -231,7 +231,7 @@ impl RenderOnce for ConfirmPill {
             .h(px(30.))
             .px(px(12.))
             .overflow_hidden()
-            .rounded(radius::FULL)
+            .rounded(radius::CONTROL)
             .bg(bg)
             .text_color(text)
             .text_size(theme::text::BODY)

@@ -23,7 +23,7 @@ fn release(tag: &str, files: &[&str]) -> Release {
 /// A complete release of this player.
 fn liner(version: &str) -> Release {
     let file = windows_file_name(version);
-    release(&format!("liner-v{version}"), &[&file, &format!("{file}.sig")])
+    release(&format!("liner-tuner-v{version}"), &[&file, &format!("{file}.sig")])
 }
 
 fn find(releases: Vec<Release>) -> Option<Update> {
@@ -34,7 +34,7 @@ fn find(releases: Vec<Release>) -> Option<Update> {
 fn takes_the_newest_release_of_this_player() {
     let update = find(vec![liner("2.3.0"), liner("2.10.0"), liner("2.9.1")]).unwrap();
     assert_eq!(update.version, "2.10.0");
-    assert_eq!(update.url, "https://example.com/liner-v2.10.0/Liner_2.10.0_x64.exe");
+    assert_eq!(update.url, "https://example.com/liner-tuner-v2.10.0/Liner_2.10.0_x64.exe");
     assert!(update.signature_url.ends_with("/Liner_2.10.0_x64.exe.sig"));
 }
 
@@ -45,7 +45,7 @@ fn ignores_other_apps_and_old_versions() {
         find(vec![
             release("v9.0.0", &files),
             release("mobile-v9.0.0", &files),
-            release("liner-vnext", &files),
+            release("liner-tuner-vnext", &files),
             liner("2.2.0"),
             liner("2.1.9"),
         ]),
@@ -57,7 +57,7 @@ fn ignores_other_apps_and_old_versions() {
 fn ignores_drafts_and_unfinished_releases() {
     let mut draft = liner("3.0.0");
     draft.draft = true;
-    let unsigned = release("liner-v2.9.0", &["Liner_2.9.0_x64.exe"]);
+    let unsigned = release("liner-tuner-v2.9.0", &["Liner_2.9.0_x64.exe"]);
     assert_eq!(find(vec![draft, unsigned]), None);
 }
 

@@ -118,7 +118,7 @@ impl AccentPicker {
             .occlude()
             .w(px(POPOVER_WIDTH))
             .p(px(14.))
-            .rounded(px(14.))
+            .rounded(crate::theme::radius::XL2)
             .bg(cx.colors().bg_panel)
             .shadow(theme::shadow(12., 32., 0.35))
             .on_mouse_down_out(move |event, _, cx| {

@@ -232,10 +232,10 @@ impl LyricsNotchControls {
                 .id(id)
                 .px(px(5.))
                 .py(px(2.))
-                .rounded(px(4.))
+                .rounded(crate::theme::radius::XS)
                 .cursor_pointer()
                 .font_family(theme::font::MONO)
-                .text_size(px(10.))
+                .text_size(px(11.))
                 .map(|this| {
                     if active {
                         this.bg(white(0.2))
@@ -270,7 +270,7 @@ impl LyricsNotchControls {
                         .hover(|s| s.bg(white(0.15)).text_color(white(1.)))
                         .cursor_pointer()
                         .font_family(theme::font::MONO)
-                        .text_size(px(11.))
+                        .text_size(px(12.))
                         .text_color(white(0.7))
                         .on_click(cx.listener(move |this, _, _, cx| this.adjust(delta, cx)))
                         .child(format!("{sign}{}s", delta as f64 / 1000.))
@@ -317,7 +317,7 @@ impl LyricsNotchControls {
                                 .py(px(2.))
                                 .rounded(radius::CONTROL)
                                 .cursor_pointer()
-                                .text_size(px(11.))
+                                .text_size(px(12.))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(white(0.7))
                                 .hover(|s| s.bg(white(0.1)).text_color(white(1.)))
@@ -333,7 +333,7 @@ impl LyricsNotchControls {
                     .items_center()
                     .gap(px(6.))
                     .p(px(4.))
-                    .rounded(px(8.))
+                    .rounded(crate::theme::radius::CONTROL)
                     .bg(white(0.06))
                     .child(
                         square("offset-less")
@@ -350,7 +350,7 @@ impl LyricsNotchControls {
                             .flex()
                             .justify_center()
                             .cursor_text()
-                            .rounded(px(4.))
+                            .rounded(crate::theme::radius::XS)
                             .focus(|s| s.bg(white(0.08)))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.field.focus(window, cx);
@@ -386,7 +386,7 @@ impl LyricsNotchControls {
                             .flex()
                             .justify_between()
                             .px(px(2.))
-                            .text_size(px(10.))
+                            .text_size(px(11.))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(white(0.5))
                             .child(format!("{} (-)", t("player.earlier")))

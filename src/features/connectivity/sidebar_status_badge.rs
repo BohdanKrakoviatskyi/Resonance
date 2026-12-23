@@ -49,7 +49,6 @@ impl RenderOnce for SidebarStatusBadge {
         div()
             .flex()
             .justify_center()
-            .mb(px(6.))
             .child(
                 div()
                     .id("sidebar-connection-status")
@@ -60,7 +59,7 @@ impl RenderOnce for SidebarStatusBadge {
                     .justify_center()
                     .w(px(44.))
                     .h(px(36.))
-                    .rounded(px(9.))
+                    .rounded(crate::theme::radius::CONTROL)
                     .cursor_pointer()
                     .hover(move |style| style.bg(fill))
                     .tooltip(ui::tooltip_box(i18n::t(tooltip), false))

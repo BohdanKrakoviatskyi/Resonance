@@ -399,7 +399,7 @@ impl ShortcutsTab {
             .py(px(8.))
             .pl(px(12.))
             .pr(px(8.))
-            .rounded(px(14.))
+            .rounded(crate::theme::radius::XL2)
             .bg(colors.fill)
             .cursor_pointer()
             .hover(move |style| style.bg(hover))
@@ -446,7 +446,7 @@ impl ShortcutsTab {
                             )
                             .child(
                                 div()
-                                    .text_size(px(11.))
+                                    .text_size(px(12.))
                                     .line_height(px(11.))
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(tag)

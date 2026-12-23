@@ -16,6 +16,9 @@ use crate::{
     window_state,
 };
 
+/// What this copy calls itself, so that it is not taken for the original player.
+pub const NAME: &str = "Liner Tuner";
+
 const DEFAULT_WINDOW: (f32, f32) = (1200., 780.);
 const MIN_WINDOW: (f32, f32) = (1100., 705.);
 
@@ -59,7 +62,7 @@ fn open_main_window(cx: &mut App) {
         window_min_size: Some(size(px(MIN_WINDOW.0), px(MIN_WINDOW.1))),
         window_background: WindowBackgroundAppearance::Transparent,
         titlebar: Some(TitlebarOptions {
-            title: Some("Liner".into()),
+            title: Some(NAME.into()),
             appears_transparent: true,
             // the shell draws its own window controls; keep the native ones out of sight
             traffic_light_position: Some(gpui::point(px(-100.), px(-100.))),

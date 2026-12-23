@@ -35,10 +35,15 @@ fn qr_tile(code: Option<&DeviceCode>, cx: &App) -> impl IntoElement {
         .relative()
         .size(px(QR_SIDE))
         .flex_none()
-        .child(div().absolute().inset_0().child(ui::pulse(
-            "youtube-qr-pulse",
-            div().size_full().rounded(px(16.)).bg(colors.fill_hover),
-        )))
+        .child(
+            div().absolute().inset_0().child(ui::pulse(
+                "youtube-qr-pulse",
+                div()
+                    .size_full()
+                    .rounded(crate::theme::radius::XL2)
+                    .bg(colors.fill_hover),
+            )),
+        )
         .children(code.map(|code| {
             let url = SharedString::from(code.activation_url());
             fade_in(
@@ -46,7 +51,7 @@ fn qr_tile(code: Option<&DeviceCode>, cx: &App) -> impl IntoElement {
                 div()
                     .absolute()
                     .inset_0()
-                    .rounded(px(16.))
+                    .rounded(crate::theme::radius::XL2)
                     .bg(theme::white(1.))
                     .p(px(10.))
                     .child(QrCode::new(url).color(theme::black(1.))),
@@ -83,9 +88,9 @@ fn activation_code(
         .justify_center()
         .gap(px(6.))
         .px(px(10.))
-        .rounded(px(9.))
+        .rounded(crate::theme::radius::CONTROL)
         .bg(rest)
-        .text_size(px(12.5))
+        .text_size(px(13.5))
         .font_weight(FontWeight::BOLD)
         .text_color(colors.text_primary)
         .whitespace_nowrap()
@@ -127,7 +132,7 @@ pub fn window_panel(cx: &App) -> impl IntoElement {
                 .size(px(56.))
                 .items_center()
                 .justify_center()
-                .rounded(px(16.))
+                .rounded(crate::theme::radius::XL2)
                 .bg(colors.fill_hover)
                 .child(
                     svg()

@@ -227,7 +227,7 @@ fn snapshot_ui_samples() {
                 .gap(px(16.))
                 .p(px(24.))
                 .child(Button::new("play").child("Play Музыка"))
-                .child(CoverImage::new("https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg").size(px(96.)).radius(px(12.)))
+                .child(CoverImage::new("https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg").size(px(96.)).radius(crate::theme::radius::ITEM))
                 .child(Spinner::new())
         }
     }

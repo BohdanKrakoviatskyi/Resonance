@@ -289,7 +289,7 @@ impl Render for ProfileModal {
                 .flex_col()
                 .flex_none()
                 .min_h_0()
-                .rounded(px(16.))
+                .rounded(crate::theme::radius::XL2)
                 .bg(surface)
                 .overflow_hidden()
                 .shadow(theme::dialog_shadow())

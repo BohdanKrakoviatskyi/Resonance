@@ -11,10 +11,10 @@ use std::{
 };
 
 use gpui::{
-    Animation, AnimationExt as _, AnyElement, App, AppContext as _, Bounds, Context, Entity,
-    FontWeight, InteractiveElement as _, IntoElement, MouseMoveEvent, ParentElement as _,
-    PathBuilder, Pixels, Render, StatefulInteractiveElement as _, Styled as _, Subscription, Task,
-    Window, canvas, div, fill, point, prelude::FluentBuilder as _, px, size, svg,
+    Animation, AnimationExt as _, AnyElement, App, AppContext as _, Context, Entity, FontWeight,
+    InteractiveElement as _, IntoElement, MouseMoveEvent, ParentElement as _, Render,
+    StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window, div,
+    prelude::FluentBuilder as _, px, svg,
 };
 
 use self::{backdrop::Backdrop, controls::Bar};
@@ -23,7 +23,7 @@ use crate::{
     i18n::t,
     player::Player,
     state::Library,
-    theme::{self, Colors, black, radius, white},
+    theme::{self, radius, white},
     ui::{Notch, NotchAlign, NotchTone, Spinner, sync_layer, use_layer},
     util::ease::cubic_bezier,
 };
@@ -231,7 +231,7 @@ impl FullscreenPlayer {
             .justify_center()
             .size(px(26.))
             .rounded(radius::CONTROL)
-            .rounded_br(px(10.))
+            .rounded_br(crate::theme::radius::CONTROL)
             .cursor_pointer()
             .hover(|s| s.bg(white(0.1)))
             .tooltip(crate::ui::tooltip(t("player.close_fullscreen")))
@@ -343,43 +343,6 @@ fn close(cx: &mut App) {
     Player::global(cx).update(cx, |player, cx| player.set_fullscreen(false, cx));
 }
 
-/// `FullscreenFrameGlass`: a dim 6px frame whose bottom corners curve inward.
-fn frame_glass() -> impl IntoElement {
-    canvas(
-        |_, _, _| (),
-        |bounds: Bounds<Pixels>, (), window, _| {
-            let (w, h) = (bounds.size.width, bounds.size.height);
-            let at = |x: Pixels, y: Pixels| bounds.origin + point(x, y);
-            let color = black(0.35);
-            let (edge, corner) = (px(6.), px(18.));
-            for (x, y, width, height) in [
-                (px(0.), px(0.), w, edge),
-                (px(0.), edge, edge, h - edge - corner),
-                (w - edge, edge, edge, h - edge - corner),
-                (corner, h - edge, w - corner * 2., edge),
-            ] {
-                window.paint_quad(fill(Bounds::new(at(x, y), size(width, height)), color));
-            }
-            let radii = point(px(12.), px(12.));
-            for mirrored in [false, true] {
-                let x = |x: f32| if mirrored { w - px(x) } else { px(x) };
-                let mut path = PathBuilder::fill();
-                path.move_to(at(x(0.), h - corner));
-                path.line_to(at(x(6.), h - corner));
-                path.arc_to(radii, px(0.), false, mirrored, at(x(18.), h - edge));
-                path.line_to(at(x(18.), h));
-                path.line_to(at(x(0.), h));
-                path.close();
-                if let Ok(path) = path.build() {
-                    window.paint_path(path, color);
-                }
-            }
-        },
-    )
-    .absolute()
-    .inset_0()
-}
-
 impl Render for FullscreenPlayer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let layer = use_layer("fullscreen-player-layer".into(), window, cx);
@@ -391,7 +354,6 @@ impl Render for FullscreenPlayer {
         let passed = (self.toggled.elapsed().as_secs_f32() / SLIDE.as_secs_f32()).min(1.);
         let has_track = Player::global(cx).read(cx).current_track().is_some();
         if !self.open && (passed >= 1. || !has_track) {
-            self.backdrop.stop(window);
             return div().into_any_element();
         }
         if passed < 1. {
@@ -415,7 +377,7 @@ impl Render for FullscreenPlayer {
             .unwrap_or_default();
         let backdrop = self
             .backdrop
-            .element(&cover_url, |this| &mut this.backdrop, window, cx);
+            .color(&cover_url, |this| &mut this.backdrop, window, cx);
         let column = self.column(compact, window, cx);
         let lyrics = matches!(phase, Phase::Ready(_)).then(|| {
             let track = LyricsState::global(cx)
@@ -439,14 +401,10 @@ impl Render for FullscreenPlayer {
             .top(height * hidden)
             .size_full()
             .overflow_hidden()
-            .bg(black(1.))
+            .bg(backdrop)
             .font_family(theme::font::SANS)
             .text_color(white(1.))
             .on_mouse_move(cx.listener(|this, _: &MouseMoveEvent, _, cx| this.wake(cx)))
-            .child(div().absolute().inset_0().bg(Colors::dark().bg_primary))
-            .child(div().absolute().inset_0().child(backdrop))
-            .child(div().absolute().inset_0().bg(black(0.4)))
-            .child(frame_glass())
             .child(
                 div()
                     .absolute()

@@ -5,14 +5,15 @@ use gpui::rgb;
 use super::{Notify, field, stored_map};
 use crate::{storage, theme::Colors};
 
-const STORAGE_KEY: &str = "liner_accent_v1";
+const STORAGE_KEY: &str = "tuner_accent_v1";
 
-pub const ACCENT_COLORS: [&str; 8] = [
-    "#FAFF6E", "#9FFF57", "#DCF4CA", "#508BFF", "#FBCAFF", "#CAFFE9", "#FF4545", "#8D76FF",
+/// Lamp colors that read on both fronts. The first is the light of the dial.
+pub const ACCENT_COLORS: [&str; 7] = [
+    "#8CC8FF", "#7FE3C8", "#A8DE6B", "#F2C14E", "#FF9A5C", "#FF8FA8", "#C3A6FF",
 ];
 pub const MONO_ACCENT: &str = "mono";
-pub const LEGACY_ACCENT: &str = "#DCF4CA";
-pub const DEFAULT_ACCENT: &str = MONO_ACCENT;
+pub const DIAL_ACCENT: &str = ACCENT_COLORS[0];
+pub const DEFAULT_ACCENT: &str = DIAL_ACCENT;
 pub const DARK_INK: u32 = 0x10140d;
 
 const DEEP_LIGHTNESS: f64 = 0.62;
@@ -61,8 +62,8 @@ pub fn accent_tones(accent: &str, dark: bool) -> Tones {
     if dark {
         return tones(value, value, DARK_INK);
     }
-    if accent == LEGACY_ACCENT {
-        return tones(0xc4e8a8, 0x86b864, DARK_INK);
+    if accent == DIAL_ACCENT {
+        return tones(0x1b5c96, 0x174f82, 0xffffff);
     }
     let (color, ink) = deep_tone(value);
     tones(color, color, ink)
@@ -190,8 +191,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn is_white_on_dark_and_black_on_light_by_default() {
-        assert_eq!(DEFAULT_ACCENT, MONO_ACCENT);
+    fn starts_with_the_light_of_the_dial() {
+        for dark in [true, false] {
+            let colors = if dark {
+                Colors::dark()
+            } else {
+                Colors::light()
+            };
+            let tones = accent_tones(DEFAULT_ACCENT, dark);
+            assert_eq!(colors.accent_brand, rgb(tones.fill).into());
+            assert_eq!(colors.accent_brand_text, rgb(tones.text).into());
+        }
+    }
+
+    #[test]
+    fn mono_is_white_on_dark_and_black_on_light() {
         assert_eq!(accent_tones(MONO_ACCENT, true).fill, 0xffffff);
         assert_eq!(accent_tones(MONO_ACCENT, false).fill, 0x111111);
         let dark = accent_tones(MONO_ACCENT, true);
@@ -201,7 +215,7 @@ mod tests {
     #[test]
     fn tells_a_custom_color_from_the_presets() {
         assert!(is_custom_accent("#123456"));
-        assert!(!is_custom_accent("#FF4545"));
+        assert!(!is_custom_accent("#8CC8FF"));
         assert!(!is_custom_accent("mono"));
     }
 

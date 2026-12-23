@@ -7,7 +7,10 @@ use gpui::{
 };
 
 use super::FullscreenPlayer;
-use crate::theme::white;
+use crate::{
+    theme::{black, radius, white},
+    ui::{TimeScale, paint_time_scale},
+};
 
 /// A glyph of the player that the icon set does not carry in this weight.
 #[derive(Clone, Copy)]
@@ -99,46 +102,57 @@ pub(super) enum Bar {
     Volume,
 }
 
-/// How a bar looks: its track height, how much it grows while active and its colors.
-pub(super) struct BarStyle {
-    pub height: f32,
-    pub grow: f32,
-    pub track: f32,
-    pub active_track: f32,
+/// The slot of the volume fader and its cap.
+fn paint_fader(bounds: Bounds<Pixels>, value: f32, lit: bool, window: &mut Window) {
+    let middle = bounds.center().y;
+    let slot = Bounds::new(
+        point(bounds.left(), middle - px(2.)),
+        size(bounds.size.width, px(4.)),
+    );
+    window.paint_quad(fill(slot, black(0.45)).corner_radii(px(2.)));
+    let cap = size(px(12.), px(20.));
+    let left = bounds.left() + (bounds.size.width - cap.width) * value.clamp(0., 1.);
+    let level = Bounds::new(slot.origin, size(left - bounds.left(), px(4.)));
+    window.paint_quad(fill(level, white(if lit { 0.9 } else { 0.7 })).corner_radii(px(2.)));
+    let cap = Bounds::new(point(left, middle - cap.height / 2.), cap);
+    window.paint_quad(fill(cap, white(if lit { 1. } else { 0.92 })).corner_radii(radius::XS));
+    let line = Bounds::new(
+        point(cap.center().x - px(0.5), cap.top() + px(4.)),
+        size(px(1.), cap.size.height - px(8.)),
+    );
+    window.paint_quad(fill(line, black(0.5)));
 }
 
 fn ratio(bounds: Bounds<Pixels>, x: Pixels) -> f32 {
     (f32::from(x - bounds.origin.x) / f32::from(bounds.size.width).max(1.)).clamp(0., 1.)
 }
 
-/// A pill track filled to `value`; pressing and dragging report the pointer to the player.
+/// The dial of a track of `duration_ms`, or the volume fader; pressing and dragging report the
+/// pointer to the player.
 pub(super) fn bar(
     which: Bar,
     value: f32,
     active: bool,
-    style: BarStyle,
+    playing: bool,
+    duration_ms: u64,
     view: WeakEntity<FullscreenPlayer>,
 ) -> impl IntoElement {
     canvas(
         |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
-        move |bounds: Bounds<Pixels>, hitbox, window: &mut Window, _| {
+        move |bounds: Bounds<Pixels>, hitbox, window: &mut Window, cx| {
             let hovered = hitbox.is_hovered(window);
             let lit = active || hovered;
-            let height = style.height * if lit { style.grow } else { 1. };
-            let top = bounds.origin.y + (bounds.size.height - px(height)) / 2.;
-            let track = Bounds::new(
-                point(bounds.origin.x, top),
-                size(bounds.size.width, px(height)),
-            );
-            let alpha = if lit { style.active_track } else { style.track };
-            window.paint_quad(fill(track, white(alpha)).corner_radii(px(height / 2.)));
-            let width = bounds.size.width * value.clamp(0., 1.);
-            if width > px(0.) {
-                let filled = Bounds::new(track.origin, size(width, px(height)));
-                window.paint_quad(
-                    fill(filled, white(1.))
-                        .corner_radii(px((height / 2.).min(f32::from(width) / 2.))),
-                );
+            match which {
+                Bar::Volume => paint_fader(bounds, value, lit, window),
+                Bar::Seek => {
+                    let scale = TimeScale {
+                        duration_ms,
+                        at: value,
+                        active: lit,
+                        lit: if playing { 1. } else { 0. },
+                    };
+                    paint_time_scale(bounds, scale, window, cx);
+                }
             }
             window.set_cursor_style(CursorStyle::PointingHand, &hitbox);
             window.on_mouse_event({

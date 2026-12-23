@@ -1,6 +1,11 @@
-//! Design tokens, transcribed from `src/app/globals.css` (`:root`, `[data-theme]`, `@theme inline`).
+//! Design tokens of the "Tuner" look: the front panel of a hi-fi receiver. Silver or black metal,
+//! raised keys, and one lit tuning dial that stays the same in both themes.
+//! docs/DESIGN.md describes how the parts are meant to be used.
 
-use gpui::{App, BoxShadow, Global, Hsla, Pixels, WindowAppearance, hsla, point, px, rgb, rgba};
+use gpui::{
+    App, Background, BoxShadow, Global, Hsla, Pixels, WindowAppearance, hsla, linear_color_stop,
+    linear_gradient, point, px, rgb, rgba,
+};
 
 /// `#rrggbb`.
 fn hex(value: u32) -> Hsla {
@@ -59,81 +64,83 @@ pub struct Colors {
 }
 
 impl Colors {
+    /// The silver front.
     pub fn light() -> Self {
         Self {
-            login_backdrop: hex(0x141417),
-            login_glow: hex(0x4b5272),
-            login_glow_secondary: hex(0x3f4560),
-            bg_canvas: hex(0xe4e4e7),
-            bg_surface: hex(0xffffff),
-            bg_primary: hex(0xf5f5f7),
-            bg_elevated: hex(0xe6e6eb),
-            bg_panel: hex(0xdedee3),
-            bg_overlay: rgba(0xf5f5f7f5).into(),
-            bg_toolbox: black(0.04),
-            bg_toolbox_active: black(0.08),
+            login_backdrop: hex(0x15181a),
+            login_glow: hex(0x1d3a55),
+            login_glow_secondary: hex(0x16293b),
+            bg_canvas: hex(0xb9bfc2),
+            bg_surface: hex(0xf1f3f3),
+            bg_primary: hex(0xdde0e1),
+            bg_elevated: hex(0xcfd4d6),
+            bg_panel: hex(0xe9ebec),
+            bg_overlay: rgba(0xdde0e1f5).into(),
+            bg_toolbox: black(0.05),
+            bg_toolbox_active: black(0.1),
             bg_glass: white(0.55),
-            border_toolbox_divider: black(0.1),
-            border_primary: hex(0xe4e4e7),
-            border_secondary: hex(0xd4d4d8),
-            border_tertiary: hex(0xa1a1aa),
-            border_alpha_14: black(0.06),
-            border_alpha_33: black(0.14),
-            text_primary: hex(0x18181b),
-            text_secondary: black(0.65),
-            text_tertiary: black(0.45),
-            accent_primary: hex(0xff3b3b),
-            accent_secondary: hex(0xff5c5c),
-            accent_tertiary: hex(0xff7d7d),
-            accent_warning: hex(0xd97706),
-            accent_brand: hex(0xc4e8a8),
-            accent_brand_text: hex(0x86b864),
-            btn_primary_bg: hex(0xc4e8a8),
-            btn_primary_text: hex(0x10140d),
-            fill_subtle: black(0.03),
-            fill: black(0.05),
-            fill_hover: black(0.08),
-            fill_strong: black(0.1),
-            surface_glass: rgba(0xf5f5f7eb).into(),
+            border_toolbox_divider: black(0.14),
+            border_primary: hex(0xb4babd),
+            border_secondary: hex(0xa8afb2),
+            border_tertiary: hex(0x8b9396),
+            border_alpha_14: black(0.08),
+            border_alpha_33: black(0.17),
+            text_primary: hex(0x15181a),
+            text_secondary: black(0.72),
+            text_tertiary: black(0.6),
+            accent_primary: hex(0xa8260f),
+            accent_secondary: hex(0xc23a20),
+            accent_tertiary: hex(0xe36a54),
+            accent_warning: hex(0x8f5600),
+            accent_brand: hex(0x1b5c96),
+            accent_brand_text: hex(0x174f82),
+            btn_primary_bg: hex(0x1b5c96),
+            btn_primary_text: hex(0xffffff),
+            fill_subtle: white(0.28),
+            fill: black(0.06),
+            fill_hover: black(0.1),
+            fill_strong: black(0.16),
+            surface_glass: rgba(0xe4e7e8f2).into(),
         }
     }
 
+    /// The black front.
     pub fn dark() -> Self {
         Self {
-            login_backdrop: hex(0x141417),
-            login_glow: hex(0x4b5272),
-            login_glow_secondary: hex(0x3f4560),
-            bg_canvas: hex(0x000000),
-            bg_surface: hex(0x0a0a0a),
-            bg_primary: hex(0x0a0a0a),
-            bg_elevated: hex(0x141414),
-            bg_panel: hex(0x1a1a1a),
-            bg_overlay: rgba(0x0a0a0af5).into(),
-            bg_toolbox: white(0.04),
-            bg_toolbox_active: white(0.09),
-            bg_glass: rgba(0x46464633).into(),
-            border_toolbox_divider: white(0.1),
-            border_primary: hex(0x1a1a1a),
-            border_secondary: hex(0x1d1f23),
-            border_tertiary: hex(0x1e2024),
+            login_backdrop: hex(0x15181a),
+            login_glow: hex(0x1d3a55),
+            login_glow_secondary: hex(0x16293b),
+            bg_canvas: hex(0x111315),
+            bg_surface: hex(0x1d2022),
+            bg_primary: hex(0x1d2022),
+            bg_elevated: hex(0x272b2e),
+            bg_panel: hex(0x2a2e31),
+            bg_overlay: rgba(0x1d2022f5).into(),
+            bg_toolbox: white(0.05),
+            bg_toolbox_active: white(0.11),
+            bg_glass: rgba(0x4a50544d).into(),
+            border_toolbox_divider: white(0.13),
+            border_primary: hex(0x363b3f),
+            border_secondary: hex(0x3d4347),
+            border_tertiary: hex(0x4a5156),
             border_alpha_14: white(0.08),
-            border_alpha_33: white(0.2),
-            text_primary: hex(0xffffff),
-            text_secondary: white(0.7),
-            text_tertiary: white(0.45),
-            accent_primary: hex(0xff4d4d),
-            accent_secondary: hex(0xff8a8a),
-            accent_tertiary: hex(0xff9b9b),
-            accent_warning: hex(0xffde9e),
-            accent_brand: hex(0xdcf4ca),
-            accent_brand_text: hex(0xdcf4ca),
-            btn_primary_bg: hex(0xdcf4ca),
-            btn_primary_text: hex(0x10140d),
-            fill_subtle: white(0.04),
+            border_alpha_33: white(0.17),
+            text_primary: hex(0xeceae4),
+            text_secondary: rgba(0xeceae4bf).into(),
+            text_tertiary: rgba(0xeceae48c).into(),
+            accent_primary: hex(0xff6c50),
+            accent_secondary: hex(0xff8168),
+            accent_tertiary: hex(0xffa08c),
+            accent_warning: hex(0xf2b84b),
+            accent_brand: hex(0x8cc8ff),
+            accent_brand_text: hex(0x8cc8ff),
+            btn_primary_bg: hex(0x8cc8ff),
+            btn_primary_text: hex(0x07121d),
+            fill_subtle: black(0.16),
             fill: white(0.07),
-            fill_hover: white(0.1),
-            fill_strong: white(0.14),
-            surface_glass: rgba(0x161618e6).into(),
+            fill_hover: white(0.11),
+            fill_strong: white(0.17),
+            surface_glass: rgba(0x24282bf0).into(),
         }
     }
 
@@ -147,40 +154,37 @@ impl Colors {
     }
 }
 
-/// `--radius-*`.
+/// Corners. Pressed metal has a small bend, so all of them stay between 2 and 6px;
+/// `FULL` is only for what is round on a real panel: lamps, knobs and faces.
 pub mod radius {
     use super::{Pixels, px};
-    pub const XS: Pixels = px(4.);
-    pub const CONTROL: Pixels = px(8.);
-    pub const LG: Pixels = px(10.);
-    pub const ITEM: Pixels = px(12.);
-    pub const XL2: Pixels = px(14.);
-    pub const XL3: Pixels = px(16.);
-    pub const PANEL: Pixels = px(20.);
+    pub const XS: Pixels = px(2.);
+    pub const CONTROL: Pixels = px(3.);
+    pub const LG: Pixels = px(3.);
+    pub const ITEM: Pixels = px(4.);
+    pub const XL2: Pixels = px(5.);
+    pub const XL3: Pixels = px(5.);
+    pub const PANEL: Pixels = px(6.);
     pub const FULL: Pixels = px(9999.);
 }
 
-/// `--text-*`.
+/// Text sizes. Sofia Sans is narrow and small on the body, so each step is a pixel or two above
+/// the sizes Liner used with SF Pro.
 pub mod text {
     use super::{Pixels, px};
-    pub const CAPTION: Pixels = px(12.);
-    pub const BODY: Pixels = px(13.);
-    pub const LABEL: Pixels = px(14.);
-    pub const TITLE: Pixels = px(15.);
-    pub const HEADING: Pixels = px(18.);
+    pub const CAPTION: Pixels = px(13.);
+    pub const BODY: Pixels = px(14.);
+    pub const LABEL: Pixels = px(15.);
+    pub const TITLE: Pixels = px(16.);
+    pub const HEADING: Pixels = px(20.);
 }
 
-/// Bundled font families. `SANS` is the text cut of SF Pro, `DISPLAY` its large optical size (use from 20px up).
+/// Bundled font families. `SANS` is for reading, the extra condensed cut is the lettering of the
+/// panel: names of pages and shelves, set large.
 pub mod font {
-    pub const SANS: &str = "Liner Sans";
-    pub const DISPLAY: &str = "Liner Display";
-    /// Bold display titles with `tracking-[-0.03em]` baked in (artist page, cover banner).
-    pub const DISPLAY_TIGHT: &str = "Liner Display Tight";
-    /// Roboto Flex cuts with the axes and tracking of the home headings. Weight BOLD is the accent word.
-    pub const HEADING: &str = "Liner Heading";
-    pub const WAVE: &str = "Liner Wave";
-    pub const MIX_LABEL: &str = "Liner Mix Label";
-    pub const MIX_NUMBER: &str = "Liner Mix Number";
+    pub const SANS: &str = "Sofia Sans";
+    pub const DISPLAY: &str = "Sofia Sans Extra Condensed";
+    /// Digits that change in place: times and values on the dial.
     pub const MONO: &str = "Geist Mono";
     pub const PIXELIFY: &str = "Pixelify Sans";
     pub const PLAYFAIR: &str = "Playfair";
@@ -189,14 +193,36 @@ pub mod font {
     pub const COMIC: &str = "Comic Neue";
 }
 
+/// The lit dial. It is a lamp behind glass, so neither the theme nor the accent changes it.
+pub mod dial {
+    use super::{Hsla, hex};
+    pub fn glass_top() -> Hsla {
+        hex(0x07111b)
+    }
+    pub fn glass_bottom() -> Hsla {
+        hex(0x10263a)
+    }
+    /// Engraved marks and lettering the lamp shines through.
+    pub fn mark() -> Hsla {
+        hex(0x9ed2ff)
+    }
+    /// The large lettering and what is under the needle.
+    pub fn bright() -> Hsla {
+        hex(0xe6f4ff)
+    }
+    pub fn needle() -> Hsla {
+        hex(0xff5a3c)
+    }
+}
+
 /// Shell metrics from `AppFrame.tsx`.
 pub mod layout {
     use super::{Pixels, px};
     pub const WINDOW_PADDING: Pixels = px(6.);
-    pub const SIDEBAR: Pixels = px(56.);
+    pub const SIDEBAR: Pixels = px(204.);
     pub const HEADER: Pixels = px(28.);
     pub const RIGHT_DRAWER: Pixels = px(440.);
-    pub const PAGE_RADIUS: Pixels = px(14.);
+    pub const PAGE_RADIUS: Pixels = px(5.);
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -272,5 +298,52 @@ pub fn shadow(y: f32, blur: f32, alpha: f32) -> Vec<BoxShadow> {
         blur_radius: px(blur),
         spread_radius: px(0.),
         inset: false,
+    }]
+}
+
+/// The face of a raised key, lit from above.
+pub fn key_face(is_dark: bool) -> Background {
+    let (top, bottom) = if is_dark { (0x3a3f43, 0x2c3033) } else { (0xfafbfb, 0xdfe3e4) };
+    linear_gradient(
+        180.,
+        linear_color_stop(hex(top), 0.),
+        linear_color_stop(hex(bottom), 1.),
+    )
+}
+
+/// The same key under the pointer.
+pub fn key_face_hover(is_dark: bool) -> Background {
+    let (top, bottom) = if is_dark { (0x464c51, 0x363b3f) } else { (0xffffff, 0xebeeef) };
+    linear_gradient(
+        180.,
+        linear_color_stop(hex(top), 0.),
+        linear_color_stop(hex(bottom), 1.),
+    )
+}
+
+/// The edge of a raised key: light along its top, a short shadow under it.
+pub fn key_shadow(is_dark: bool) -> Vec<BoxShadow> {
+    let edge = |color, y: f32, blur: f32, inset| BoxShadow {
+        color,
+        offset: point(px(0.), px(y)),
+        blur_radius: px(blur),
+        spread_radius: px(0.),
+        inset,
+    };
+    if is_dark {
+        vec![edge(black(0.55), 1., 2., false), edge(white(0.1), 1., 0., true)]
+    } else {
+        vec![edge(black(0.28), 1., 2., false), edge(white(0.9), 1., 0., true)]
+    }
+}
+
+/// The light a panel catches along its top edge.
+pub fn panel_edge(is_dark: bool) -> Vec<BoxShadow> {
+    vec![BoxShadow {
+        color: white(if is_dark { 0.07 } else { 0.75 }),
+        offset: point(px(0.), px(1.)),
+        blur_radius: px(0.),
+        spread_radius: px(0.),
+        inset: true,
     }]
 }

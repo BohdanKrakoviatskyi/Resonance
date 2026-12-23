@@ -1,6 +1,6 @@
 //! Port of `YoutubeSignInNotice.tsx` and `announceConnected.ts`: the floating sign-in card.
 
-use std::{cell::RefCell, rc::Rc, time::Duration};
+use std::time::Duration;
 
 use gpui::{
     Animation, AnimationExt as _, App, ClipboardItem, Context, FontWeight, InteractiveElement as _,
@@ -9,10 +9,7 @@ use gpui::{
     prelude::FluentBuilder as _, px,
 };
 
-use super::{
-    activation_panel::{activation_panel, window_panel},
-    logo_pattern::{PatternCache, logo_pattern},
-};
+use super::activation_panel::{activation_panel, window_panel};
 use crate::{
     i18n,
     innertube::{account::AccountInfo, auth::DeviceCode},
@@ -25,7 +22,6 @@ use crate::{
 
 const CARD_WIDTH: f32 = 600.;
 const CARD_TOP: f32 = 44.;
-const CARD_RADIUS: f32 = 26.;
 /// Above dialogs, under menus and toasts.
 const PRIORITY: usize = 300;
 const COPIED_FOR: Duration = Duration::from_millis(1600);
@@ -34,7 +30,6 @@ pub struct YoutubeAuthDialog {
     /// Kept so the card still shows its code after an error.
     code: Option<DeviceCode>,
     copied: Option<Task<()>>,
-    pattern: Rc<RefCell<PatternCache>>,
     /// Counts openings, to replay the entrance.
     opening: usize,
     was_open: bool,
@@ -86,7 +81,6 @@ impl YoutubeAuthDialog {
         let mut this = Self {
             code: None,
             copied: None,
-            pattern: Rc::default(),
             opening: 0,
             was_open: false,
             _subscriptions: subscriptions,
@@ -149,9 +143,13 @@ fn track_badge(cx: &App) -> impl IntoElement {
         .child(
             div()
                 .size_full()
-                .rounded(px(12.))
+                .rounded(crate::theme::radius::ITEM)
                 .bg(cx.colors().fill)
-                .children(cover.map(|url| CoverImage::new(url).size(px(60.)).radius(px(12.)))),
+                .children(cover.map(|url| {
+                    CoverImage::new(url)
+                        .size(px(60.))
+                        .radius(crate::theme::radius::ITEM)
+                })),
         )
         .child(
             div()
@@ -180,8 +178,8 @@ fn card_button(id: &'static str, label: SharedString) -> gpui::Stateful<gpui::Di
         .items_center()
         .h(px(40.))
         .px(px(18.))
-        .rounded(px(12.))
-        .text_size(px(14.5))
+        .rounded(crate::theme::radius::ITEM)
+        .text_size(px(15.5))
         .font_weight(FontWeight::MEDIUM)
         .child(label)
 }
@@ -204,7 +202,7 @@ impl Render for YoutubeAuthDialog {
         let viewport = f32::from(window.viewport_size().width);
         let width = CARD_WIDTH.min(viewport - 24.).max(0.);
 
-        let primary_hover = colors.text_primary.opacity(0.9);
+        let primary_hover = colors.btn_primary_bg.opacity(0.9);
         let primary = card_button(
             "youtube-retry",
             i18n::t(if failed {
@@ -215,8 +213,8 @@ impl Render for YoutubeAuthDialog {
                 "settings.youtube.sign_in"
             }),
         )
-        .bg(colors.text_primary.opacity(0.75))
-        .text_color(colors.bg_primary.opacity(0.8))
+        .bg(colors.btn_primary_bg)
+        .text_color(colors.btn_primary_text)
         .when(failed || !waiting, |button| {
             button
                 .cursor_pointer()
@@ -292,16 +290,11 @@ impl Render for YoutubeAuthDialog {
             .gap(px(20.))
             .w(px(width))
             .p(px(18.))
-            .rounded(px(CARD_RADIUS))
+            .rounded(crate::theme::radius::PANEL)
             // no backdrop blur: the same surface nearly opaque
             .bg(colors.bg_elevated.opacity(0.97))
             .shadow(theme::dialog_shadow())
             .text_color(colors.text_primary)
-            .child(div().absolute().inset_0().child(logo_pattern(
-                &self.pattern,
-                CARD_RADIUS,
-                colors.text_primary,
-            )))
             .child(text)
             .child(panel);
 

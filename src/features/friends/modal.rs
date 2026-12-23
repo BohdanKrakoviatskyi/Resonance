@@ -82,7 +82,7 @@ impl FriendsModal {
                 .justify_center()
                 .gap(px(8.))
                 .h(px(32.))
-                .rounded(px(9.))
+                .rounded(crate::theme::radius::CONTROL)
                 .cursor_pointer()
                 .text_size(text::LABEL)
                 .font_weight(FontWeight::SEMIBOLD)
@@ -107,7 +107,7 @@ impl FriendsModal {
                             .items_center()
                             .justify_center()
                             .rounded_full()
-                            .text_size(px(11.))
+                            .text_size(px(12.))
                             .font_weight(FontWeight::EXTRA_BOLD)
                             .when(accent, |b| {
                                 b.bg(rgb(if dark { 0xff453a } else { 0xff3b30 }))
@@ -125,7 +125,7 @@ impl FriendsModal {
             .top(px(0.))
             .bottom(px(0.))
             .w(relative(0.5))
-            .rounded(px(9.))
+            .rounded(crate::theme::radius::CONTROL)
             .bg(colors.fill_strong)
             .with_animation(
                 if tab == Tab::Friends {

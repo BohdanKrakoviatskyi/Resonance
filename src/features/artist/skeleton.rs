@@ -91,7 +91,7 @@ fn hero(cx: &App) -> impl IntoElement {
                         .mt(px(10.))
                         .h(px(18.))
                         .w(relative(0.16))
-                        .rounded(px(6.)),
+                        .rounded(crate::theme::radius::CONTROL),
                 )
                 .child(
                     div()
@@ -131,14 +131,14 @@ impl RenderOnce for ArtistPageSkeleton {
                                 .id(("row-title", index))
                                 .h(px(14.))
                                 .w(relative(TITLE_WIDTHS[index]))
-                                .rounded(px(4.)),
+                                .rounded(crate::theme::radius::XS),
                         )
                         .child(
                             Skeleton::new()
                                 .id(("row-subtitle", index))
                                 .h(px(12.))
                                 .w(relative(SUBTITLE_WIDTHS[index]))
-                                .rounded(px(4.)),
+                                .rounded(crate::theme::radius::XS),
                         ),
                 )
                 .child(bar(("row-time", index), 36., 12., 4.))

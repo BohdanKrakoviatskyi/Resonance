@@ -15,7 +15,7 @@ use crate::{
     router::Router,
     runtime,
     state::{Modals, MotionPrefs, MusicService, SearchHistory, Services},
-    theme::{self, ActiveTheme as _, radius},
+    theme::{self, ActiveTheme as _, layout, radius},
     ui::{Spinner, TextInput, TextInputEvent},
     util::ease,
 };
@@ -33,7 +33,7 @@ const ISLAND_TOP: f32 = BAR_TOP + BAR_HEIGHT + 8.;
 const RESULTS_HEIGHT: f32 = 500.;
 const HISTORY_HEIGHT: f32 = 480.;
 /// The sidebar button the popup grows out of: x, y, width, height.
-const BUTTON: [f32; 4] = [12., 104., 44., 36.];
+const BUTTON: [f32; 4] = [6., 83., 204., 34.];
 
 /// The search popup over the window, open while `Modals::search_open`.
 pub struct SearchPanel {
@@ -338,7 +338,7 @@ impl SearchPanel {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .text_size(px(16.))
+                    .text_size(px(17.))
                     .text_color(colors.text_primary)
                     .child(self.input.clone()),
             )
@@ -410,9 +410,10 @@ impl Render for SearchPanel {
         }
         let morph = MotionPrefs::global(cx).read(cx).popup_morph();
         let viewport = f32::from(window.viewport_size().width);
-        let width = BAR_WIDTH.min(viewport - 72.);
-        // centered in the window right of the sidebar
-        let left = 58. + (viewport - 64. - width) / 2.;
+        let width = BAR_WIDTH.min(viewport - 220.);
+        // centered over the page, right of the sidebar
+        let sidebar = f32::from(layout::SIDEBAR) + 12.;
+        let left = sidebar + (viewport - sidebar - 6. - width) / 2.;
         let visit = self.visit;
 
         let content = self.bar(cx).with_animation(

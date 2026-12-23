@@ -17,8 +17,8 @@ pub fn hero_title(title: impl Into<SharedString>, cx: &App) -> Div {
         .min_w_0()
         .font_family(font::DISPLAY)
         .font_weight(FontWeight::BOLD)
-        .text_size(px(30.))
-        .line_height(relative(1.15))
+        .text_size(px(44.))
+        .line_height(relative(1.))
         .text_color(cx.colors().text_primary)
         .truncate()
         .child(title.into())
@@ -117,8 +117,8 @@ impl RenderOnce for HeroMeta {
 /// Layout of a hero button (`HERO_BUTTON_CLASS`).
 pub fn hero_button<E: Styled>(element: E) -> E {
     element
-        .h(px(32.))
-        .rounded(px(9.))
+        .h(px(36.))
+        .rounded(crate::theme::radius::CONTROL)
         .border_0()
         .text_size(text::LABEL)
         .flex()
@@ -235,7 +235,7 @@ impl RenderOnce for EntityHero {
                     .justify_center()
                     .size(px(140.))
                     .overflow_hidden()
-                    .rounded(px(10.))
+                    .rounded(crate::theme::radius::CONTROL)
                     .bg(self.cover_background.unwrap_or(cx.colors().border_alpha_14))
                     .children(self.cover),
             )
@@ -246,7 +246,7 @@ impl RenderOnce for EntityHero {
                     .flex_1()
                     .min_w_0()
                     // puts the cap height of the name level with the top of the cover
-                    .child(div().mt(px(-7.)).min_w_0().children(self.title))
+                    .child(div().mt(px(-3.)).min_w_0().children(self.title))
                     .when_some(self.subtitle, |column, subtitle| {
                         column.child(div().mt(px(4.)).min_w_0().child(subtitle))
                     })

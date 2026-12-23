@@ -56,7 +56,7 @@ impl RenderOnce for IconBadge {
             .items_center()
             .justify_center()
             .size(side)
-            .rounded(px(3.))
+            .rounded(crate::theme::radius::XS)
             .bg(cx.colors().fill_strong)
             .child(
                 svg()

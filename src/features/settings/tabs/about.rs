@@ -75,7 +75,7 @@ impl Render for AboutTab {
         let spinner = svg()
             .path("icons/mingcute/refresh1-line.svg")
             .size(px(18.))
-            .text_color(colors.bg_primary);
+            .text_color(colors.btn_primary_text);
         let spinner = if checking {
             spinner
                 .with_animation(
@@ -87,7 +87,7 @@ impl Render for AboutTab {
         } else {
             spinner.into_any_element()
         };
-        let strong = colors.text_primary;
+        let strong = colors.btn_primary_bg;
         let button = div()
             .id("about-check-updates")
             .flex()
@@ -96,17 +96,18 @@ impl Render for AboutTab {
             .gap(px(10.))
             .px(px(18.))
             .rounded(radius::ITEM)
-            .bg(strong.opacity(0.85))
+            .bg(colors.btn_primary_bg)
+            .shadow(theme::key_shadow(dark))
             .text_size(theme::text::TITLE)
             .font_weight(FontWeight::MEDIUM)
-            .text_color(colors.bg_primary)
+            .text_color(colors.btn_primary_text)
             .map(|button| {
                 if checking {
                     button.opacity(0.7)
                 } else {
                     button
                         .cursor_pointer()
-                        .hover(move |s| s.bg(strong))
+                        .hover(move |s| s.bg(strong.opacity(0.9)))
                         .on_click(cx.listener(|this, _, _, cx| this.check(cx)))
                 }
             })
@@ -133,16 +134,16 @@ impl Render for AboutTab {
                             .path("images/logo.svg")
                             .w(px(43.7))
                             .h(px(34.))
-                            .text_color(colors.text_primary),
+                            .text_color(colors.accent_brand_text),
                     )
                     .child(
                         div()
                             .font_family(theme::font::DISPLAY)
-                            .text_size(px(22.))
-                            .line_height(px(22.))
+                            .text_size(px(30.))
+                            .line_height(px(30.))
                             .font_weight(FontWeight::BOLD)
                             .text_color(colors.text_primary)
-                            .child(t("settings.about.liner")),
+                            .child(crate::app::NAME),
                     ),
             )
             .child(
@@ -152,7 +153,7 @@ impl Render for AboutTab {
                     .h(px(34.))
                     .gap(px(8.))
                     .px(px(14.))
-                    .rounded_full()
+                    .rounded(radius::CONTROL)
                     .bg(colors.fill_hover)
                     .text_size(theme::text::LABEL)
                     .font_weight(FontWeight::SEMIBOLD)
@@ -193,7 +194,7 @@ impl Render for AboutTab {
             .overflow_hidden()
             .rounded(radius::PANEL)
             .bg(colors.fill_subtle)
-            .child(about_backdrop(dark, radius::PANEL))
+            .child(about_backdrop(colors.text_primary))
             .child(top)
             .child(bottom)
     }

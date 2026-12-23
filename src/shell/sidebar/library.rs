@@ -1,7 +1,7 @@
-//! `SidebarLibrary.tsx`: likes, cached and local songs and the playlists, as 40px covers.
+//! `SidebarLibrary.tsx`: likes, cached and local songs and the playlists, as rows with small covers.
 
 use gpui::{
-    AnyElement, Context, InteractiveElement as _, IntoElement, MouseButton, ParentElement as _,
+    AnyElement, Context, FontWeight, InteractiveElement as _, IntoElement, MouseButton, ParentElement as _,
     SharedString, StatefulInteractiveElement as _, Styled as _, canvas, div, linear_color_stop,
     linear_gradient, prelude::FluentBuilder as _, px, svg,
 };
@@ -9,14 +9,15 @@ use gpui::{
 use super::Sidebar;
 use crate::{
     i18n::t,
-    router::{CollectionKind, Preview, Route, navigate},
+    router::{CollectionKind, Preview, Route, Router, navigate},
     state::{CachedTracks, Library, SavedKind, Services, SidebarPrefs, sidebar_prefs_store::pinned_first},
-    theme::{ActiveTheme as _, radius},
+    theme::{ActiveTheme as _, radius, text},
     ui::{
         CoverCollage, CoverImage, DropdownMenu, LibraryCover, LibraryCoverKind, MenuItem,
-        TOOLTIP_DELAY, tooltip_box,
     },
 };
+
+const COVER: f32 = 32.;
 
 /// Which shortcut: the key of the original (`likes`, `playlist:<id>`, …).
 pub(super) type ItemKey = SharedString;
@@ -184,84 +185,77 @@ impl Sidebar {
             Cover::Art(urls) => match urls.len() {
                 0 => svg()
                     .path("icons/mingcute/playlist-fill.svg")
-                    .size(px(20.))
-                    .text_color(colors.border_alpha_33)
+                    .size(px(17.))
+                    .text_color(colors.text_tertiary)
                     .into_any_element(),
                 1 => CoverImage::new(urls[0].clone())
-                    .display_size(px(40.))
+                    .display_size(px(COVER))
                     .radius(radius::CONTROL)
                     .hover_group(group.clone())
                     .into_any_element(),
                 _ => CoverCollage::new(urls)
-                    .display_size(px(40.))
+                    .display_size(px(COVER))
                     .radius(radius::CONTROL)
                     .hover_group(group.clone())
                     .into_any_element(),
             },
         };
+        let current = *Router::global(cx).read(cx).current() == item.route;
         let (route, key, menu) = (item.route, item.key.clone(), item.menu);
-        let menu_open = self.menu.is_some();
+        let (hover, ink) = (colors.fill, colors.text_primary);
         div()
-            .relative()
+            .id(item.key)
+            .group(group)
+            .flex()
             .flex_none()
-            .size(px(40.))
+            .w_full()
+            .items_center()
+            .gap(px(10.))
+            .p(px(4.))
+            .pr(px(8.))
+            .rounded(radius::CONTROL)
+            .cursor_pointer()
+            .text_size(text::BODY)
+            .line_height(px(17.))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(if current {
+                colors.text_primary
+            } else {
+                colors.text_secondary
+            })
+            .when(current, |row| row.bg(colors.fill_hover))
+            .hover(move |s| s.bg(hover).text_color(ink))
+            .on_click(move |_, _, cx| navigate(route.clone(), cx))
+            .when(menu != Menu::None, |row| {
+                row.on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
+                        window.prevent_default();
+                        this.menu = Some((key.clone(), event.position));
+                        cx.notify();
+                    }),
+                )
+            })
             .child(
                 div()
-                    .id(item.key)
-                    .group(group)
                     .flex()
+                    .flex_none()
                     .items_center()
                     .justify_center()
-                    .size(px(40.))
+                    .size(px(COVER))
                     .overflow_hidden()
                     .rounded(radius::CONTROL)
                     .bg(colors.border_alpha_14)
-                    .cursor_pointer()
-                    .when(!menu_open, |tile| {
-                        tile.tooltip(tooltip_box(item.title, false))
-                            .tooltip_show_delay(TOOLTIP_DELAY)
-                    })
-                    .on_click(move |_, _, cx| navigate(route.clone(), cx))
-                    .when(menu != Menu::None, |tile| {
-                        tile.on_mouse_down(
-                            MouseButton::Right,
-                            cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
-                                window.prevent_default();
-                                this.menu = Some((key.clone(), event.position));
-                                cx.notify();
-                            }),
-                        )
-                    })
                     .child(cover),
             )
-            // the canvas ring stands for the circular cutout of the cover
-            .when(item.pinned, |tile| {
-                tile.child(
-                    div()
-                        .absolute()
-                        .right(px(-6.))
-                        .bottom(px(-6.))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .size(px(20.))
-                        .rounded_full()
-                        .bg(colors.bg_canvas)
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .size(px(16.))
-                                .rounded_full()
-                                .bg(colors.text_primary)
-                                .child(
-                                    svg()
-                                        .path("icons/mingcute/pin-fill.svg")
-                                        .size(px(10.))
-                                        .text_color(colors.bg_primary),
-                                ),
-                        ),
+            .child(div().flex_1().min_w_0().truncate().child(item.title))
+            .when(item.pinned, |row| {
+                row.child(
+                    svg()
+                        .path("icons/mingcute/pin-fill.svg")
+                        .flex_none()
+                        .size(px(12.))
+                        .text_color(colors.text_tertiary),
                 )
             })
             .into_any_element()
@@ -360,10 +354,9 @@ impl Sidebar {
             .child(
                 div()
                     .flex_none()
-                    .mx_auto()
-                    .w(px(26.))
+                    .mx(px(8.))
                     .h(px(1.))
-                    .bg(colors.border_alpha_14),
+                    .bg(colors.border_alpha_33),
             )
             .child(
                 div()
@@ -376,14 +369,12 @@ impl Sidebar {
                             .id("sidebar-library")
                             .flex()
                             .flex_col()
-                            .items_center()
-                            .gap(px(6.))
+                            .gap(px(2.))
                             .min_h_0()
                             .overflow_y_scroll()
                             .track_scroll(&self.scroll)
                             .on_scroll(cx.listener(|_, _, _, cx| cx.notify()))
-                            .px(px(6.))
-                            .pt(px(12.))
+                            .pt(px(10.))
                             .pb(px(6.))
                             .children(tiles),
                     )

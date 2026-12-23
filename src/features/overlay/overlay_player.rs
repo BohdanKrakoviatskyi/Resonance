@@ -402,7 +402,7 @@ impl OverlayPlayer {
                 .size(px(30.))
                 .items_center()
                 .justify_center()
-                .rounded(px(10.))
+                .rounded(crate::theme::radius::CONTROL)
                 .cursor_pointer()
                 // a press on a button must not drag the window
                 .on_mouse_down(MouseButton::Left, |_, window, cx| {
@@ -493,15 +493,15 @@ impl OverlayPlayer {
             .size(px(38.))
             .items_center()
             .justify_center()
-            .rounded(px(10.))
+            .rounded(crate::theme::radius::CONTROL)
             .bg(rgb(0x16161a))
             .map(|art| {
                 if cover.is_empty() {
-                    art.text_size(px(11.))
+                    art.text_size(px(12.))
                         .text_color(theme::white(0.3))
                         .child("♪")
                 } else {
-                    art.child(CoverImage::new(cover).size(px(38.)).radius(px(10.)))
+                    art.child(CoverImage::new(cover).size(px(38.)).radius(crate::theme::radius::CONTROL))
                 }
             });
         let text = div()
@@ -522,7 +522,7 @@ impl OverlayPlayer {
                     .parent_hovered(self.hovered)
                     .no_fade()
                     .mt(px(1.))
-                    .text_size(px(11.))
+                    .text_size(px(12.))
                     .line_height(px(14.))
                     .font_weight(FontWeight::LIGHT)
                     .text_color(theme::white(0.5)),
@@ -574,8 +574,8 @@ impl Render for OverlayPlayer {
             .top_0()
             .bottom_0()
             .left_0()
-            .rounded_l(px(16.))
-            .when(to > 0.97, |fill| fill.rounded_r(px(16.)))
+            .rounded_l(crate::theme::radius::XL2)
+            .when(to > 0.97, |fill| fill.rounded_r(crate::theme::radius::XL2))
             .bg(theme::white(0.08))
             .with_animation(
                 ("overlay-fill", step),
@@ -590,7 +590,7 @@ impl Render for OverlayPlayer {
             .w_full()
             .h(px(CARD_HEIGHT))
             .flex_shrink_0()
-            .rounded(px(16.))
+            .rounded(crate::theme::radius::XL2)
             .bg(rgb(0x0d0d10))
             .overflow_hidden()
             .on_scroll(cx.listener(Self::scroll))
@@ -612,14 +612,14 @@ impl Render for OverlayPlayer {
                     .child(
                         img(image)
                             .size_full()
-                            .rounded(px(16.))
+                            .rounded(crate::theme::radius::XL2)
                             .object_fit(gpui::ObjectFit::Fill),
                     )
                     .child(
                         div()
                             .absolute()
                             .inset_0()
-                            .rounded(px(16.))
+                            .rounded(crate::theme::radius::XL2)
                             .bg(theme::black(0.45)),
                     )
             }))

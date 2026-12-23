@@ -66,12 +66,17 @@ fn section(section: Section, cx: &gpui::App) -> impl IntoElement {
                         .icon
                         .then(|| block(0).flex_none().size(px(32.)).rounded(radius::LG)),
                 )
-                .child(block(1).h(px(height)).w(px(width)).rounded(px(5.))),
+                .child(
+                    block(1)
+                        .h(px(height))
+                        .w(px(width))
+                        .rounded(crate::theme::radius::CONTROL),
+                ),
         )
         .child(
             div()
                 .flex()
-                .gap(px(28.))
+                .gap(px(20.))
                 .px(px(24.))
                 .mt(px(12.))
                 .pb(px(2.))

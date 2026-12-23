@@ -12,8 +12,7 @@ mod popular_tracks_section;
 mod section_heading;
 mod taste;
 mod wave;
-mod wave_backdrop;
-mod wave_glyph;
+mod wave_dial;
 mod wave_settings_modal;
 
 #[allow(unused_imports)]

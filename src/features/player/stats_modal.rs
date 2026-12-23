@@ -425,7 +425,7 @@ impl StatsModal {
                 div()
                     .flex_1()
                     .h(px(10.))
-                    .rounded(px(2.))
+                    .rounded(crate::theme::radius::XS)
                     .overflow_hidden()
                     .bg(if dark { white(0.1) } else { black(0.15) })
                     .child(

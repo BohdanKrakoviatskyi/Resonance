@@ -3,7 +3,7 @@
 mod library;
 
 use gpui::{
-    Context, Entity, FontWeight, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
+    Context, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
     Pixels, Point, Render, ScrollHandle, StatefulInteractiveElement as _, Styled as _,
     Subscription, Window, div, prelude::FluentBuilder as _, px, svg,
 };
@@ -16,11 +16,11 @@ use crate::{
         CachedTracks, Connectivity, Library, Modals, Profile, SidebarPrefs, Services, YoutubeAuth,
         YoutubeStatus,
     },
-    theme::{self, ActiveTheme as _, radius},
-    ui::{TOOLTIP_DELAY, UserAvatar, tooltip_box},
+    theme::{self, ActiveTheme as _, layout, radius},
+    ui::UserAvatar,
 };
 
-/// The 56px column left of the pages.
+/// The column left of the pages.
 pub struct Sidebar {
     scroll: ScrollHandle,
     /// The library shortcut whose context menu is open, and where.
@@ -52,7 +52,7 @@ impl Sidebar {
     }
 }
 
-/// One 44x36 navigation button.
+/// One source selector: a lamp, the icon and the name. The lamp of the current one is lit.
 fn nav_button(
     id: &'static str,
     icon: &'static str,
@@ -60,37 +60,61 @@ fn nav_button(
     active: bool,
     cx: &gpui::App,
 ) -> gpui::Stateful<gpui::Div> {
-    let ink = cx.colors().text_primary;
-    let tint = |alpha: f32| -> Hsla { ink.opacity(alpha) };
+    let colors = cx.colors();
+    let dark = cx.theme().is_dark;
+    let ink = colors.text_primary;
+    let rest = if active { ink } else { colors.text_secondary };
     div()
         .id(id)
         .group(id)
         .flex()
         .flex_none()
         .items_center()
-        .justify_center()
-        .w(px(44.))
-        .h(px(36.))
-        .rounded(px(9.))
+        .w_full()
+        .h(px(34.))
+        .pl(px(9.))
+        .pr(px(10.))
+        .gap(px(9.))
+        .rounded(radius::CONTROL)
         .cursor_pointer()
+        .text_size(theme::text::LABEL)
+        .line_height(px(18.))
+        .font_weight(if active {
+            FontWeight::SEMIBOLD
+        } else {
+            FontWeight::MEDIUM
+        })
+        .text_color(rest)
         .map(|button| {
             if active {
-                button.bg(theme::white(0.10))
+                button
+                    .bg(theme::key_face(dark))
+                    .shadow(theme::key_shadow(dark))
             } else {
-                button.hover(|s| s.bg(theme::white(0.06)))
+                button.hover(|s| s.bg(colors.fill).text_color(ink))
             }
         })
-        .tooltip(tooltip_box(t(label_key), false))
-        .tooltip_show_delay(TOOLTIP_DELAY)
+        .child(
+            div()
+                .flex_none()
+                .w(px(3.))
+                .h(px(14.))
+                .rounded(radius::XS)
+                .bg(if active {
+                    colors.accent_brand_text
+                } else {
+                    colors.border_alpha_33
+                }),
+        )
         .child(
             svg()
                 .path(icon)
-                .size(px(26.))
-                .text_color(tint(if active { 1. } else { 0.65 }))
-                .when(!active, |glyph| {
-                    glyph.group_hover(id, move |s| s.text_color(tint(0.95)))
-                }),
+                .flex_none()
+                .size(px(19.))
+                .text_color(rest)
+                .group_hover(id, move |s| s.text_color(ink)),
         )
+        .child(div().min_w_0().truncate().child(t(label_key)))
 }
 
 impl Sidebar {
@@ -100,6 +124,8 @@ impl Sidebar {
             let modals = modals.read(cx);
             (modals.search_open, modals.settings_open)
         };
+        // one key is down at a time: search and settings lie over the page
+        let covered = search_open || settings_open;
         let router = Router::global(cx);
         let route = router.read(cx).current();
         let home = *route == Route::Home;
@@ -116,22 +142,36 @@ impl Sidebar {
             .flex()
             .flex_none()
             .flex_col()
-            .items_center()
-            .gap(px(8.))
-            .pt(px(11.))
-            .pb(px(14.))
+            .gap(px(2.))
+            .pt(px(3.))
+            .pb(px(12.))
             .child(
                 div()
                     .id("sidebar-logo")
-                    .mb(px(9.))
+                    .flex()
+                    .items_center()
+                    .gap(px(9.))
+                    .h(px(28.))
+                    .pl(px(8.))
+                    .mb(px(8.))
                     .cursor_pointer()
                     .on_click(|_, _, cx| navigate(Route::Home, cx))
                     .child(
                         svg()
                             .path("images/logo.svg")
-                            .w(px(33.4))
-                            .h(px(26.))
+                            .flex_none()
+                            .w(px(27.))
+                            .h(px(21.))
                             .text_color(accent),
+                    )
+                    .child(
+                        div()
+                            .font_family(theme::font::DISPLAY)
+                            .font_weight(FontWeight::BOLD)
+                            .text_size(px(23.))
+                            .line_height(px(23.))
+                            .text_color(cx.colors().text_primary)
+                            .child(crate::app::NAME),
                     ),
             )
             .child(
@@ -139,7 +179,7 @@ impl Sidebar {
                     "nav-home",
                     "icons/mingcute/home7-fill.svg",
                     "common.sidebar.home",
-                    home,
+                    home && !covered,
                     cx,
                 )
                 .on_click(|_, _, cx| navigate(Route::Home, cx)),
@@ -161,7 +201,7 @@ impl Sidebar {
                     "nav-library",
                     "icons/mingcute/bookmarks-fill.svg",
                     "common.sidebar.library",
-                    library,
+                    library && !covered,
                     cx,
                 )
                 .on_click(|_, _, cx| navigate(Route::Library, cx)),
@@ -198,27 +238,42 @@ impl Sidebar {
             .map(|path| format!("file://{}", path.display()))
             .or_else(|| account.and_then(|info| info.avatar_url.clone()));
         let mut avatar = UserAvatar::new()
-            .size(px(40.))
+            .size(px(32.))
             .radius(radius::CONTROL)
             .borderless()
             .url(url);
+        let label = name.clone().unwrap_or_else(|| t("profile.title").to_string());
         if let Some(name) = name {
             avatar = avatar.name(name);
         }
+        let (hover, ink) = (cx.colors().fill, cx.colors().text_primary);
         div()
             .id("sidebar-profile")
-            .flex_none()
-            .size(px(40.))
+            .flex()
+            .flex_1()
+            .min_w_0()
+            .items_center()
+            .gap(px(10.))
+            .h(px(44.))
+            .px(px(6.))
             .rounded(radius::CONTROL)
-            .bg(cx.colors().bg_elevated)
             .font_weight(FontWeight::MEDIUM)
+            .text_size(theme::text::BODY)
+            .text_color(cx.colors().text_secondary)
             .cursor_pointer()
-            .tooltip(tooltip_box(t("profile.title"), false))
-            .tooltip_show_delay(TOOLTIP_DELAY)
+            .hover(move |s| s.bg(hover).text_color(ink))
             .on_click(|_, _, cx| {
                 Modals::global(cx).update(cx, |modals, cx| modals.set_profile_open(true, cx));
             })
-            .child(avatar)
+            .child(
+                div()
+                    .flex_none()
+                    .size(px(32.))
+                    .rounded(radius::CONTROL)
+                    .bg(cx.colors().bg_elevated)
+                    .child(avatar),
+            )
+            .child(div().min_w_0().truncate().child(label))
     }
 }
 
@@ -227,9 +282,8 @@ impl Render for Sidebar {
         div()
             .flex()
             .flex_col()
-            .items_center()
             .gap(px(6.))
-            .w(px(56.))
+            .w(layout::SIDEBAR)
             .h_full()
             .child(
                 div()
@@ -244,12 +298,10 @@ impl Render for Sidebar {
                 div()
                     .flex()
                     .flex_none()
-                    .flex_col()
                     .items_center()
                     .mt_auto()
-                    .pb(px(6.))
-                    .child(SidebarStatusBadge::new())
-                    .child(self.profile_button(cx)),
+                    .child(self.profile_button(cx))
+                    .child(SidebarStatusBadge::new()),
             )
     }
 }

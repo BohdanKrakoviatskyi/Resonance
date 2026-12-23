@@ -8,7 +8,7 @@ use crate::ui::{Button, hero_glass_colors};
 pub fn hero_sized(button: Button) -> Button {
     button
         .h(px(32.))
-        .rounded(px(9.))
+        .rounded(crate::theme::radius::CONTROL)
         .text_size(crate::theme::text::LABEL)
         .gap(px(7.))
         .flex_none()

@@ -64,7 +64,7 @@ pub(super) fn heading(
     let big = move || {
         div()
             .font_family(font::DISPLAY)
-            .text_size(px(20.))
+            .text_size(px(26.))
             .line_height(px(28.))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(color)

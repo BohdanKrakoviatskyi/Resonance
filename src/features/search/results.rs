@@ -180,7 +180,7 @@ impl SearchPanel {
                     .px(px(11.))
                     .py(px(7.))
                     .rounded(radius::ITEM)
-                    .text_size(px(13.5))
+                    .text_size(px(14.5))
                     .line_height(px(16.))
                     .cursor_pointer()
                     .map(|chip| {
@@ -266,14 +266,14 @@ fn message(title: SharedString, detail: SharedString, cx: &App) -> gpui::Div {
         .text_center()
         .child(
             div()
-                .text_size(px(14.))
+                .text_size(px(15.))
                 .font_weight(gpui::FontWeight::MEDIUM)
                 .text_color(colors.text_primary)
                 .child(title),
         )
         .child(
             div()
-                .text_size(px(12.))
+                .text_size(px(13.))
                 .text_color(colors.text_tertiary)
                 .child(detail),
         )

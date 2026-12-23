@@ -42,6 +42,8 @@ pub struct ButtonLook {
     pub off_opacity: f32,
     /// Toggles that are on carry a dot under the icon.
     pub dot: bool,
+    /// Drawn as a raised key, not as a bare icon.
+    pub raised: bool,
 }
 
 impl ButtonLook {
@@ -62,6 +64,20 @@ impl ButtonLook {
             opacity: 1.,
             off_opacity: 1.,
             dot: true,
+            raised: false,
+        }
+    }
+
+    /// A key of the bottom player's transport.
+    pub fn key(cx: &App) -> Self {
+        Self {
+            width: px(46.),
+            height: px(38.),
+            color: cx.colors().text_primary.opacity(0.85),
+            active_color: cx.colors().accent_brand_text,
+            hover_bg: None,
+            raised: true,
+            ..Self::mini(cx)
         }
     }
 
@@ -77,6 +93,7 @@ impl ButtonLook {
             opacity: 0.8,
             off_opacity: 0.6,
             dot: false,
+            raised: false,
         }
     }
 
@@ -158,6 +175,7 @@ impl RenderOnce for ControlButton {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let focus = control_focus(&self.id, window, cx);
         let look = self.look;
+        let dark = cx.theme().is_dark;
         let on = self.toggle == Some(true);
         let plain = self.toggle.is_none();
         let color = if on {
@@ -208,7 +226,15 @@ impl RenderOnce for ControlButton {
             .opacity(opacity)
             .track_focus(&focus)
             .when_some(self.fill, |b, fill| b.bg(fill))
+            .when(look.raised, |b| {
+                b.bg(theme::key_face(dark))
+                    .shadow(theme::key_shadow(dark))
+                    .active(move |s| s.bg(theme::key_face_hover(dark)).pt(px(1.)))
+            })
             .hover(move |mut s| {
+                if look.raised {
+                    s = s.bg(theme::key_face_hover(dark));
+                }
                 if let Some(bg) = look.hover_bg {
                     s = s.bg(bg);
                 }
@@ -233,9 +259,10 @@ impl RenderOnce for ControlButton {
                 b.child(
                     div()
                         .absolute()
-                        .bottom(px(2.))
-                        .left((look.width - px(3.5)) / 2.)
-                        .size(px(3.5))
+                        .bottom(px(3.))
+                        .left((look.width - px(12.)) / 2.)
+                        .w(px(12.))
+                        .h(px(2.))
                         .rounded(radius::FULL)
                         .bg(color),
                 )
@@ -455,7 +482,7 @@ pub fn option_row(
                 )
                 .child(
                     div()
-                        .text_size(px(11.))
+                        .text_size(px(12.))
                         .line_height(px(14.85))
                         .text_color(colors.text_tertiary)
                         .child(hint),
@@ -472,6 +499,7 @@ pub fn option_row(
 #[derive(IntoElement)]
 pub struct PlayPauseButton {
     id: ElementId,
+    width: Pixels,
     side: Pixels,
     icon_size: Pixels,
     spinner: Pixels,
@@ -482,12 +510,13 @@ pub struct PlayPauseButton {
 }
 
 impl PlayPauseButton {
-    /// The bottom player's filled 34px circle.
+    /// The bottom player's wide lit key.
     pub fn mini(id: impl Into<ElementId>, cx: &App) -> Self {
         Self {
             id: id.into(),
-            side: px(34.),
-            icon_size: px(16.),
+            width: px(72.),
+            side: px(38.),
+            icon_size: px(18.),
             spinner: px(16.),
             nudge: px(0.5),
             color: cx.colors().btn_primary_text,
@@ -500,6 +529,7 @@ impl PlayPauseButton {
     pub fn fullscreen(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
+            width: px(44.),
             side: px(44.),
             icon_size: px(30.),
             spinner: px(24.),
@@ -511,6 +541,7 @@ impl PlayPauseButton {
     }
 
     pub fn size(mut self, side: Pixels, icon_size: Pixels) -> Self {
+        self.width = side;
         self.side = side;
         self.icon_size = icon_size;
         self.spinner = self.spinner.min(icon_size);
@@ -549,14 +580,15 @@ impl RenderOnce for PlayPauseButton {
             .flex_none()
             .items_center()
             .justify_center()
-            .size(self.side)
-            .rounded(radius::FULL)
+            .w(self.width)
+            .h(self.side)
+            .rounded(radius::CONTROL)
             .cursor_pointer()
             .opacity(self.opacity)
             .track_focus(&focus)
             .when_some(self.bg, |b, bg| {
                 b.bg(bg)
-                    .shadow(theme::shadow(1., 2., 0.05))
+                    .shadow(theme::key_shadow(cx.theme().is_dark))
                     .hover(move |s| s.bg(bg.opacity(0.9)))
             })
             .when(self.bg.is_none(), |b| b.hover(|s| s.opacity(1.)))
@@ -594,7 +626,7 @@ impl RenderOnce for PlayPauseButton {
             .children(focus_ring(
                 &focus,
                 window,
-                radius::FULL,
+                radius::CONTROL,
                 cx.colors().text_primary.opacity(0.25),
             ))
     }

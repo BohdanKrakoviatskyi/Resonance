@@ -11,7 +11,7 @@ use std::{cell::Cell, rc::Rc};
 use gpui::{
     AnyElement, AnyView, App, AppContext as _, Bounds, Context, ElementId, Entity, IntoElement,
     Pixels, Render, StyleRefinement, Subscription, Task, Window, canvas, deferred, div, prelude::*,
-    px, relative,
+    px,
 };
 
 use self::{
@@ -25,18 +25,19 @@ use super::{
     equalizer_picker::EqualizerPicker,
     popup::{POPUP_EXIT, POPUP_WIDTH, PlayerPopup, PopupOrigin},
     speed_picker::SpeedPitchPicker,
-    timeline::{Timeline, TimelineStyle},
+    timeline::Timeline,
 };
 use crate::{
     player::{MiniPlayerStyle, Player, PlayerStatus, Repeat},
-    state::{Modals, page_backdrop::has_page_backdrop},
-    theme::ActiveTheme,
+    state::Modals,
+    theme::{self, ActiveTheme, radius},
     ui::{sync_layer, use_layer},
 };
 
-const HEIGHT: f32 = 66.;
+const HEIGHT: f32 = 112.;
+const DIAL: f32 = 40.;
 /// How far above the player's bottom edge a popup ends.
-const POPUP_BOTTOM: f32 = 76.;
+const POPUP_BOTTOM: f32 = HEIGHT + 8.;
 /// Draw priority of the popups: over the page, under dialogs and menus.
 const POPUP_PRIORITY: usize = 50;
 
@@ -69,7 +70,7 @@ struct Popup {
     _closing: Option<Task<()>>,
 }
 
-/// Cover and title, transport and timeline, tools.
+/// The dial across the whole panel; under it cover and title, the transport keys, the tools.
 pub struct MiniPlayer {
     shown: Shown,
     embedded: bool,
@@ -86,7 +87,7 @@ impl MiniPlayer {
     pub fn new(_window: &mut Window, cx: &mut Context<Self>) -> Self {
         let info = cx.new(InfoPane::new);
         let tools = cx.new(ToolsPane::new);
-        let timeline = cx.new(|cx| Timeline::new(TimelineStyle::mini, cx));
+        let timeline = cx.new(|cx| Timeline::new(cx));
         let player = Player::global(cx);
         let modals = Modals::global(cx);
         let _subscriptions = [
@@ -237,75 +238,69 @@ impl Render for MiniPlayer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = cx.colors().clone();
         let rounded = !self.embedded && self.shown.style == MiniPlayerStyle::Rounded;
-        // no backdrop blur: over a page backdrop the panel is all but solid instead
-        let glass = self.embedded && has_page_backdrop(cx);
-        let surface = if glass {
-            colors.surface_glass.alpha(0.96)
-        } else {
-            colors.bg_primary
-        };
+        let surface = colors.bg_primary;
         if self.info.read(cx).surface != surface {
             self.info.update(cx, |info, cx| {
                 info.surface = surface;
                 cx.notify();
             });
         }
-        let side = px(if self.embedded { 280. } else { 286. });
+        let side = px(340.);
         let pane = |view: AnyView| {
             let mut style = StyleRefinement::default();
             style = style.w(side).h_full().flex_none();
             view.cached(style)
         };
 
-        let look = ButtonLook::mini(cx);
-        let skip = look.sized(px(32.));
+        let look = ButtonLook::key(cx);
+        // one bank of keys, as on a tape deck
         let transport = div()
             .flex()
-            .items_center()
-            .gap(px(8.))
-            .child(shuffle_button("mini-shuffle", px(17.), look, cx))
-            .child(previous_button("mini-previous", px(20.), skip))
-            .child(PlayPauseButton::mini("mini-play", cx))
-            .child(next_button("mini-next", px(20.), skip))
-            .child(repeat_button("mini-repeat", px(18.), look, true, cx));
-        let center = div()
-            .flex()
-            .flex_col()
             .flex_1()
             .min_w_0()
             .h_full()
             .items_center()
             .justify_center()
-            .gap(px(2.))
-            .px(px(16.))
-            .child(transport)
-            .child(
-                div()
-                    .w(relative(1.))
-                    .max_w(px(460.))
-                    .child(self.timeline.clone()),
-            );
+            .gap(px(3.))
+            .child(shuffle_button("mini-shuffle", px(18.), look, cx))
+            .child(previous_button("mini-previous", px(20.), look))
+            .child(PlayPauseButton::mini("mini-play", cx))
+            .child(next_button("mini-next", px(20.), look))
+            .child(repeat_button("mini-repeat", px(18.), look, true, cx));
 
+        let corner = if self.embedded {
+            radius::XL2
+        } else if rounded {
+            px(24.)
+        } else {
+            radius::PANEL
+        };
         let panel = div()
             .flex()
+            .flex_col()
             .w_full()
             .h(px(HEIGHT))
             .overflow_hidden()
             .bg(surface)
-            .map(|panel| {
-                if self.embedded && !rounded {
-                    panel.rounded(px(14.))
-                } else {
-                    let corner = if rounded { px(HEIGHT / 2.) } else { px(24.) };
-                    panel
-                        .rounded(corner)
-                        .border(px(0.5))
-                        .border_color(colors.border_tertiary)
-                }
-            })
-            .child(pane(AnyView::from(self.info.clone())))
-            .child(center)
-            .child(pane(AnyView::from(self.tools.clone())));
+            .rounded(corner)
+            .shadow(theme::panel_edge(cx.theme().is_dark))
+            .child(
+                div()
+                    .flex_none()
+                    .h(px(DIAL))
+                    .mt(px(6.))
+                    .mx(px(6.))
+                    .child(self.timeline.clone()),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .min_h_0()
+                    .child(pane(AnyView::from(self.info.clone())))
+                    .child(transport)
+                    .child(pane(AnyView::from(self.tools.clone()))),
+            );
 
         let bounds = self.bounds.clone();
         let popup = self.popup(window, cx);
@@ -314,7 +309,7 @@ impl Render for MiniPlayer {
             .w_full()
             .h(px(HEIGHT))
             .text_color(colors.text_primary)
-            .font_family(crate::theme::font::SANS)
+            .font_family(theme::font::SANS)
             .child(
                 canvas(move |new, _, _| bounds.set(new), |_, (), _, _| {})
                     .absolute()
