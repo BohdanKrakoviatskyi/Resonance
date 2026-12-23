@@ -1361,6 +1361,9 @@
     "stat_playing": "Słucha",
     "stat_played": "Odtworzone utwory",
     "open_on_youtube": "Otwórz w YouTube Music",
+    "edit": {
+      "avatar_from_youtube": "Awatar z YouTube Music"
+    },
     "listening_to": "Słucha",
     "settings": "Ustawienia",
     "sign_out": "Wyloguj się",

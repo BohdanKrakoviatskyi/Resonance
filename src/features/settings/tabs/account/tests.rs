@@ -2,10 +2,10 @@ use std::{sync::Arc, time::Duration};
 
 use gpui::AppContext as _;
 
-use super::AccountTab;
+use super::{AccountTab, Provider};
 use crate::{
     soundcloud::session,
-    state::{Profile, SoundCloudAuth, SoundCloudStatus},
+    state::{Profile, SoundCloudAuth, SoundCloudStatus, YoutubeAuth, YoutubeStatus},
     theme::ThemeMode,
 };
 
@@ -63,4 +63,36 @@ fn snapshot_settings_account() {
             shot.save("account-disconnect");
         }
     }
+}
+
+#[test]
+#[ignore = "starts the app"]
+fn switching_the_youtube_account_off_asks_and_signs_out() {
+    let mut built = None;
+    let mut shot = crate::snapshot::Snapshot::open(660., 440., ThemeMode::Dark, |window, cx| {
+        let view = cx.new(|cx| AccountTab::new(window, cx));
+        built = Some(view.clone());
+        view
+    });
+    let tab = built.expect("the tab is built");
+    shot.update(|_, cx| {
+        YoutubeAuth::global(cx).update(cx, |auth, cx| {
+            auth.status = YoutubeStatus::SignedIn(Arc::default());
+            cx.notify();
+        });
+    });
+    shot.settle(Duration::from_millis(300));
+    shot.update(|_, cx| {
+        tab.update(cx, |tab, cx| {
+            tab.ask(Provider::Youtube, cx);
+            assert!(tab.confirm_disconnect, "the switch asks before it signs out");
+        });
+    });
+    shot.update(|_, cx| tab.update(cx, |tab, cx| tab.disconnect(cx)));
+    shot.update(|_, cx| {
+        assert!(matches!(
+            YoutubeAuth::global(cx).read(cx).status,
+            YoutubeStatus::SignedOut
+        ));
+    });
 }

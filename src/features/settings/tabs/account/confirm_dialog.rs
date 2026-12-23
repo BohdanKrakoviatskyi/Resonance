@@ -12,6 +12,10 @@ use crate::{
 
 type Handler = Rc<dyn Fn(&mut Window, &mut App)>;
 
+/// Above the settings window, which sits on the default layer.
+pub(super) const PRIORITY: usize = 260;
+const _: () = assert!(PRIORITY > crate::ui::DIALOG_PRIORITY);
+
 #[derive(IntoElement)]
 pub struct AccountConfirmDialog {
     open: bool,
@@ -60,7 +64,7 @@ impl RenderOnce for AccountConfirmDialog {
         Dialog::new("account-confirm")
             .open(self.open)
             .max_width(px(400.))
-            .priority(3)
+            .priority(PRIORITY)
             .on_close(move |window, cx| {
                 if let Some(close) = &dismiss {
                     close(window, cx);

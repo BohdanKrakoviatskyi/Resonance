@@ -4,7 +4,7 @@ use gpui::{App, Entity, FontWeight, IntoElement, Window, div, prelude::*, px, rg
 
 use super::{super::youtube::session::YoutubeSession, tiles::roll};
 use crate::{
-    state::Profile,
+    state::profile::Identity,
     theme::{self, ActiveTheme as _},
     ui::UserAvatar,
 };
@@ -18,25 +18,15 @@ pub fn mini_profile(
     cx: &mut App,
 ) -> impl IntoElement {
     let account = session.read(cx).account().cloned();
-    let account = account.as_ref();
-    let profile = Profile::global(cx).read(cx);
-    let name = [
-        Some(profile.display_name.clone()),
-        Some(profile.username.clone()),
-        account.map(|account| account.name.clone()),
-    ]
-    .into_iter()
-    .flatten()
-    .find(|name| !name.is_empty())
-    .unwrap_or_else(|| "Resonance".into());
-    let avatar = profile
-        .avatar_path
-        .as_ref()
-        .map(|path| format!("file://{}", path.display()))
-        .or_else(|| account.and_then(|account| account.avatar_url.clone()));
+    let identity = Identity::read(cx);
+    let name = [identity.name.clone(), identity.username.clone()]
+        .into_iter()
+        .find(|name| !name.is_empty())
+        .unwrap_or_else(|| "Resonance".into());
+    let avatar = identity.avatar;
     let details = [
-        (!profile.username.is_empty()).then(|| format!("@{}", profile.username)),
-        account.and_then(|account| account.email.clone()),
+        (!identity.username.is_empty()).then(|| format!("@{}", identity.username)),
+        account.as_ref().and_then(|account| account.email.clone()),
     ]
     .into_iter()
     .flatten()

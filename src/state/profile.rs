@@ -1,12 +1,17 @@
 //! The local profile: `profile/model/profileDraft.ts` rules and the settings of
 //! `profile/api/profileModules.ts`.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
+use gpui::App;
 use serde::{Deserialize, Serialize};
 
-use super::{Notify, field, list, local::write_atomic, stored_map};
-use crate::storage;
+use super::{Notify, Services, YoutubeLibrary, field, list, local::write_atomic, stored_map};
+use crate::{
+    innertube::account::AccountInfo,
+    state::services::MusicService,
+    storage,
+};
 
 const STORAGE_KEY: &str = "resonance_profile_v1";
 pub const DISPLAY_NAME_MAX: usize = 64;
@@ -70,6 +75,61 @@ pub fn validate_draft(draft: &ProfileDraft) -> Vec<ProfileDraftError> {
 pub enum ProfileImage {
     Avatar,
     Banner,
+}
+
+/// `file://` address of a picture on disk.
+pub fn file_url(path: &Path) -> String {
+    format!("file://{}", path.display())
+}
+
+/// The signed-in YouTube Music account, when that is the service the app shows. Somebody who
+/// listens on SoundCloud keeps the profile this computer has.
+pub fn account(youtube: &YoutubeLibrary, service: MusicService) -> Option<&AccountInfo> {
+    (service == MusicService::Youtube)
+        .then(|| youtube.profile())
+        .flatten()
+}
+
+/// The person at this computer: the account's own name, handle and picture when one is shown, or
+/// the profile kept here.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Identity {
+    pub name: String,
+    pub username: String,
+    pub avatar: Option<String>,
+    pub on_youtube: bool,
+}
+
+impl Identity {
+    /// The account's own name, handle and picture; the stored profile when there is no account.
+    pub fn resolve(account: Option<&AccountInfo>, profile: &Profile) -> Self {
+        match account.filter(|account| !account.name.trim().is_empty()) {
+            Some(account) => Self {
+                name: account.name.trim().to_owned(),
+                username: account
+                    .handle
+                    .as_deref()
+                    .map(|handle| handle.trim().trim_start_matches('@').to_owned())
+                    .unwrap_or_default(),
+                avatar: account.avatar_url.clone(),
+                on_youtube: true,
+            },
+            None => Self {
+                name: profile.display_name.clone(),
+                username: profile.username.clone(),
+                avatar: profile.avatar_path.as_deref().map(file_url),
+                on_youtube: false,
+            },
+        }
+    }
+
+    /// Whose profile the app shows right now.
+    pub fn read(cx: &App) -> Self {
+        let profile = Profile::global(cx).read(cx);
+        let youtube = YoutubeLibrary::global(cx).read(cx);
+        let service = Services::global(cx).read(cx).current(cx);
+        Self::resolve(account(youtube, service), profile)
+    }
 }
 
 /// The profile of the person at this computer.
@@ -227,6 +287,62 @@ mod tests {
             bio: String::new(),
         };
         assert!(validate_draft(&draft).is_empty());
+    }
+
+    fn person(name: &str, handle: Option<&str>) -> AccountInfo {
+        AccountInfo {
+            name: name.into(),
+            handle: handle.map(str::to_owned),
+            avatar_url: Some("https://example.com/avatar.jpg".into()),
+            ..Default::default()
+        }
+    }
+
+    fn kept_here() -> Profile {
+        Profile {
+            display_name: "Local".into(),
+            username: "local".into(),
+            avatar_path: Some(PathBuf::from("/tmp/me.png")),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn shows_the_account_of_the_person_signed_in() {
+        let identity = Identity::resolve(Some(&person("Mira", Some("@mira_k"))), &kept_here());
+        assert_eq!(identity.name, "Mira");
+        assert_eq!(identity.username, "mira_k");
+        assert_eq!(
+            identity.avatar.as_deref(),
+            Some("https://example.com/avatar.jpg")
+        );
+        assert!(identity.on_youtube);
+    }
+
+    #[test]
+    fn an_account_without_a_handle_keeps_its_name_and_picture() {
+        let identity = Identity::resolve(Some(&person("Mira", None)), &kept_here());
+        assert_eq!(identity.name, "Mira");
+        assert_eq!(identity.username, "");
+        assert!(identity.avatar.is_some());
+        assert!(identity.on_youtube);
+    }
+
+    #[test]
+    fn keeps_the_profile_kept_here_without_an_account() {
+        let identity = Identity::resolve(None, &kept_here());
+        assert_eq!(identity.name, "Local");
+        assert_eq!(identity.username, "local");
+        assert_eq!(identity.avatar.as_deref(), Some("file:///tmp/me.png"));
+        assert!(!identity.on_youtube);
+    }
+
+    #[test]
+    fn the_account_counts_only_while_youtube_is_shown() {
+        let mut youtube = YoutubeLibrary::default();
+        youtube.with_account_for_tests(person("Mira", Some("@mira_k")), Vec::new(), Vec::new());
+        assert!(account(&youtube, MusicService::Youtube).is_some());
+        assert!(account(&youtube, MusicService::SoundCloud).is_none());
     }
 
     #[test]

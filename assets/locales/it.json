@@ -1355,6 +1355,9 @@
     "stat_playing": "In ascolto",
     "stat_played": "Brani riprodotti",
     "open_on_youtube": "Apri in YouTube Music",
+    "edit": {
+      "avatar_from_youtube": "L'avatar arriva da YouTube Music"
+    },
     "listening_to": "Sta ascoltando",
     "settings": "Impostazioni",
     "sign_out": "Esci",

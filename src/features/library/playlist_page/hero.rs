@@ -16,7 +16,7 @@ use crate::{
     },
     i18n::{t, t_with},
     player::Player,
-    state::{Profile, SavedTracks, Services},
+    state::{SavedTracks, Services, profile::Identity},
     storage,
     theme::{ActiveTheme as _, black, font, text, white},
     ui::{
@@ -205,7 +205,7 @@ impl PlaylistPage {
 
     fn subtitle(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         if self.is_likes() {
-            let name = Profile::global(cx).read(cx).display_name.clone();
+            let name = Identity::read(cx).name;
             return (!name.is_empty()).then(|| hero_subtitle_line(name, cx).into_any_element());
         }
         if let Some(editor) = self.editor(Field::Description, cx) {

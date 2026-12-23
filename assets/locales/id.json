@@ -1357,6 +1357,9 @@
     "stat_playing": "Mendengarkan",
     "stat_played": "Lagu diputar",
     "open_on_youtube": "Buka di YouTube Music",
+    "edit": {
+      "avatar_from_youtube": "Avatar dari YouTube Music"
+    },
     "listening_to": "Sedang mendengarkan",
     "settings": "Pengaturan",
     "sign_out": "Keluar",

@@ -6,13 +6,13 @@ use gpui::{
     prelude::FluentBuilder as _, px, rgb, svg,
 };
 
-use super::{
-    data::Identity,
-    modal::{ProfileModal, card_surface},
-};
+use super::modal::{ProfileModal, card_surface};
 use crate::{
     i18n::t,
-    state::{Connectivity, Profile, Services, YoutubeLibrary},
+    state::{
+        Connectivity, Profile,
+        profile::{Identity, file_url},
+    },
     theme::{self, ActiveTheme as _, font, radius, text},
     ui::{CoverImage, Dialog, IconBadge, ScrollableText, UserAvatar},
 };
@@ -52,23 +52,16 @@ pub(super) struct Shown {
     pub on_youtube: bool,
 }
 
-/// `file://` address of a picture on disk.
-pub(super) fn file_url(path: &std::path::Path) -> SharedString {
-    format!("file://{}", path.display()).into()
-}
-
 impl ProfileModal {
     pub(super) fn shown(&self, cx: &App) -> Shown {
+        let identity = Identity::read(cx);
         let profile = Profile::global(cx).read(cx);
-        let youtube = YoutubeLibrary::global(cx).read(cx);
-        let service = Services::global(cx).read(cx).current(cx);
-        let identity = Identity::resolve(super::data::account(&youtube, service), profile);
         let mut shown = Shown {
             name: identity.name,
             username: identity.username,
             bio: profile.bio.clone(),
             avatar: identity.avatar.map(Into::into),
-            banner: profile.banner_path.as_deref().map(file_url),
+            banner: profile.banner_path.as_deref().map(|path| file_url(path).into()),
             font: name_family(profile.name_font.as_deref()),
             on_youtube: identity.on_youtube,
         };

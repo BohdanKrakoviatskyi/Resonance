@@ -1355,6 +1355,9 @@
     "stat_playing": "Dinliyor",
     "stat_played": "Çalınan şarkılar",
     "open_on_youtube": "YouTube Music'te aç",
+    "edit": {
+      "avatar_from_youtube": "Avatar YouTube Music'ten"
+    },
     "listening_to": "Dinliyor",
     "settings": "Ayarlar",
     "sign_out": "Çıkış yap",

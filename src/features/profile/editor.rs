@@ -10,7 +10,7 @@ use gpui::{
 };
 
 use super::{
-    header::{NAME_FONTS, Shown, file_url, name_family},
+    header::{NAME_FONTS, Shown, name_family},
     modal::ProfileModal,
     modules::{heading, surface},
 };
@@ -20,7 +20,7 @@ use crate::{
         Profile,
         profile::{
             BIO_MAX, DISPLAY_NAME_MAX, ProfileDraft, ProfileDraftError, ProfileImage, bio_fits,
-            validate_draft,
+            file_url, validate_draft,
         },
     },
     theme::{self, ActiveTheme as _, font, radius, text},
@@ -93,7 +93,7 @@ impl Editor {
         let apply = |edit: &ImageEdit, slot: &mut Option<SharedString>| match edit {
             ImageEdit::Keep => {}
             ImageEdit::Remove => *slot = None,
-            ImageEdit::New(path) => *slot = Some(file_url(path)),
+            ImageEdit::New(path) => *slot = Some(file_url(path).into()),
         };
         if !self.connected {
             apply(&self.avatar, &mut shown.avatar);

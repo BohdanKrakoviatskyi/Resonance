@@ -22,7 +22,7 @@ use crate::{
     models::Track,
     player::Player,
     runtime,
-    state::{History, Library, Modals, Profile, YoutubeLibrary},
+    state::{History, Library, Modals, Profile, Services, YoutubeLibrary},
     theme::{self, ActiveTheme as _},
     ui::{Dialog, DialogActions, DialogButton, DialogHeader},
 };
@@ -82,6 +82,8 @@ impl ProfileModal {
             cx.observe(&Library::global(cx), |this, _, cx| this.refresh(cx)),
             // the account, its playlists and its likes arrive after the first sync
             cx.observe(&YoutubeLibrary::global(cx), |this, _, cx| this.refresh(cx)),
+            // switching between YouTube Music and SoundCloud changes whose profile this is
+            cx.observe(&Services::global(cx), |this, _, cx| this.refresh(cx)),
             cx.observe(&Player::global(cx), |this, _, cx| {
                 if this.open {
                     cx.notify();

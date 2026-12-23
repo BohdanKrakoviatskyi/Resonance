@@ -1361,6 +1361,9 @@
     "stat_playing": "Hört gerade",
     "stat_played": "Gespielte Titel",
     "open_on_youtube": "In YouTube Music öffnen",
+    "edit": {
+      "avatar_from_youtube": "Profilbild kommt von YouTube Music"
+    },
     "listening_to": "Hört gerade",
     "settings": "Einstellungen",
     "sign_out": "Abmelden",

@@ -18,6 +18,7 @@ use crate::{
     i18n::{t, t_with},
     state::{
         Modals, Profile, Services, SoundCloudAuth, YoutubeAuth, YoutubeStatus,
+        profile::Identity,
         youtube_sign_in_store::SignInReason,
     },
     theme::{self, ActiveTheme as _},
@@ -242,8 +243,8 @@ impl Render for AccountTab {
             rows.insert(0, row);
         }
         let provider = [("provider", self.disconnecting.name())];
-        let profile = Profile::global(cx).read(cx);
-        let handle = (!profile.username.is_empty()).then(|| format!("@{}", profile.username));
+        let identity = Identity::read(cx);
+        let handle = (!identity.username.is_empty()).then(|| format!("@{}", identity.username));
         let mut row = TileRow::new("icons/mingcute/user1-line.svg", t("settings.profile.title"))
             .control(PlainPill::new(
                 "account-edit-profile",

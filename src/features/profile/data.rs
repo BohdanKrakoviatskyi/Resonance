@@ -5,14 +5,12 @@ use gpui::{App, SharedString};
 
 use super::stats::{self, ArtistStat};
 use crate::{
-    innertube::account::AccountInfo,
     models::{Release, Track},
     state::{
         History, Library, Profile, Services, YoutubeLibrary,
         history::HistoryItem,
         library::{SavedItem, SavedKind, UserPlaylist, is_personal_youtube_system_playlist},
-        profile::{MAX_PINNED_PLAYLISTS, MAX_SAVED_ALBUMS, ProfileRange},
-        services::MusicService,
+        profile::{MAX_PINNED_PLAYLISTS, MAX_SAVED_ALBUMS, ProfileRange, account},
     },
 };
 
@@ -77,50 +75,6 @@ impl PlaylistTile {
     }
 }
 
-/// Whose profile the card shows: the signed-in YouTube Music account, or the one kept here.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Identity {
-    pub name: String,
-    pub username: String,
-    pub avatar: Option<String>,
-    pub on_youtube: bool,
-}
-
-impl Identity {
-    /// The account's own name, handle and picture; the stored profile when there is no account.
-    pub fn resolve(account: Option<&AccountInfo>, profile: &Profile) -> Self {
-        match account.filter(|account| !account.name.trim().is_empty()) {
-            Some(account) => Self {
-                name: account.name.trim().to_owned(),
-                username: account
-                    .handle
-                    .as_deref()
-                    .map(|handle| handle.trim().trim_start_matches('@').to_owned())
-                    .unwrap_or_default(),
-                avatar: account.avatar_url.clone(),
-                on_youtube: true,
-            },
-            None => Self {
-                name: profile.display_name.clone(),
-                username: profile.username.clone(),
-                avatar: profile
-                    .avatar_path
-                    .as_deref()
-                    .map(|path| format!("file://{}", path.display())),
-                on_youtube: false,
-            },
-        }
-    }
-}
-
-/// The signed-in YouTube Music account, when that is the service the app shows. Somebody who
-/// listens on SoundCloud keeps the profile this computer has.
-pub fn account<'a>(youtube: &'a YoutubeLibrary, service: MusicService) -> Option<&'a AccountInfo> {
-    (service == MusicService::Youtube)
-        .then(|| youtube.profile())
-        .flatten()
-}
-
 /// The playlists of an account, without the ones YouTube keeps for every listener.
 pub fn account_playlists(playlists: &[Release]) -> usize {
     playlists
@@ -153,7 +107,7 @@ impl Data {
         let library = Library::global(cx).read(cx);
         let youtube = YoutubeLibrary::global(cx).read(cx);
         let since = stats::range_start(profile.range, Utc::now());
-        let account = account(&youtube, Services::global(cx).read(cx).current(cx));
+        let account = account(youtube, Services::global(cx).read(cx).current(cx));
         let (liked, playlists) = match account {
             Some(_) => (
                 youtube.liked().len(),
@@ -208,18 +162,7 @@ impl Data {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
-
     use super::*;
-
-    fn person(name: &str, handle: Option<&str>) -> AccountInfo {
-        AccountInfo {
-            name: name.into(),
-            handle: handle.map(str::to_owned),
-            avatar_url: Some("https://example.com/avatar.jpg".into()),
-            ..Default::default()
-        }
-    }
 
     fn playlist(id: &str) -> Release {
         Release {
@@ -227,53 +170,6 @@ mod tests {
             title: id.into(),
             ..Default::default()
         }
-    }
-
-    fn kept_here() -> Profile {
-        Profile {
-            display_name: "Local".into(),
-            username: "local".into(),
-            avatar_path: Some(PathBuf::from("/tmp/me.png")),
-            ..Default::default()
-        }
-    }
-
-    #[test]
-    fn shows_the_account_of_the_person_signed_in() {
-        let identity = Identity::resolve(Some(&person("Mira", Some("@mira_k"))), &kept_here());
-        assert_eq!(identity.name, "Mira");
-        assert_eq!(identity.username, "mira_k");
-        assert_eq!(
-            identity.avatar.as_deref(),
-            Some("https://example.com/avatar.jpg")
-        );
-        assert!(identity.on_youtube);
-    }
-
-    #[test]
-    fn an_account_without_a_handle_keeps_its_name_and_picture() {
-        let identity = Identity::resolve(Some(&person("Mira", None)), &kept_here());
-        assert_eq!(identity.name, "Mira");
-        assert_eq!(identity.username, "");
-        assert!(identity.avatar.is_some());
-        assert!(identity.on_youtube);
-    }
-
-    #[test]
-    fn keeps_the_profile_kept_here_without_an_account() {
-        let identity = Identity::resolve(None, &kept_here());
-        assert_eq!(identity.name, "Local");
-        assert_eq!(identity.username, "local");
-        assert_eq!(identity.avatar.as_deref(), Some("file:///tmp/me.png"));
-        assert!(!identity.on_youtube);
-    }
-
-    #[test]
-    fn the_account_counts_only_while_youtube_is_shown() {
-        let mut youtube = YoutubeLibrary::default();
-        youtube.with_account_for_tests(person("Mira", Some("@mira_k")), Vec::new(), Vec::new());
-        assert!(account(&youtube, MusicService::Youtube).is_some());
-        assert!(account(&youtube, MusicService::SoundCloud).is_none());
     }
 
     #[test]

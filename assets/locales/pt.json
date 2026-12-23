@@ -1369,6 +1369,9 @@
     "stat_playing": "Ouvindo",
     "stat_played": "Músicas reproduzidas",
     "open_on_youtube": "Abrir no YouTube Music",
+    "edit": {
+      "avatar_from_youtube": "O avatar vem do YouTube Music"
+    },
     "listening_to": "Ouvindo",
     "settings": "Configurações",
     "sign_out": "Sair",

@@ -1485,6 +1485,9 @@
     "stat_playing": "En écoute",
     "stat_played": "Titres écoutés",
     "open_on_youtube": "Ouvrir dans YouTube Music",
+    "edit": {
+      "avatar_from_youtube": "L'avatar vient de YouTube Music"
+    },
     "listening_to": "Écoute",
     "settings": "Paramètres",
     "sign_out": "Se déconnecter",

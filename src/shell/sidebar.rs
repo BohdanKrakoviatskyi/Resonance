@@ -14,7 +14,8 @@ use crate::{
     router::{Route, Router, navigate},
     state::{
         CachedTracks, Connectivity, Library, Modals, Profile, SidebarPrefs, Services, YoutubeAuth,
-        YoutubeLibrary, YoutubeStatus,
+        YoutubeLibrary,
+        profile::Identity,
     },
     theme::{self, ActiveTheme as _, radius},
     ui::{TOOLTIP_DELAY, UserAvatar, brand_mark, tooltip_box},
@@ -177,21 +178,11 @@ impl Sidebar {
 
     /// The avatar that opens the profile.
     fn profile_button(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let profile = Profile::global(cx);
-        let profile = profile.read(cx);
-        let account = match &YoutubeAuth::global(cx).read(cx).status {
-            YoutubeStatus::SignedIn(info) => Some(info.clone()),
-            _ => None,
-        };
-        let name = Some(profile.display_name.clone())
+        let identity = Identity::read(cx);
+        let name = Some(identity.name)
             .filter(|name| !name.is_empty())
-            .or_else(|| Some(profile.username.clone()).filter(|name| !name.is_empty()))
-            .or_else(|| account.as_ref().map(|info| info.name.clone()));
-        let url = profile
-            .avatar_path
-            .as_ref()
-            .map(|path| format!("file://{}", path.display()))
-            .or_else(|| account.and_then(|info| info.avatar_url.clone()));
+            .or_else(|| Some(identity.username).filter(|name| !name.is_empty()));
+        let url = identity.avatar;
         let mut avatar = UserAvatar::new()
             .size(px(40.))
             .radius(radius::CONTROL)
