@@ -1,9 +1,9 @@
 //! Port of `electron/main.ts` (the window) and `src/app/App.tsx` (startup and the root view).
 
 use gpui::{
-    App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render,
+    App, AppContext as _, Context, Entity, IntoElement, KeyBinding, ParentElement as _, Render,
     Styled as _, Subscription, TaskExt as _, TitlebarOptions, Window, WindowBackgroundAppearance,
-    WindowOptions, div, px, size,
+    WindowOptions, actions, div, px, size,
 };
 
 use crate::{
@@ -19,36 +19,73 @@ use crate::{
 const DEFAULT_WINDOW: (f32, f32) = (1200., 780.);
 const MIN_WINDOW: (f32, f32) = (1100., 705.);
 
+actions!(resonance_app, [Quit]);
+
+/// macOS apps outlive their windows: closing the window leaves the app in the Dock with the audio
+/// playing, and its icon opens the window again. Elsewhere closing the last window quits.
+fn keeps_running_without_windows(os: &str) -> bool {
+    os == "macos"
+}
+
+/// Cmd+Q quits the app through `on_app_quit`, as the Quit menu item of a Mac app would.
+fn bind_quit(cx: &mut App) {
+    cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
+    cx.on_action(|_: &Quit, cx| cx.quit());
+}
+
+/// The Dock icon was clicked, or the app was opened again: the window comes back.
+fn show_main_window(cx: &mut App) {
+    let main = cx
+        .windows()
+        .into_iter()
+        .find_map(|window| window.downcast::<Root>());
+    cx.activate(true);
+    match main {
+        Some(main) => {
+            let activated = main.update(cx, |_, window, _| {
+                window.activate_window();
+                window.refresh();
+            });
+            if let Err(error) = activated {
+                log::debug!("window: {error}");
+            }
+        }
+        None => open_main_window(cx),
+    }
+}
+
 pub fn run() -> anyhow::Result<()> {
     let http = ImageHttpClient::new()?;
-    gpui_platform::application()
+    let application = gpui_platform::application()
         .with_assets(Assets)
-        .with_http_client(http)
-        .run(|cx: &mut App| {
-            if let Err(error) = assets::load_fonts(cx) {
-                log::error!("fonts: {error}");
+        .with_http_client(http);
+    application.on_reopen(|cx| show_main_window(cx));
+    application.run(|cx: &mut App| {
+        if let Err(error) = assets::load_fonts(cx) {
+            log::error!("fonts: {error}");
+        }
+        let theme = Theme::resolve(state::stored_theme_mode(), cx.window_appearance());
+        cx.set_global(theme);
+        Router::init(cx);
+        state::init(cx);
+        crate::ui::init_text_input(cx);
+        crate::ui::init_toasts(cx);
+        crate::player::Player::init(cx);
+        crate::bridge::init(cx);
+        features::shortcuts::init(cx);
+        features::overlay::init(cx);
+        features::discord::init(cx);
+        cx.on_app_quit(|_| async { storage::flush() }).detach();
+        bind_quit(cx);
+        cx.on_window_closed(|cx, _| {
+            if !keeps_running_without_windows(std::env::consts::OS) && cx.windows().is_empty() {
+                cx.quit();
             }
-            let theme = Theme::resolve(state::stored_theme_mode(), cx.window_appearance());
-            cx.set_global(theme);
-            Router::init(cx);
-            state::init(cx);
-            crate::ui::init_text_input(cx);
-            crate::ui::init_toasts(cx);
-            crate::player::Player::init(cx);
-            crate::bridge::init(cx);
-            features::shortcuts::init(cx);
-            features::overlay::init(cx);
-            features::discord::init(cx);
-            cx.on_app_quit(|_| async { storage::flush() }).detach();
-            cx.on_window_closed(|cx, _| {
-                if cx.windows().is_empty() {
-                    cx.quit();
-                }
-            })
-            .detach();
-            open_main_window(cx);
-            cx.activate(true);
-        });
+        })
+        .detach();
+        open_main_window(cx);
+        cx.activate(true);
+    });
     Ok(())
 }
 
@@ -102,5 +139,33 @@ impl Render for Root {
             .font_family(font::SANS)
             .text_color(cx.colors().text_primary)
             .child(if edge_to_edge { frame } else { frame.rounded(radius::ITEM) })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::{AppContext as _, TestAppContext};
+
+    use super::{Quit, bind_quit, keeps_running_without_windows};
+    use crate::state::shortcut_matching::matches_shortcut;
+
+    #[test]
+    fn only_macos_keeps_running_without_windows() {
+        assert!(keeps_running_without_windows("macos"));
+        assert!(!keeps_running_without_windows("linux"));
+        assert!(!keeps_running_without_windows("windows"));
+    }
+
+    #[gpui::test]
+    fn cmd_q_quits(cx: &mut TestAppContext) {
+        cx.update(|cx| bind_quit(cx));
+        let keymap = cx.update(|cx| cx.key_bindings());
+        let bound = keymap.borrow().bindings_for_action(&Quit).any(|binding| {
+            binding
+                .keystrokes()
+                .iter()
+                .any(|keystroke| matches_shortcut(keystroke.inner(), "Command+Q"))
+        });
+        assert!(bound, "Cmd+Q is not bound to Quit");
     }
 }
