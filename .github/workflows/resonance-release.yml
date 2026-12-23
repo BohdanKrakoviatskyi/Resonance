@@ -89,14 +89,11 @@ jobs:
       - uses: swatinem/rust-cache@v2
         with:
           save-if: ${{ github.ref == 'refs/heads/v2' }}
-      # the tests need the same libraries as the build, so they run beside it rather than in a
-      # job of their own that installs all of them again
+      # the tests need the same libraries as the build, and the same release artifacts, so they
+      # run beside it rather than in a job of their own that compiles the tree a second time
       - name: Test
         if: matrix.name == 'linux-x64'
-        env:
-          # linking is quicker without debug information, and no other step wants it
-          CARGO_PROFILE_DEV_DEBUG: "0"
-        run: cargo test --locked
+        run: cargo test --release --locked
       - run: cargo build --release --locked
       - name: Package
         run: |
