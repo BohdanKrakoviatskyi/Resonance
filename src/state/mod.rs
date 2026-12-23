@@ -141,6 +141,7 @@ pub mod sidebar_prefs_store;
 pub mod soundcloud_store;
 pub mod updater_store;
 pub mod wave_prefs_store;
+pub mod youtube_library;
 pub mod youtube_sign_in_store;
 
 #[allow(unused_imports)]
@@ -173,6 +174,7 @@ pub use self::{
     soundcloud_store::{SoundCloudAuth, SoundCloudStatus},
     updater_store::Updater,
     wave_prefs_store::WavePrefs,
+    youtube_library::{YoutubeLibrary, YoutubeLibraryEvent},
     youtube_sign_in_store::{SignInReason, YoutubeAuth, YoutubeAuthEvent, YoutubeStatus},
 };
 
@@ -218,6 +220,7 @@ pub fn init(cx: &mut App) {
     youtube_sign_in_store::init(cx);
     soundcloud_store::init(cx);
     account_likes::init(cx);
+    youtube_library::init(cx);
     services::init(cx);
     local_library_store::init(cx);
     cached_tracks_store::init(cx);

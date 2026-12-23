@@ -6,7 +6,7 @@ use super::PlaylistPage;
 use crate::{
     i18n::t,
     innertube::Error,
-    state::{AccountLikes, Services},
+    state::{AccountLikes, MusicService, Services, YoutubeLibrary},
     theme::ActiveTheme as _,
     ui::{Button, Spinner},
 };
@@ -27,13 +27,22 @@ impl PlaylistPage {
         }
         let source = Services::global(cx).read(cx).current(cx);
         source.account(cx)?;
-        let likes = AccountLikes::global(cx);
-        let likes = likes.read(cx).of(source);
+        let (loading, error) = match source {
+            MusicService::Youtube => {
+                let library = YoutubeLibrary::global(cx);
+                let library = library.read(cx);
+                (library.is_loading(), library.error().cloned())
+            }
+            MusicService::SoundCloud => {
+                let likes = AccountLikes::global(cx);
+                let likes = likes.read(cx).of(source);
+                (likes.is_loading(), likes.error.clone())
+            }
+        };
         let column = div().flex().flex_col().items_center().gap(px(12.));
-        if likes.is_loading() {
+        if loading {
             return Some(column.child(Spinner::new().size(px(28.))));
         }
-        let error = likes.error.clone();
         let colors = cx.colors();
         let Some(error) = error else {
             return Some(

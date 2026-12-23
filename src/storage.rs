@@ -48,6 +48,64 @@ pub fn data_dir() -> PathBuf {
         .join("liner-gpui")
 }
 
+fn app_data_root_dir() -> PathBuf {
+    #[cfg(target_os = "windows")]
+    if let Some(appdata) = std::env::var_os("APPDATA") {
+        return PathBuf::from(appdata).join("Resonance");
+    }
+    if let Some(home) = std::env::var_os("HOME") {
+        return PathBuf::from(home).join(".resonance");
+    }
+    std::env::temp_dir().join("Resonance")
+}
+
+fn user_app_support_dir() -> PathBuf {
+    if let Some(dir) = std::env::var_os("BSC_DATA_DIR") {
+        return PathBuf::from(dir);
+    }
+    #[cfg(target_os = "windows")]
+    if let Some(appdata) = std::env::var_os("APPDATA") {
+        return PathBuf::from(appdata).join("Resonance");
+    }
+    #[cfg(target_os = "macos")]
+    if let Some(home) = std::env::var_os("HOME") {
+        return PathBuf::from(home)
+            .join("Library")
+            .join("Application Support")
+            .join("Resonance");
+    }
+    if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME") {
+        return PathBuf::from(xdg).join("Resonance");
+    }
+    if let Some(home) = std::env::var_os("HOME") {
+        return PathBuf::from(home).join(".config").join("Resonance");
+    }
+    app_data_root_dir()
+}
+
+fn legacy_auth_paths() -> Vec<PathBuf> {
+    let mut paths = vec![
+        user_app_support_dir().join("ytmusic-auth.json"),
+        app_data_root_dir().join("ytmusic-auth.json"),
+    ];
+    if let Some(home) = std::env::var_os("HOME") {
+        let home = PathBuf::from(home);
+        paths.push(home.join("Library/Application Support/Resonance/ytmusic-auth.json"));
+        paths.push(home.join(".config/Resonance/ytmusic-auth.json"));
+    }
+    paths
+}
+
+/// The current session file followed by the paths the Tauri app wrote it to.
+pub fn auth_paths(current: PathBuf) -> Vec<PathBuf> {
+    let mut paths = vec![current];
+    // tests must not read the listener's own Tauri session
+    if !cfg!(test) {
+        paths.extend(legacy_auth_paths());
+    }
+    paths
+}
+
 fn file(dir: &Path, key: &str) -> PathBuf {
     let name: String = key
         .chars()
@@ -152,5 +210,29 @@ fn write(storage: &Storage, key: &str) {
     let temporary = path.with_extension("tmp");
     if let Err(error) = fs::write(&temporary, raw).and_then(|()| fs::rename(&temporary, &path)) {
         log::error!("cannot write {key}: {error}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn auth_paths_start_with_the_current_session() {
+        let current = PathBuf::from("/current/ytmusic-auth.json");
+        assert_eq!(auth_paths(current.clone()), vec![current]);
+    }
+
+    #[test]
+    fn legacy_auth_paths_match_the_tauri_app_locations() {
+        let paths = legacy_auth_paths();
+        if let Some(home) = std::env::var_os("HOME") {
+            let home = PathBuf::from(home);
+            assert!(paths.contains(
+                &home.join("Library/Application Support/Resonance/ytmusic-auth.json")
+            ));
+            assert!(paths.contains(&home.join(".resonance/ytmusic-auth.json")));
+            assert!(paths.contains(&home.join(".config/Resonance/ytmusic-auth.json")));
+        }
     }
 }

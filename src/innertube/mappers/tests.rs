@@ -7,7 +7,10 @@ use serde_json::{Value, json};
 use super::{
     artist::map_artist_details,
     audio_variant::*,
-    collection::{map_album_details, map_browse_tracks, track_count_from},
+    collection::{
+        map_album_details, map_browse_tracks, map_browse_tracks_occurrences, map_playlist_details,
+        map_playlist_details_with, track_count_from,
+    },
     plays::parse_play_count,
     queue::{get_queue_items, map_radio_track},
     search::{map_innertube_search_result, map_search_response},
@@ -411,5 +414,128 @@ fn maps_two_row_cards_and_shelves() {
     assert_eq!(
         map_shelf(&json!({ "musicTastebuilderShelfRenderer": {} })),
         None
+    );
+}
+
+fn playlist_row(video_id: &str, set_video_id: Option<&str>) -> Value {
+    let mut data = json!({ "videoId": video_id });
+    if let Some(set_video_id) = set_video_id {
+        data["setVideoId"] = json!(set_video_id);
+    }
+    json!({ "musicResponsiveListItemRenderer": {
+        "playlistItemData": data,
+        "flexColumns": [column(json!([text("Song")]))],
+    } })
+}
+
+#[test]
+fn reads_set_video_id_from_playlist_data_and_menu_actions() {
+    let direct = playlist_row("AAAAAAAAAAA", Some("ITEM_1"));
+    let track = map_innertube_track(&direct, &[]).unwrap();
+    assert_eq!(track.set_video_id.as_deref(), Some("ITEM_1"));
+    let encoded = serde_json::to_value(&track).unwrap();
+    assert_eq!(encoded["setVideoId"], "ITEM_1");
+    let decoded: Track = serde_json::from_value(encoded).unwrap();
+    assert_eq!(decoded.set_video_id.as_deref(), Some("ITEM_1"));
+
+    let menu = json!({ "musicResponsiveListItemRenderer": {
+        "playlistItemData": { "videoId": "AAAAAAAAAAA" },
+        "flexColumns": [column(json!([text("Song")]))],
+        "menu": { "menuRenderer": { "items": [{
+            "menuServiceItemRenderer": {
+                "serviceEndpoint": { "playlistEditEndpoint": {
+                    "actions": [{ "setVideoId": " ITEM_2 " }]
+                } }
+            }
+        }] } },
+    } });
+    assert_eq!(
+        map_innertube_track(&menu, &[])
+            .unwrap()
+            .set_video_id
+            .as_deref(),
+        Some("ITEM_2")
+    );
+
+    let nested = json!({ "musicResponsiveListItemRenderer": {
+        "playlistItemData": { "videoId": "AAAAAAAAAAA" },
+        "flexColumns": [column(json!([text("Song")]))],
+        "menu": { "menuRenderer": { "items": [{
+            "menuServiceItemRenderer": {
+                "menuServiceItemRenderer": {
+                    "serviceEndpoint": { "playlistEditEndpoint": {
+                        "actions": [{ "setVideoId": "ITEM_3" }]
+                    } }
+                }
+            }
+        }] } },
+    } });
+    assert_eq!(
+        map_innertube_track(&nested, &[])
+            .unwrap()
+            .set_video_id
+            .as_deref(),
+        Some("ITEM_3")
+    );
+
+    let fallback = json!({ "musicResponsiveListItemRenderer": {
+        "playlistItemData": { "videoId": "AAAAAAAAAAA", "setVideoId": "  " },
+        "flexColumns": [column(json!([text("Song")]))],
+        "menu": { "menuRenderer": { "items": [
+            { "menuServiceItemRenderer": { "serviceEndpoint": { "playlistEditEndpoint": {
+                "actions": [{ "setVideoId": " " }]
+            } } } },
+            { "menuServiceItemRenderer": { "serviceEndpoint": { "playlistEditEndpoint": {
+                "actions": [{ "setVideoId": "ITEM_4" }]
+            } } } },
+        ] } },
+    } });
+    assert_eq!(
+        map_innertube_track(&fallback, &[])
+            .unwrap()
+            .set_video_id
+            .as_deref(),
+        Some("ITEM_4")
+    );
+
+    let plain = playlist_row("AAAAAAAAAAA", None);
+    assert_eq!(map_innertube_track(&plain, &[]).unwrap().set_video_id, None);
+    let blank = playlist_row("AAAAAAAAAAA", Some("  "));
+    assert_eq!(map_innertube_track(&blank, &[]).unwrap().set_video_id, None);
+}
+
+#[test]
+fn keeps_duplicate_playlist_rows_only_when_asked() {
+    let body = json!({
+        "header": { "musicResponsiveHeaderRenderer": { "title": { "runs": [text("Mix")] } } },
+        "contents": { "musicPlaylistShelfRenderer": { "contents": [
+            playlist_row("AAAAAAAAAAA", Some("ITEM_1")),
+            playlist_row("AAAAAAAAAAA", Some("ITEM_2")),
+        ] } },
+    });
+    let deduped = map_browse_tracks(&body, &[], false);
+    assert_eq!(deduped.len(), 1);
+    assert_eq!(deduped[0].set_video_id.as_deref(), Some("ITEM_1"));
+
+    let all = map_browse_tracks_occurrences(&body, &[], false);
+    let entries: Vec<_> = all
+        .iter()
+        .map(|track| (track.id.as_str(), track.set_video_id.as_deref()))
+        .collect();
+    assert_eq!(
+        entries,
+        [
+            ("AAAAAAAAAAA", Some("ITEM_1")),
+            ("AAAAAAAAAAA", Some("ITEM_2")),
+        ]
+    );
+
+    let playlist = map_playlist_details("PLx", &body).unwrap();
+    assert_eq!(playlist.tracks.len(), 1);
+    let with_occurrences = map_playlist_details_with("PLx", &body, true).unwrap();
+    assert_eq!(with_occurrences.tracks.len(), 2);
+    assert_eq!(
+        with_occurrences.tracks[1].set_video_id.as_deref(),
+        Some("ITEM_2")
     );
 }

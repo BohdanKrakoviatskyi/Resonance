@@ -4,6 +4,9 @@
 
 pub(super) mod web;
 
+#[allow(unused_imports)]
+pub use web::{edit_playlist, set_song_liked};
+
 use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};

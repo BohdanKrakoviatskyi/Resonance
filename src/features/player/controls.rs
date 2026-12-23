@@ -16,7 +16,7 @@ use crate::{
     i18n::{t, t_with},
     models::Track,
     player::{Player, PlayerStatus, Repeat, equalizer::is_eq_active},
-    state::{AccountLikes, Library, is_liked},
+    state::{AccountLikes, Library, YoutubeLibrary, is_liked},
     theme::{self, ActiveTheme, radius},
     ui::{
         Spinner, ToastOptions, ToastVariant, ToggleSwitch, TooltipExt as _, control_focus,
@@ -100,6 +100,7 @@ pub struct ControlButton {
     badge: Option<Hsla>,
     tooltip: Option<SharedString>,
     on_click: Option<Handler>,
+    disabled: bool,
 }
 
 impl ControlButton {
@@ -119,6 +120,7 @@ impl ControlButton {
             badge: None,
             tooltip: None,
             on_click: None,
+            disabled: false,
         }
     }
 
@@ -142,6 +144,11 @@ impl ControlButton {
 
     pub fn tooltip(mut self, text: impl Into<SharedString>) -> Self {
         self.tooltip = Some(text.into());
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
         self
     }
 
@@ -172,6 +179,7 @@ impl RenderOnce for ControlButton {
             Some(false) => look.off_opacity,
             None => look.opacity,
         };
+        let opacity = if self.disabled { opacity * 0.5 } else { opacity };
         let hover_color = if on { color } else { look.hover_color };
         let group = SharedString::from("player-control");
         let icon = div()
@@ -204,7 +212,7 @@ impl RenderOnce for ControlButton {
             .w(look.width)
             .h(look.height)
             .rounded(radius::CONTROL)
-            .cursor_pointer()
+            .when(!self.disabled, |b| b.cursor_pointer())
             .opacity(opacity)
             .track_focus(&focus)
             .when_some(self.fill, |b, fill| b.bg(fill))
@@ -221,7 +229,7 @@ impl RenderOnce for ControlButton {
                 window.prevent_default();
                 cx.stop_propagation();
             })
-            .when_some(self.on_click, |b, handler| {
+            .when_some(self.on_click.filter(|_| !self.disabled), |b, handler| {
                 b.on_click(move |event, window, cx| {
                     cx.stop_propagation();
                     handler(event, window, cx);
@@ -310,8 +318,13 @@ pub fn repeat_button(
         .on_click(|_, _, cx| Player::global(cx).update(cx, |p, cx| p.cycle_repeat(cx)))
 }
 
-/// Likes or unlikes a track in the player. The like of an account stays: it is only shown here.
+/// Likes or unlikes a track in the player. YouTube Music changes the account when the web
+/// session can; other account likes stay read-only.
 pub fn press_like(track: Track, cx: &mut App) {
+    if !track.is_local() && !track.is_soundcloud() && YoutubeLibrary::can_mutate() {
+        YoutubeLibrary::global(cx).update(cx, |library, cx| library.toggle_like(track, cx));
+        return;
+    }
     let account = AccountLikes::global(cx).read(cx).liking(&track.id);
     Library::global(cx).update(cx, |library, cx| match account {
         Some(_) => library.set_liked(track, false, cx),
@@ -350,10 +363,13 @@ pub fn like_button(
     } else {
         "icons/mingcute/heart-line.svg"
     };
+    let pending = YoutubeLibrary::global(cx).read(cx).is_liking(&track.id);
     let track = track.clone();
-    ControlButton::new(id, icon, icon_size, look).on_click(move |_, _, cx| {
-        press_like(track.clone(), cx);
-    })
+    ControlButton::new(id, icon, icon_size, look)
+        .disabled(pending)
+        .on_click(move |_, _, cx| {
+            press_like(track.clone(), cx);
+        })
 }
 
 /// The background of a toggle whose popup is open or whose effect is on.

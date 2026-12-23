@@ -5,7 +5,7 @@
 
 use std::{
     collections::HashMap,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::LazyLock,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -95,14 +95,22 @@ fn path() -> PathBuf {
     storage::data_dir().join(SESSION_FILE)
 }
 
+fn read_from(path: &Path) -> Option<Stored> {
+    storage::read_private(path).filter(|stored: &Stored| {
+        // a file without the signing cookie signs nobody in
+        stored.cookies().is_some()
+    })
+}
+
+fn read_first(paths: &[PathBuf]) -> Option<Stored> {
+    paths.iter().find_map(|path| read_from(path))
+}
+
 fn with_state<T>(work: impl FnOnce(&mut State) -> T) -> T {
     let mut state = STATE.lock();
     if !state.loaded {
         state.loaded = true;
-        state.stored = storage::read_private(&path()).filter(|stored: &Stored| {
-            // a file without the signing cookie signs nobody in
-            stored.cookies().is_some()
-        });
+        state.stored = read_first(&storage::auth_paths(path()));
     }
     work(&mut state)
 }
@@ -274,5 +282,23 @@ mod tests {
         assert_eq!(cookie("A=1; B=x=y ;C=", "b"), Some("x=y"));
         assert_eq!(cookie("A=1; B=x=y ;C=", "C"), None);
         assert_eq!(cookie("AB=1", "B"), None);
+    }
+
+    #[test]
+    fn reads_a_legacy_session_when_the_current_one_is_absent() {
+        let dir = std::env::temp_dir();
+        let current = dir.join(format!("ytmusic-session-current-{}.json", std::process::id()));
+        let legacy = dir.join(format!("ytmusic-session-legacy-{}.json", std::process::id()));
+        let _ = std::fs::remove_file(&current);
+        let body = serde_json::json!({ "headers": { "Cookie": "a=b; __Secure-3PAPISID=secret" } });
+        std::fs::write(&legacy, body.to_string()).unwrap();
+        let stored = read_first(&[current.clone(), legacy.clone()]).unwrap();
+        assert_eq!(stored.cookies(), Some("a=b; __Secure-3PAPISID=secret"));
+        let unsigned = serde_json::json!({ "headers": { "Cookie": "a=b" } });
+        std::fs::write(&current, unsigned.to_string()).unwrap();
+        let stored = read_first(&[current.clone(), legacy.clone()]).unwrap();
+        assert_eq!(stored.cookies(), Some("a=b; __Secure-3PAPISID=secret"));
+        std::fs::remove_file(&current).unwrap();
+        std::fs::remove_file(&legacy).unwrap();
     }
 }

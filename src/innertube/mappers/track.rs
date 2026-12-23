@@ -12,7 +12,7 @@ use super::{
     thumbnail::{cover_from_thumbnail, video_thumbnail_cover},
 };
 use crate::{
-    innertube::json::{items, object, record, str_of},
+    innertube::json::{items, object, record, str_of, walk_records},
     models::{Track, TrackArtist},
 };
 
@@ -118,6 +118,41 @@ fn video_id<'a>(renderer: &'a Value, title_run: Option<&'a Value>) -> Option<&'a
         .or_else(|| watch_video_id(renderer.get("navigationEndpoint")))
 }
 
+fn set_video_id(renderer: &Value) -> Option<String> {
+    if let Some(id) = object(renderer, "playlistItemData")
+        .and_then(|data| str_of(data, "setVideoId"))
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+    {
+        return Some(id.to_owned());
+    }
+    let mut items = Vec::new();
+    walk_records(renderer, &mut |record| {
+        if let Some(item) = record.get("menuServiceItemRenderer") {
+            items.push(item);
+        }
+        false
+    });
+    items.into_iter().find_map(|item| {
+        let actions = item
+            .pointer("/serviceEndpoint/playlistEditEndpoint/actions")
+            .or_else(|| {
+                item.pointer(
+                    "/menuServiceItemRenderer/serviceEndpoint/playlistEditEndpoint/actions",
+                )
+            })
+            .and_then(Value::as_array)?;
+        actions.iter().find_map(|action| {
+            action
+                .get("setVideoId")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|id| !id.is_empty())
+                .map(str::to_owned)
+        })
+    })
+}
+
 fn segment_text(segment: &[&Value]) -> String {
     let joined: String = segment
         .iter()
@@ -217,6 +252,7 @@ pub fn map_innertube_track(raw: &Value, fallback_artists: &[TrackArtist]) -> Opt
 
     Some(Track {
         id: id.to_owned(),
+        set_video_id: set_video_id(renderer),
         title,
         artists,
         album,

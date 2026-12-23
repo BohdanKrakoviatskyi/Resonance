@@ -9,7 +9,7 @@ use crate::{
     models::Track,
     player::Player,
     state::{
-        CachedTracks, HiddenKind, Library, Modal, Modals,
+        CachedTracks, HiddenKind, Library, Modal, Modals, YoutubeLibrary,
         hidden_store::is_hidden_track,
         lyrics_library,
         modal_store::{LibraryItemDetail, RemovePlaylistDetail},
@@ -306,32 +306,52 @@ pub fn song_menu_items_with(
 
     match playlist {
         Some(playlist) if !local => {
-            let detail = RemovePlaylistDetail {
-                track_id: track.id.clone(),
-                playlist_item_id: playlist
-                    .item_id
-                    .as_ref()
-                    .map(|id| id.to_string())
-                    .or_else(|| track.playlist_item_id.clone()),
-                track_title: track.title.clone(),
-                track_artists: track.artists_line(),
-                track_cover_url: track.cover_url().to_owned(),
-                playlist_id: Some(playlist.id.to_string()),
-                playlist_title: Some(playlist.title.to_string()),
-            };
-            items.push(
-                item(
-                    "remove-from-playlist",
-                    "common.remove_from_playlist",
-                    "icons/lu/lu-trash2.svg",
-                )
-                .danger(true)
-                .on_click(move |_, cx| {
-                    Modals::global(cx).update(cx, |modals, cx| {
-                        modals.show(Modal::RemoveFromPlaylist(detail.clone()), cx)
-                    });
-                }),
-            );
+            if YoutubeLibrary::global(cx).read(cx).is_account_playlist(&playlist.id) {
+                if YoutubeLibrary::can_mutate() {
+                    let playlist_id = playlist.id.to_string();
+                    let track = track.clone();
+                    items.push(
+                        item(
+                            "remove-from-playlist",
+                            "common.remove_from_playlist",
+                            "icons/lu/lu-trash2.svg",
+                        )
+                        .danger(true)
+                        .on_click(move |_, cx| {
+                            YoutubeLibrary::global(cx).update(cx, |library, cx| {
+                                library.edit_playlist_track(&playlist_id, track.clone(), false, cx);
+                            });
+                        }),
+                    );
+                }
+            } else {
+                let detail = RemovePlaylistDetail {
+                    track_id: track.id.clone(),
+                    playlist_item_id: playlist
+                        .item_id
+                        .as_ref()
+                        .map(|id| id.to_string())
+                        .or_else(|| track.playlist_item_id.clone()),
+                    track_title: track.title.clone(),
+                    track_artists: track.artists_line(),
+                    track_cover_url: track.cover_url().to_owned(),
+                    playlist_id: Some(playlist.id.to_string()),
+                    playlist_title: Some(playlist.title.to_string()),
+                };
+                items.push(
+                    item(
+                        "remove-from-playlist",
+                        "common.remove_from_playlist",
+                        "icons/lu/lu-trash2.svg",
+                    )
+                    .danger(true)
+                    .on_click(move |_, cx| {
+                        Modals::global(cx).update(cx, |modals, cx| {
+                            modals.show(Modal::RemoveFromPlaylist(detail.clone()), cx)
+                        });
+                    }),
+                );
+            }
         }
         _ => {
             if let Some(remove) = extras.remove_from_queue {

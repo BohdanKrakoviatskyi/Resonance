@@ -16,7 +16,7 @@ use super::{
     track_tools::{SortOption, matches, search_empty, search_field, sort_options, sorted_order},
 };
 use crate::{
-    features::{artist::ArtistAvatar, home::daily_mix, player::SongCard},
+    features::{artist::ArtistAvatar, home::daily_mix, player::{PlaylistRef, SongCard}},
     i18n::t,
     innertube::{self, catalog},
     models::{CollectionDetails, Track, TrackArtist},
@@ -25,7 +25,7 @@ use crate::{
     runtime,
     soundcloud::account::is_soundcloud_id,
     state::{
-        Library, Modal, Modals, SavedKind,
+        Library, Modal, Modals, SavedKind, YoutubeLibrary,
         library::is_personal_youtube_system_playlist,
         modal_store::{AlbumDetail, LibraryItemDetail, RemoveLibraryDetail},
         share_store::{ShareKind, SharedItem, open_share},
@@ -73,7 +73,7 @@ pub struct CollectionPage {
     added: Option<Task<()>>,
     /// The data arrived after the skeleton: fade it in.
     faded: bool,
-    _subscriptions: [Subscription; 3],
+    _subscriptions: [Subscription; 4],
 }
 
 impl CollectionPage {
@@ -93,6 +93,9 @@ impl CollectionPage {
         let page = cx.weak_entity();
         let subscriptions = [
             cx.observe(&Library::global(cx), |_, _, cx| cx.notify()),
+            cx.observe(&YoutubeLibrary::global(cx), |this: &mut Self, _, cx| {
+                this.apply_youtube_library(cx);
+            }),
             cx.subscribe_in(
                 &input,
                 window,
@@ -176,6 +179,10 @@ impl CollectionPage {
 
     fn reload(&mut self, cx: &mut Context<Self>) {
         self.error = None;
+        if self.kind == CollectionKind::Playlist && self.is_youtube_account_playlist(cx) {
+            self.reload_youtube_playlist(cx);
+            return;
+        }
         // a local mix: nothing to ask for
         if self.kind == CollectionKind::Playlist && self.id.starts_with("daily-mix-") {
             match local_mix(&self.id) {
@@ -218,6 +225,105 @@ impl CollectionPage {
             })
             .ok();
         }));
+        cx.notify();
+    }
+
+    fn is_youtube_account_playlist(&self, cx: &gpui::App) -> bool {
+        self.kind == CollectionKind::Playlist
+            && YoutubeLibrary::global(cx).read(cx).is_account_playlist(&self.id)
+    }
+
+    fn details_from_library(&self, cx: &gpui::App) -> CollectionDetails {
+        let library = YoutubeLibrary::global(cx);
+        let library = library.read(cx);
+        let playlist = library.playlist(&self.id);
+        let tracks = library
+            .tracks_for(&self.id)
+            .map(<[Track]>::to_vec)
+            .unwrap_or_default();
+        CollectionDetails {
+            id: self.id.to_string(),
+            title: playlist
+                .map(|playlist| playlist.title.clone())
+                .unwrap_or_default(),
+            artists: playlist
+                .map(|playlist| playlist.artists.clone())
+                .unwrap_or_default(),
+            author: playlist.and_then(|playlist| {
+                playlist
+                    .artists
+                    .first()
+                    .map(|artist| artist.name.clone())
+            }),
+            cover: playlist.and_then(|playlist| playlist.cover.clone()),
+            track_count: Some(tracks.len() as u32),
+            tracks,
+            ..Default::default()
+        }
+    }
+
+    fn apply_youtube_library(&mut self, cx: &mut Context<Self>) {
+        if self.kind != CollectionKind::Playlist {
+            return;
+        }
+        let library = YoutubeLibrary::global(cx);
+        let (is_account, tracks, error, loading) = {
+            let lib = library.read(cx);
+            (
+                lib.is_account_playlist(&self.id),
+                lib.tracks_for(&self.id).map(<[Track]>::to_vec),
+                lib.playlist_error(&self.id).cloned(),
+                lib.is_playlist_loading(&self.id),
+            )
+        };
+        if !is_account {
+            return;
+        }
+        self.load = None;
+        if let Some(tracks) = tracks {
+            let mut details = self.details_from_library(cx);
+            details.tracks = tracks;
+            self.show(Arc::new(details));
+            self.error = None;
+        } else if let Some(error) = error {
+            if self.data.is_none() {
+                self.error = Some(error);
+            }
+        } else if !loading {
+            library.update(cx, |library, cx| {
+                library.ensure_playlist_tracks(&self.id, false, cx);
+            });
+        }
+        cx.notify();
+    }
+
+    fn reload_youtube_playlist(&mut self, cx: &mut Context<Self>) {
+        self.load = None;
+        let library = YoutubeLibrary::global(cx);
+        let (tracks, error, loading) = {
+            let lib = library.read(cx);
+            (
+                lib.tracks_for(&self.id).map(<[Track]>::to_vec),
+                lib.playlist_error(&self.id).cloned(),
+                lib.is_playlist_loading(&self.id),
+            )
+        };
+        let has_tracks = tracks.is_some();
+        let retry = error.is_some();
+        if let Some(tracks) = tracks {
+            let mut details = self.details_from_library(cx);
+            details.tracks = tracks;
+            self.show(Arc::new(details));
+        } else if let Some(error) = error {
+            if self.data.is_none() {
+                self.error = Some(error);
+            }
+        }
+        if !loading {
+            library.update(cx, |library, cx| {
+                library.ensure_playlist_tracks(&self.id, has_tracks || retry, cx);
+            });
+        }
         cx.notify();
     }
 
@@ -696,6 +802,8 @@ impl CollectionPage {
         }
 
         let album = self.kind == CollectionKind::Album;
+        let youtube_playlist = self.is_youtube_account_playlist(cx);
+        let playlist_title = self.title();
         let rows: Vec<_> = self.visible[start..end.max(start)]
             .iter()
             .map(|&ix| {
@@ -705,6 +813,13 @@ impl CollectionPage {
                     SharedString::from(format!("collection-track-{ix}-{}", track.id)),
                     track.clone(),
                 );
+                if youtube_playlist {
+                    card = card.playlist(PlaylistRef {
+                        id: self.id.clone(),
+                        item_id: track.playlist_item_id.clone().map(Into::into),
+                        title: playlist_title.clone(),
+                    });
+                }
                 if album {
                     card = card.track_number(ix as u32 + 1);
                 }
