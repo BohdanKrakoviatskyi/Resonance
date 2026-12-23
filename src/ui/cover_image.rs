@@ -31,6 +31,8 @@ impl Asset for CoverAsset {
     type Source = CoverKey;
     type Output = Result<Arc<RenderImage>, Arc<anyhow::Error>>;
 
+    // the trait needs a `Send + 'static` future; an `async fn` would capture `&mut App`
+    #[allow(clippy::manual_async_fn)]
     fn load(key: CoverKey, _: &mut App) -> impl Future<Output = Self::Output> + Send + 'static {
         async move { load_cover(key).await.map_err(Arc::new) }
     }

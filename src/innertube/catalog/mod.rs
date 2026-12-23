@@ -4,6 +4,8 @@
 pub mod artist_score;
 pub mod artist_title;
 pub mod artists;
+// the module name matches the upstream `catalog` it ports; renaming it would churn every path
+#[allow(clippy::module_inception)]
 pub mod catalog;
 pub mod channel_uploads;
 pub mod collections;

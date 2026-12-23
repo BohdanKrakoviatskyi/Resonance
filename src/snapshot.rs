@@ -9,7 +9,7 @@ use std::{
 use gpui::{
     AnyWindowHandle, App, AppContext as _, Context, Entity, HeadlessAppContext, IntoElement,
     Keystroke, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _,
-    PlatformInput, Render, ScrollDelta, ScrollWheelEvent, Styled as _, Window, WindowAppearance,
+    PlatformInput, Render, ScrollDelta, ScrollEvent, Styled as _, Window, WindowAppearance,
     div, point, px, size,
 };
 
@@ -171,7 +171,7 @@ impl Snapshot {
 
     pub fn scroll(&mut self, x: f32, y: f32, dy: f32) {
         self.hover(x, y);
-        self.send(PlatformInput::Scroll(ScrollWheelEvent {
+        self.send(PlatformInput::Scroll(ScrollEvent {
             position: point(px(x), px(y)),
             delta: ScrollDelta::Pixels(point(px(0.), px(dy))),
             ..Default::default()

@@ -150,7 +150,7 @@ impl Prepared {
             codec,
             mime_type: Some(mime_type),
             bitrate: Some(stream.bitrate as u64),
-            itag: Some(stream.itag as u32),
+            itag: Some(stream.itag),
             content_length: (content_length > 0).then_some(content_length),
             requested_at_ms,
             expires_at_ms,

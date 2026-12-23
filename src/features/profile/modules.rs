@@ -188,6 +188,8 @@ fn track_cover(url: &str, side: f32, cx: &App) -> gpui::Div {
 
 impl ProfileModal {
     /// A row of the top and recent lists.
+    // a render row carries its whole context; a struct around it would add a layer without clarity
+    #[allow(clippy::too_many_arguments)]
     fn track_row(
         &self,
         list: &'static str,

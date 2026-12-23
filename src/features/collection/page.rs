@@ -314,10 +314,8 @@ impl CollectionPage {
             let mut details = self.details_from_library(cx);
             details.tracks = tracks;
             self.show(Arc::new(details));
-        } else if let Some(error) = error {
-            if self.data.is_none() {
-                self.error = Some(error);
-            }
+        } else if let Some(error) = error && self.data.is_none() {
+            self.error = Some(error);
         }
         if !loading {
             library.update(cx, |library, cx| {

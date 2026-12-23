@@ -592,8 +592,11 @@ mod tests {
         innertube::audio::clear_state();
     }
 
+    /// `(offset, bytes)` of every write.
+    type Writes = Arc<Mutex<Vec<(u64, Vec<u8>)>>>;
+
     struct RecordingSink {
-        writes: Arc<Mutex<Vec<(u64, Vec<u8>)>>>,
+        writes: Writes,
         finished: Arc<Mutex<Option<bool>>>,
     }
 

@@ -61,6 +61,7 @@ fn parse_hex(hex: &str) -> u32 {
 }
 
 type ChangeHandler = Rc<dyn Fn(SharedString, &mut Window, &mut App)>;
+type CommitHandler = Rc<dyn Fn(Hsv, &mut Window, &mut App)>;
 
 /// A color picker field; values are `#RRGGBB`.
 #[derive(IntoElement)]
@@ -103,7 +104,7 @@ impl RenderOnce for ColorField {
         let hsv = *state.read(cx);
         let ring = cx.colors().text_primary.opacity(0.5);
 
-        let commit: Rc<dyn Fn(Hsv, &mut Window, &mut App)> = {
+        let commit: CommitHandler = {
             let (state, on_change) = (state.clone(), self.on_change.clone());
             Rc::new(move |next, window, cx| {
                 state.update(cx, |hsv, cx| {

@@ -36,6 +36,8 @@ const WAITING_GRACE: Duration = Duration::from_millis(300);
 const RECOVERY_HOLD_MS: u64 = 3000;
 
 /// What listeners (history, toasts) hear about.
+// boxing `Track` would change the public event shape for no runtime gain here
+#[allow(clippy::large_enum_variant)]
 #[derive(Clone, Debug)]
 pub enum PlayerEvent {
     TrackStarted(Track),

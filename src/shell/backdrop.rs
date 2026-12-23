@@ -175,7 +175,7 @@ fn mask_alpha(at: f32) -> f32 {
 fn pixels_of(image: &RenderImage) -> Option<RgbaImage> {
     let size = image.size(0);
     let mut bytes = image.as_bytes(0)?.to_vec();
-    for pixel in bytes.chunks_exact_mut(4) {
+    for pixel in bytes.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
     }
     RgbaImage::from_raw(size.width.0 as u32, size.height.0 as u32, bytes)

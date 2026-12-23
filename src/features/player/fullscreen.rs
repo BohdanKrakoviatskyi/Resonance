@@ -28,6 +28,9 @@ use crate::{
     util::ease::cubic_bezier,
 };
 
+/// Runs when Escape is pressed over the player.
+type EscapeHandler = Rc<dyn Fn(&mut Window, &mut App)>;
+
 const SLIDE: Duration = Duration::from_millis(280);
 /// The close and lyrics notches leave after this long without the pointer moving.
 const IDLE: Duration = Duration::from_secs(3);
@@ -384,7 +387,7 @@ fn frame_glass() -> impl IntoElement {
 impl Render for FullscreenPlayer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let layer = use_layer("fullscreen-player-layer".into(), window, cx);
-        let escape: Option<Rc<dyn Fn(&mut Window, &mut App)>> = self
+        let escape: Option<EscapeHandler> = self
             .open
             .then(|| Rc::new(|_: &mut Window, cx: &mut App| close(cx)) as _);
         sync_layer(&layer, escape, cx);

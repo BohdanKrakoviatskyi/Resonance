@@ -35,6 +35,8 @@ impl Asset for PhotoLuminance {
     type Source = SharedString;
     type Output = f32;
 
+    // the trait needs a `Send + 'static` future; an `async fn` would capture `&mut App`
+    #[allow(clippy::manual_async_fn)]
     fn load(url: SharedString, _: &mut App) -> impl Future<Output = f32> + Send + 'static {
         async move { luminance(url.to_string()).await.unwrap_or(0.35) }
     }
@@ -61,6 +63,8 @@ impl Asset for Photo {
     type Source = SharedString;
     type Output = Option<Arc<RenderImage>>;
 
+    // the trait needs a `Send + 'static` future; an `async fn` would capture `&mut App`
+    #[allow(clippy::manual_async_fn)]
     fn load(url: SharedString, _: &mut App) -> impl Future<Output = Self::Output> + Send + 'static {
         async move { photo(url.to_string()).await.ok() }
     }
@@ -86,6 +90,8 @@ impl Asset for BlurredPhoto {
     type Source = SharedString;
     type Output = Option<Arc<RenderImage>>;
 
+    // the trait needs a `Send + 'static` future; an `async fn` would capture `&mut App`
+    #[allow(clippy::manual_async_fn)]
     fn load(url: SharedString, _: &mut App) -> impl Future<Output = Self::Output> + Send + 'static {
         async move { blur::blurred(url.to_string(), 1.2).await.ok() }
     }
@@ -131,9 +137,11 @@ fn cover_alpha(x: f32, y: f32, dark: bool, bright: bool) -> f32 {
     1. - (1. - faded) * (1. - ramp(up, linear)) * (1. - radial)
 }
 
+/// The scrims already painted, by page color and the two flags.
+type Scrims = HashMap<(u32, bool, bool), Arc<RenderImage>>;
+
 fn scrim(page: gpui::Hsla, dark: bool, bright: bool) -> Arc<RenderImage> {
-    static MADE: LazyLock<Mutex<HashMap<(u32, bool, bool), Arc<RenderImage>>>> =
-        LazyLock::new(Default::default);
+    static MADE: LazyLock<Mutex<Scrims>> = LazyLock::new(Default::default);
     let rgb = gpui::Rgba::from(page);
     let channel = |value: f32| (value * 255.).round() as u8;
     let (r, g, b) = (channel(rgb.r), channel(rgb.g), channel(rgb.b));

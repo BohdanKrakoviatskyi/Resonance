@@ -1,6 +1,6 @@
 //! Color maths of `src/shared/lib`: `color.ts`, `hsvColor.ts`, `imageTone.ts`, and the colors of a cover.
 
-use std::{f32::consts::TAU, future::Future, sync::LazyLock};
+use std::{f32::consts::TAU, sync::LazyLock};
 
 use gpui::{Hsla, Rgba};
 use image::{DynamicImage, RgbaImage, imageops::FilterType};
@@ -108,7 +108,7 @@ pub fn hsv_to_hex(Hsv { h, s, v }: Hsv) -> String {
     let hue = h.rem_euclid(360.);
     let channel = |n: f32| {
         let k = (n + hue / 60.) % 6.;
-        let value = v - v * s * k.min(4. - k).min(1.).max(0.);
+        let value = v - v * s * k.min(4. - k).clamp(0., 1.);
         (value * 255.).round() as u8
     };
     format!("#{:02X}{:02X}{:02X}", channel(5.), channel(3.), channel(1.))
@@ -318,16 +318,14 @@ static BANNER: LazyLock<Mutex<Lru<String, BannerColors>>> =
     LazyLock::new(|| Mutex::new(Lru::new(64)));
 
 /// [`extract_dark_dominant`] of the image at `url`, cached.
-pub fn dominant(url: String) -> impl Future<Output = anyhow::Result<[u8; 3]>> {
-    async move {
-        if let Some(found) = DOMINANT.lock().get(&url) {
-            return Ok(found);
-        }
-        let image = load_image(url.clone()).await?;
-        let color = blocking(move || extract_dark_dominant(&image)).await?;
-        DOMINANT.lock().insert(url, color);
-        Ok(color)
+pub async fn dominant(url: String) -> anyhow::Result<[u8; 3]> {
+    if let Some(found) = DOMINANT.lock().get(&url) {
+        return Ok(found);
     }
+    let image = load_image(url.clone()).await?;
+    let color = blocking(move || extract_dark_dominant(&image)).await?;
+    DOMINANT.lock().insert(url, color);
+    Ok(color)
 }
 
 /// Banner colors already read for `url`.
@@ -336,22 +334,20 @@ pub fn cached_banner(url: &str) -> Option<BannerColors> {
 }
 
 /// The banner colors of the image at `url`, cached (`useBannerColor`).
-pub fn banner(url: String) -> impl Future<Output = anyhow::Result<BannerColors>> {
-    async move {
-        if let Some(found) = cached_banner(&url) {
-            return Ok(found);
-        }
-        let image = load_image(url.clone()).await?;
-        let deep = blocking(move || extract_banner_rgb(&image))
-            .await?
-            .ok_or_else(|| anyhow::anyhow!("the image is transparent"))?;
-        let colors = BannerColors {
-            dark: deep,
-            light: light_banner_rgb(deep),
-        };
-        BANNER.lock().insert(url, colors);
-        Ok(colors)
+pub async fn banner(url: String) -> anyhow::Result<BannerColors> {
+    if let Some(found) = cached_banner(&url) {
+        return Ok(found);
     }
+    let image = load_image(url.clone()).await?;
+    let deep = blocking(move || extract_banner_rgb(&image))
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("the image is transparent"))?;
+    let colors = BannerColors {
+        dark: deep,
+        light: light_banner_rgb(deep),
+    };
+    BANNER.lock().insert(url, colors);
+    Ok(colors)
 }
 
 #[cfg(test)]

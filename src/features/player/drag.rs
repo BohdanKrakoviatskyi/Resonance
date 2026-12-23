@@ -17,13 +17,16 @@ pub enum DragPhase {
 /// A drag step: the phase, the pointer and the bounds of the surface.
 pub type DragHandler = Box<dyn Fn(DragPhase, Point<Pixels>, Bounds<Pixels>, &mut Window, &mut App)>;
 
+/// Runs on a double click.
+type DoubleClick = Box<dyn Fn(&mut Window, &mut App)>;
+
 /// Covers its (`relative`) parent and follows the pointer from a press on it until release,
 /// wherever the pointer goes.
 #[derive(IntoElement)]
 pub struct DragSurface {
     id: ElementId,
     handler: DragHandler,
-    double_click: Option<Box<dyn Fn(&mut Window, &mut App)>>,
+    double_click: Option<DoubleClick>,
 }
 
 impl DragSurface {

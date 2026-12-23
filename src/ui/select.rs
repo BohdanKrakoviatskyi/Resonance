@@ -57,6 +57,7 @@ struct SelectState {
 }
 
 type ChangeHandler<T> = Rc<dyn Fn(&T, &mut Window, &mut App)>;
+type CloseHandler = Rc<dyn Fn(&mut Window, &mut App)>;
 
 /// A dropdown choice between options. `Styled` methods restyle the trigger.
 #[derive(IntoElement)]
@@ -156,7 +157,7 @@ impl<T: Clone + PartialEq + 'static> RenderOnce for Select<T> {
         let open = state.read(cx).open && !self.disabled;
         let trigger_bounds = state.read(cx).trigger;
         let focus = control_focus(&self.id, window, cx);
-        let close: Rc<dyn Fn(&mut Window, &mut App)> = {
+        let close: CloseHandler = {
             let state = state.clone();
             Rc::new(move |_, cx| {
                 state.update(cx, |state, cx| {

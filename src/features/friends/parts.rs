@@ -25,6 +25,9 @@ pub(crate) fn card_surface(cx: &App) -> gpui::Hsla {
     }
 }
 
+/// Runs when the shell is asked to close.
+type CloseHandler = Rc<dyn Fn(&mut Window, &mut App)>;
+
 /// The dialog of friends, share and the like: a title, an optional count and a close button.
 #[derive(IntoElement)]
 pub struct FriendsShell {
@@ -32,7 +35,7 @@ pub struct FriendsShell {
     open: bool,
     title: SharedString,
     count: usize,
-    on_close: Rc<dyn Fn(&mut Window, &mut App)>,
+    on_close: CloseHandler,
     children: Vec<AnyElement>,
 }
 

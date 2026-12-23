@@ -308,10 +308,8 @@ impl YoutubeLibrary {
                     self.ensure(cx);
                 }
             }
-            YoutubeStatus::SignedOut => {
-                if self.seen_signed_in || !stored_session() {
-                    self.clear(cx);
-                }
+            YoutubeStatus::SignedOut if (self.seen_signed_in || !stored_session()) => {
+                self.clear(cx);
             }
             _ => {}
         }

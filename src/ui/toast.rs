@@ -36,6 +36,7 @@ pub enum ToastVariant {
 }
 
 type Run = Rc<dyn Fn(&mut Window, &mut App)>;
+type DismissHandler = Rc<dyn Fn(&mut App)>;
 type IconBuilder = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>;
 
 /// The button of a toast. Clicking it also closes the toast.
@@ -76,7 +77,7 @@ pub struct ToastOptions {
     icon: Option<IconBuilder>,
     cover: Option<SharedString>,
     on_click: Option<Run>,
-    on_dismiss: Option<Rc<dyn Fn(&mut App)>>,
+    on_dismiss: Option<DismissHandler>,
 }
 
 impl ToastOptions {

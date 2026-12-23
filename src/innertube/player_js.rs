@@ -34,6 +34,9 @@ struct CachedPlayerBundle {
     fetched_at: Instant,
 }
 
+/// The solved `(signature, n)` of a player script, or why it was not solved.
+type SolveReply = oneshot::Sender<Result<(Option<String>, Option<String>), String>>;
+
 enum WorkerMsg {
     Warmup {
         player_id: String,
@@ -44,7 +47,7 @@ enum WorkerMsg {
         preprocessed_js: String,
         sig: Option<String>,
         n: Option<String>,
-        reply: oneshot::Sender<Result<(Option<String>, Option<String>), String>>,
+        reply: SolveReply,
     },
     Invalidate,
 }

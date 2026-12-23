@@ -424,14 +424,14 @@ mod tests {
                 let id = library.create_playlist(title, None, cx);
                 library.add_tracks(&id, tracks[ix..ix + 3].to_vec(), cx);
             }
-            for ix in 0..3 {
+            for (ix, track) in tracks.iter().take(3).enumerate() {
                 library.toggle_saved(
                     SavedItem {
                         id: format!("MPREb_{ix}"),
                         kind: SavedKind::Album,
                         title: format!("Album {ix}"),
                         subtitle: Some("Artist".into()),
-                        cover_url: tracks[ix].cover_url().to_owned(),
+                        cover_url: track.cover_url().to_owned(),
                         ..Default::default()
                     },
                     cx,
