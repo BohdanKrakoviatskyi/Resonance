@@ -14,7 +14,7 @@ use crate::{
     router::{Route, Router, navigate},
     state::{
         CachedTracks, Connectivity, Library, Modals, Profile, SidebarPrefs, Services, YoutubeAuth,
-        YoutubeStatus,
+        YoutubeLibrary, YoutubeStatus,
     },
     theme::{self, ActiveTheme as _, radius},
     ui::{TOOLTIP_DELAY, UserAvatar, tooltip_box},
@@ -42,6 +42,7 @@ impl Sidebar {
             watch(Connectivity::global(cx), cx),
             watch(Profile::global(cx), cx),
             watch(YoutubeAuth::global(cx), cx),
+            watch(YoutubeLibrary::global(cx), cx),
             watch(Services::global(cx), cx),
         ];
         Self {

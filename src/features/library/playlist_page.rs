@@ -20,7 +20,7 @@ use crate::{
     i18n::t,
     models::Track,
     player::Player,
-    state::{AccountLikes, Library, MusicService, Modals, Profile, SavedTracks, Services, SoundCloudAuth, YoutubeAuth, liked_songs},
+    state::{AccountLikes, Library, MusicService, Modals, Profile, SavedTracks, Services, SoundCloudAuth, YoutubeAuth, YoutubeLibrary, liked_songs},
     theme::{ActiveTheme as _, font},
     ui::{OverlayScrollbar, TextInput, TextInputEvent},
 };
@@ -77,6 +77,7 @@ impl PlaylistPage {
         let subscriptions = vec![
             cx.observe(&library, |this: &mut Self, _, cx| this.refresh(cx)),
             cx.observe(&AccountLikes::global(cx), Self::on_accounts),
+            cx.observe(&YoutubeLibrary::global(cx), Self::on_accounts),
             cx.observe(&Services::global(cx), Self::on_accounts),
             cx.observe(&YoutubeAuth::global(cx), Self::on_accounts),
             cx.observe(&SoundCloudAuth::global(cx), Self::on_accounts),

@@ -8,9 +8,14 @@ use gpui::{App, AppContext as _, Context, Entity, Global, Task};
 use parking_lot::RwLock;
 
 use crate::{
+    i18n::{t, t_with},
     models::Track,
     player::{self, Player, PlayerEvent, PlayerStatus},
-    state::{CachedTracks, History, Library, LocalTracks, SavedTracks},
+    state::{
+        CachedTracks, History, Library, LocalTracks, SavedTracks, YoutubeLibrary,
+        YoutubeLibraryEvent,
+    },
+    ui::{ToastOptions, ToastVariant, show_toast},
 };
 
 type Paths = Arc<RwLock<HashMap<String, PathBuf>>>;
@@ -69,6 +74,7 @@ impl Recorder {
 pub fn init(cx: &mut App) {
     connect_files(cx);
     connect_hidden(cx);
+    connect_youtube_library(cx);
 
     let recorder = cx.new(Recorder::new);
     let player = Player::global(cx);
@@ -163,6 +169,77 @@ fn connect_files(cx: &mut App) {
             cx.update(|cx| {
                 CachedTracks::global(cx).update(cx, |cache, cx| cache.store(track, bytes, cx));
             });
+        }
+    })
+    .detach();
+}
+
+fn connect_youtube_library(cx: &mut App) {
+    let library = YoutubeLibrary::global(cx);
+    cx.subscribe(&library, |_, event, cx| match event {
+        YoutubeLibraryEvent::LikeConfirmed { liked } => {
+            let key = if *liked {
+                "common.added_to_favorites"
+            } else {
+                "common.removed_from_favorites"
+            };
+            show_toast(cx, t(key), ToastVariant::Checkmark, ToastOptions::default());
+        }
+        YoutubeLibraryEvent::LikeUnverified => {
+            show_toast(
+                cx,
+                t("common.youtube_mutation_unverified"),
+                ToastVariant::Error,
+                ToastOptions::default(),
+            );
+        }
+        YoutubeLibraryEvent::LikeFailed(error) => {
+            let message = error.to_string();
+            show_toast(
+                cx,
+                t_with("common.youtube_mutation_failed", &[("error", &message)]),
+                ToastVariant::Error,
+                ToastOptions::default(),
+            );
+        }
+        YoutubeLibraryEvent::PlaylistTrackAdded { playlist_title } => {
+            let title = playlist_title
+                .clone()
+                .unwrap_or_else(|| t("common.youtube_playlist").to_string());
+            show_toast(
+                cx,
+                t("common.added_to_playlist"),
+                ToastVariant::Checkmark,
+                ToastOptions::default().description(title),
+            );
+        }
+        YoutubeLibraryEvent::PlaylistTrackRemoved { playlist_title } => {
+            let title = playlist_title
+                .clone()
+                .unwrap_or_else(|| t("common.youtube_playlist").to_string());
+            show_toast(
+                cx,
+                t("common.removed_from_playlist"),
+                ToastVariant::Info,
+                ToastOptions::default().description(title),
+            );
+        }
+        YoutubeLibraryEvent::PlaylistUnverified { .. } => {
+            show_toast(
+                cx,
+                t("common.youtube_mutation_unverified"),
+                ToastVariant::Error,
+                ToastOptions::default(),
+            );
+        }
+        YoutubeLibraryEvent::PlaylistFailed { error, .. } => {
+            let message = error.to_string();
+            show_toast(
+                cx,
+                t_with("common.youtube_mutation_failed", &[("error", &message)]),
+                ToastVariant::Error,
+                ToastOptions::default(),
+            );
         }
     })
     .detach();

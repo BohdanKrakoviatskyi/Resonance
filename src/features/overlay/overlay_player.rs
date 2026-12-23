@@ -104,6 +104,7 @@ impl OverlayPlayer {
             }),
             cx.observe(&Library::global(cx), |_, _, cx| cx.notify()),
             cx.observe(&crate::state::AccountLikes::global(cx), |_, _, cx| cx.notify()),
+            cx.observe(&crate::state::YoutubeLibrary::global(cx), |_, _, cx| cx.notify()),
             cx.observe(&LyricsPrefs::global(cx), |_, _, cx| cx.notify()),
             cx.observe(&lyrics_state, |this, _, cx| {
                 this.load(cx);

@@ -23,7 +23,7 @@ use crate::{
     i18n::t,
     innertube, runtime,
     state::{
-        AccountLikes, Connectivity, History, Library, Modals, MusicService, SavedKind, Services, modal_store::LibraryItemDetail,
+        AccountLikes, Connectivity, History, Library, Modals, MusicService, SavedKind, Services, YoutubeLibrary, modal_store::LibraryItemDetail,
         share_store,
     },
     theme::{self, ActiveTheme as _},
@@ -60,7 +60,7 @@ pub struct HomePage {
     pub(super) playlist_task: Option<Task<()>>,
     feed_task: Option<Task<()>>,
     mix_task: Option<Task<()>>,
-    _subscriptions: [Subscription; 5],
+    _subscriptions: [Subscription; 6],
 }
 
 impl HomePage {
@@ -97,7 +97,22 @@ impl HomePage {
                 }),
                 // the mixes wait for likes to go by
                 cx.observe(&AccountLikes::global(cx), |this, likes, cx| {
-                    let ready = !likes.read(cx).of(this.service).is_loading();
+                    let ready = match this.service {
+                        MusicService::Youtube => !YoutubeLibrary::global(cx).read(cx).is_loading(),
+                        MusicService::SoundCloud => !likes.read(cx).of(this.service).is_loading(),
+                    };
+                    if ready && this.mixes.is_empty() && !this.mixes_loading {
+                        this.load_mixes(cx);
+                        cx.notify();
+                    }
+                }),
+                cx.observe(&YoutubeLibrary::global(cx), |this, library, cx| {
+                    let ready = match this.service {
+                        MusicService::Youtube => !library.read(cx).is_loading(),
+                        MusicService::SoundCloud => {
+                            !AccountLikes::global(cx).read(cx).of(this.service).is_loading()
+                        }
+                    };
                     if ready && this.mixes.is_empty() && !this.mixes_loading {
                         this.load_mixes(cx);
                         cx.notify();

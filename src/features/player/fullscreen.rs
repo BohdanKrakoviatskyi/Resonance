@@ -102,6 +102,7 @@ impl FullscreenPlayer {
             cx.observe(&lyrics_state, |_, _, cx| cx.notify()),
             cx.observe(&Library::global(cx), |_, _, cx| cx.notify()),
             cx.observe(&crate::state::AccountLikes::global(cx), |_, _, cx| cx.notify()),
+            cx.observe(&crate::state::YoutubeLibrary::global(cx), |_, _, cx| cx.notify()),
             cx.observe(&notch, |_, _, cx| cx.notify()),
         ];
         let mut this = Self {

@@ -18,12 +18,11 @@ pub(super) use self::items::file_url;
 use super::search_field::search_field;
 use crate::{
     i18n::t,
-    innertube::account,
     models::Release,
     runtime, soundcloud,
     state::{
         AccountLikes, CachedTracks, Import, Library, LocalTracks, Modals, MusicService, Services,
-        SidebarPrefs, SoundCloudAuth, YoutubeAuth, YoutubeStatus,
+        SidebarPrefs, SoundCloudAuth, YoutubeAuth, YoutubeLibrary, YoutubeStatus,
     },
     storage,
     theme::{ActiveTheme as _, font},
@@ -56,9 +55,6 @@ pub struct LibraryPage {
     search: Entity<TextInput>,
     debounce: Option<Task<()>>,
     menu: Option<(Point<Pixels>, Vec<MenuItem>)>,
-    youtube: Vec<Release>,
-    youtube_session: Option<SharedString>,
-    youtube_task: Option<Task<()>>,
     soundcloud: Vec<Release>,
     /// Whose playlists `soundcloud` are.
     soundcloud_user: Option<u64>,
@@ -99,8 +95,9 @@ impl LibraryPage {
             cx.observe(&CachedTracks::global(cx), |_, _, cx| cx.notify()),
             cx.observe(&LocalTracks::global(cx), |_, _, cx| cx.notify()),
             cx.observe(&Import::global(cx), |_, _, cx| cx.notify()),
+            cx.observe(&YoutubeLibrary::global(cx), |_, _, cx| cx.notify()),
             cx.observe(&YoutubeAuth::global(cx), |this: &mut Self, _, cx| {
-                this.load_youtube(cx);
+                this.ensure_youtube(cx);
                 cx.notify();
             }),
             cx.observe(&SoundCloudAuth::global(cx), |this: &mut Self, _, cx| {
@@ -125,9 +122,6 @@ impl LibraryPage {
             search,
             debounce: None,
             menu: None,
-            youtube: Vec::new(),
-            youtube_session: None,
-            youtube_task: None,
             soundcloud: Vec::new(),
             soundcloud_user: None,
             soundcloud_task: None,
@@ -135,33 +129,16 @@ impl LibraryPage {
             width: px(0.),
             _subscriptions: subscriptions,
         };
-        page.load_youtube(cx);
+        page.ensure_youtube(cx);
         page.load_soundcloud(cx);
         page
     }
 
     /// The account's playlists; a failure leaves them out, as in the original.
-    fn load_youtube(&mut self, cx: &mut Context<Self>) {
-        let session = youtube_session(cx);
-        if session == self.youtube_session {
-            return;
+    fn ensure_youtube(&mut self, cx: &mut Context<Self>) {
+        if youtube_session(cx).is_some() {
+            YoutubeLibrary::global(cx).update(cx, |library, cx| library.ensure(cx));
         }
-        AccountLikes::global(cx).update(cx, |likes, cx| likes.ensure(MusicService::Youtube, cx));
-        self.youtube_session = session.clone();
-        self.youtube.clear();
-        self.youtube_task = session.map(|_| {
-            cx.spawn(async move |this, cx| {
-                let result = runtime::io(account::playlists()).await;
-                let _ = this.update(cx, |this, cx| match result {
-                    Ok(Ok(playlists)) => {
-                        this.youtube = playlists;
-                        cx.notify();
-                    }
-                    Ok(Err(error)) => log::warn!("account playlists: {error}"),
-                    Err(error) => log::warn!("account playlists: {error}"),
-                });
-            })
-        });
     }
 
     /// The SoundCloud account's own and liked playlists.
@@ -362,9 +339,18 @@ impl LibraryPage {
 
 impl Render for LibraryPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let services = Services::global(cx).read(cx);
-        let account = match services.current(cx) {
-            MusicService::Youtube => &self.youtube,
+        let services = Services::global(cx);
+        let services = services.read(cx);
+        let youtube = YoutubeLibrary::global(cx);
+        let youtube = youtube.read(cx);
+        let account: &[Release] = match services.current(cx) {
+            MusicService::Youtube => {
+                if youtube_session(cx).is_some() {
+                    youtube.playlists()
+                } else {
+                    &[]
+                }
+            }
             MusicService::SoundCloud => &self.soundcloud,
         };
         let mut items = items::collect(

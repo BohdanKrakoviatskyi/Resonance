@@ -13,10 +13,10 @@ use crate::{
     features::library::local::text::counted,
     i18n::t,
     models::Track,
-    state::{Library, Modals, UserPlaylist, modal_store::AlbumDetail},
+    state::{Library, Modals, UserPlaylist, YoutubeLibrary, modal_store::AlbumDetail},
     theme::{ActiveTheme as _, radius, text},
     ui::{
-        CoverImage, Dialog, DialogActions, DialogButton, IconButton, InputSize, TextInput,
+        CoverImage, Dialog, DialogActions, DialogButton, IconButton, InputSize, Spinner, TextInput,
         TextInputEvent, ToastVariant,
     },
 };
@@ -26,6 +26,23 @@ const SEARCH_FROM: usize = 5;
 const ROW: f32 = 60.;
 const GAP: f32 = 2.;
 const LIST_MAX: f32 = 300.;
+
+#[derive(Clone)]
+enum Row {
+    Local(UserPlaylist),
+    Youtube(YoutubeRow),
+}
+
+#[derive(Clone)]
+struct YoutubeRow {
+    id: String,
+    title: String,
+    cover_url: String,
+    track_count: Option<u32>,
+    checked: bool,
+    pending: bool,
+    loading: bool,
+}
 
 /// The playlist picker for a track or a whole album.
 pub(super) struct AddToPlaylist {
@@ -92,13 +109,70 @@ impl AddToPlaylist {
                 }
             }),
             cx.observe(&Library::global(cx), |_, _, cx| cx.notify()),
+            cx.observe(&YoutubeLibrary::global(cx), |this: &mut Self, _, cx| {
+                this.ensure_youtube_tracks(cx);
+                cx.notify();
+            }),
         ];
-        Self {
+        let mut this = Self {
             track,
             album,
             search,
             scroll: UniformListScrollHandle::new(),
             _subscriptions: subscriptions,
+        };
+        this.ensure_youtube_tracks(cx);
+        this
+    }
+
+    fn is_youtube_track(&self) -> bool {
+        self.track
+            .as_ref()
+            .is_some_and(|track| !track.is_local() && !track.is_soundcloud())
+    }
+
+    fn ensure_youtube_tracks(&mut self, cx: &mut Context<Self>) {
+        if !self.is_youtube_track() {
+            return;
+        }
+        let library = YoutubeLibrary::global(cx);
+        let ids: Vec<String> = library
+            .read(cx)
+            .playlists()
+            .iter()
+            .map(|playlist| playlist.id.clone())
+            .collect();
+        library.update(cx, |library, cx| {
+            library.ensure(cx);
+            for id in ids {
+                library.ensure_playlist_tracks(&id, false, cx);
+            }
+        });
+    }
+
+    fn toggle_youtube(&mut self, playlist_id: &str, cx: &mut Context<Self>) {
+        let Some(track) = self.track.clone() else {
+            return;
+        };
+        let library = YoutubeLibrary::global(cx);
+        let (checked, match_track) = {
+            let library = library.read(cx);
+            (
+                library
+                    .playlist_contains(playlist_id, &track.id)
+                    .unwrap_or(false),
+                library.playlist_track(playlist_id, &track.id),
+            )
+        };
+        if checked {
+            let target = match_track.unwrap_or(track);
+            library.update(cx, |library, cx| {
+                library.edit_playlist_track(playlist_id, target, false, cx);
+            });
+        } else {
+            library.update(cx, |library, cx| {
+                library.edit_playlist_track(playlist_id, track, true, cx);
+            });
         }
     }
 
@@ -185,7 +259,19 @@ impl AddToPlaylist {
         }
     }
 
-    fn row(&self, ix: usize, playlist: &UserPlaylist, cx: &mut Context<Self>) -> gpui::AnyElement {
+    fn row(&self, ix: usize, row: &Row, cx: &mut Context<Self>) -> gpui::AnyElement {
+        match row {
+            Row::Local(playlist) => self.local_row(ix, playlist, cx),
+            Row::Youtube(playlist) => self.youtube_row(ix, playlist, cx),
+        }
+    }
+
+    fn local_row(
+        &self,
+        ix: usize,
+        playlist: &UserPlaylist,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
         let colors = cx.colors().clone();
         let cover = playlist.cover_path.as_ref().map_or_else(
             || {
@@ -273,6 +359,103 @@ impl AddToPlaylist {
             .into_any_element()
     }
 
+    fn youtube_row(
+        &self,
+        ix: usize,
+        playlist: &YoutubeRow,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let colors = cx.colors().clone();
+        let id = playlist.id.clone();
+        let group: SharedString = format!("youtube-playlist-{ix}").into();
+        let trailing = if playlist.pending || playlist.loading {
+            Spinner::new().size(px(16.)).into_any_element()
+        } else if playlist.checked {
+            svg()
+                .path("icons/mingcute/check-line.svg")
+                .size(px(18.))
+                .text_color(colors.accent_brand_text)
+                .into_any_element()
+        } else {
+            svg()
+                .path("icons/mingcute/add-line.svg")
+                .size(px(18.))
+                .text_color(colors.text_tertiary)
+                .into_any_element()
+        };
+        let count = playlist.track_count.unwrap_or(0);
+        div()
+            .h(px(ROW + GAP))
+            .w_full()
+            .pb(px(GAP))
+            .child(
+                div()
+                    .id(("youtube-playlist", ix))
+                    .group(group.clone())
+                    .flex()
+                    .items_center()
+                    .gap(px(12.))
+                    .p(px(8.))
+                    .w_full()
+                    .h(px(ROW))
+                    .rounded(radius::CONTROL)
+                    .when(!playlist.pending, |row| row.cursor_pointer())
+                    .hover(|s| s.bg(colors.bg_elevated))
+                    .active(|s| s.bg(colors.border_alpha_14))
+                    .when(!playlist.pending, |row| {
+                        row.on_click(cx.listener(move |this, _, _, cx| {
+                            this.toggle_youtube(&id, cx)
+                        }))
+                    })
+                    .child(
+                        div()
+                            .flex_none()
+                            .size(px(44.))
+                            .rounded(radius::CONTROL)
+                            .bg(colors.bg_elevated)
+                            .child(
+                                CoverImage::new(playlist.cover_url.clone())
+                                    .size(px(44.))
+                                    .radius(radius::CONTROL)
+                                    .fallback_icon("icons/mingcute/playlist-fill.svg"),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_w_0()
+                            .gap(px(1.))
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(text::BODY)
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .child(SharedString::from(playlist.title.clone())),
+                            )
+                            .child(
+                                div()
+                                    .text_size(text::CAPTION)
+                                    .text_color(colors.text_tertiary)
+                                    .child(counted("common.tracks", count as usize)),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .justify_center()
+                            .size(px(28.))
+                            .rounded_full()
+                            .group_hover(group, |s| s.bg(colors.border_alpha_14))
+                            .child(trailing),
+                    ),
+            )
+            .into_any_element()
+    }
+
     /// Fades at the edges that hide more rows.
     fn fades(&self, count: usize, cx: &Context<Self>) -> Vec<gpui::Div> {
         let handle = self.scroll.0.borrow().base_handle.clone();
@@ -306,10 +489,11 @@ impl AddToPlaylist {
 impl Render for AddToPlaylist {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = cx.colors().clone();
-        let all = Library::global(cx).read(cx).playlists().len();
+        let library = Library::global(cx);
+        let library = library.read(cx);
+        let local_count = library.playlists().len();
         let query = self.search.read(cx).text().to_lowercase().trim().to_owned();
-        let found: Vec<UserPlaylist> = Library::global(cx)
-            .read(cx)
+        let local: Vec<UserPlaylist> = library
             .playlists()
             .iter()
             .filter(|playlist| {
@@ -328,7 +512,66 @@ impl Render for AddToPlaylist {
                 ..Default::default()
             })
             .collect();
-        let count = found.len();
+        let youtube = YoutubeLibrary::global(cx);
+        let youtube = youtube.read(cx);
+        let youtube_rows: Vec<YoutubeRow> = if self.is_youtube_track() {
+            let track_id = self
+                .track
+                .as_ref()
+                .map(|track| track.id.as_str())
+                .unwrap_or_default();
+            youtube
+                .playlists()
+                .iter()
+                .filter(|playlist| {
+                    query.is_empty()
+                        || playlist.title.to_lowercase().contains(&query)
+                        || playlist
+                            .artists
+                            .iter()
+                            .any(|artist| artist.name.to_lowercase().contains(&query))
+                })
+                .map(|playlist| {
+                    let title = if playlist.title.is_empty() {
+                        t("common.youtube_playlist").to_string()
+                    } else {
+                        playlist.title.clone()
+                    };
+                    let contains = youtube.playlist_contains(&playlist.id, track_id);
+                    let checked = contains.unwrap_or(false);
+                    let pending = youtube.is_editing_playlist(&playlist.id, track_id);
+                    let loading = youtube.is_playlist_loading(&playlist.id) || contains.is_none();
+                    YoutubeRow {
+                        id: playlist.id.clone(),
+                        title,
+                        cover_url: playlist
+                            .cover
+                            .as_ref()
+                            .map(|cover| cover.url.clone())
+                            .unwrap_or_default(),
+                        track_count: playlist.track_count.or_else(|| {
+                            youtube
+                                .tracks_for(&playlist.id)
+                                .map(|tracks| tracks.len() as u32)
+                        }),
+                        checked,
+                        pending,
+                        loading,
+                    }
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let youtube_count = if self.is_youtube_track() {
+            youtube.playlists().len()
+        } else {
+            0
+        };
+        let mut entries: Vec<Row> = local.into_iter().map(Row::Local).collect();
+        entries.extend(youtube_rows.into_iter().map(Row::Youtube));
+        let all = local_count + youtube_count;
+        let count = entries.len();
 
         let subject = self.subject().map(|(cover, title, line)| {
             let letter: SharedString = title
@@ -404,8 +647,8 @@ impl Render for AddToPlaylist {
                         count,
                         cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
                             range
-                                .filter_map(|ix| found.get(ix).map(|p| (ix, p)))
-                                .map(|(ix, playlist)| this.row(ix, playlist, cx))
+                                .filter_map(|ix| entries.get(ix).map(|row| (ix, row)))
+                                .map(|(ix, row)| this.row(ix, row, cx))
                                 .collect()
                         }),
                     )
