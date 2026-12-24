@@ -13,30 +13,76 @@ use std::{
 use parking_lot::{Condvar, Mutex};
 use tokio::sync::Notify;
 
-use super::buffer::OnComplete;
+use super::buffer::{CacheSink, OnComplete, ProgressiveGuard};
 use crate::{
     innertube, runtime,
     soundcloud::media::{Piece, Segments},
 };
 
 /// How many segments past the reader the download may run.
-const READ_AHEAD: usize = 60;
+const READ_AHEAD: usize = 16;
+/// How many already played segments stay in memory, so short seeks back do not refetch them.
+const KEEP_BEHIND: usize = 2;
 const RETRIES: u32 = 3;
 
 struct Inner {
     init: Option<Arc<Vec<u8>>>,
     parts: Vec<Option<Arc<Vec<u8>>>>,
+    /// The header and the segments before this one are in the progressive cache.
+    init_written: bool,
+    next_to_write: usize,
+    write_offset: u64,
+    cache_complete: bool,
     /// The segment being read.
     want: usize,
     received: u64,
+    /// Whether every segment has to stay for `on_complete` to assemble the whole file.
+    retain: bool,
+    /// Segments before this one have been dropped.
+    evicted: usize,
     error: Option<innertube::Error>,
 }
 
 impl Inner {
-    /// The first missing segment from the reader on, else from the beginning.
+    /// The first missing segment from the reader on.
     fn next_missing(&self) -> Option<usize> {
-        let missing = |from: usize| (from..self.parts.len()).find(|ix| self.parts[*ix].is_none());
-        missing(self.want).or_else(|| missing(0))
+        (self.want..self.parts.len()).find(|ix| self.parts[*ix].is_none())
+    }
+
+    /// The bytes the progressive cache has not seen yet, in file order.
+    fn pending_progressive_writes(&mut self) -> Vec<(u64, Arc<Vec<u8>>)> {
+        let mut writes = Vec::new();
+        let Some(init) = &self.init else {
+            return writes;
+        };
+        if !self.init_written {
+            if !init.is_empty() {
+                writes.push((0, init.clone()));
+            }
+            self.write_offset = init.len() as u64;
+            self.init_written = true;
+        }
+        while let Some(Some(bytes)) = self.parts.get(self.next_to_write) {
+            writes.push((self.write_offset, bytes.clone()));
+            self.write_offset += bytes.len() as u64;
+            self.next_to_write += 1;
+        }
+        if self.next_to_write == self.parts.len() {
+            self.cache_complete = true;
+        }
+        writes
+    }
+
+    /// Drops the segments that the reader has already played, keeping a small window behind it.
+    fn evict(&mut self, part: usize) {
+        if self.retain {
+            return;
+        }
+        let keep_from = part.saturating_sub(KEEP_BEHIND).min(self.parts.len());
+        for index in self.evicted..keep_from {
+            self.parts[index] = None;
+        }
+        self.evicted = self.evicted.max(keep_from);
     }
 }
 
@@ -44,6 +90,8 @@ struct HlsBuffer {
     inner: Mutex<Inner>,
     arrived: Condvar,
     wanted: Notify,
+    lazy: bool,
+    started: AtomicBool,
 }
 
 /// A download in progress; dropping it stops the download.
@@ -63,21 +111,81 @@ impl HlsSource {
     where
         F: Future<Output = innertube::Result<Vec<u8>>> + Send + 'static,
     {
+        Self::start_with_cache(segments, on_complete, None, fetch)
+    }
+
+    /// Like [`Self::start`], but writes the segments to a cache as they arrive.
+    pub fn start_with_cache<F>(
+        segments: Segments,
+        on_complete: Option<OnComplete>,
+        progressive: Option<Box<dyn CacheSink>>,
+        fetch: impl Fn(Piece) -> F + Send + Sync + 'static,
+    ) -> Self
+    where
+        F: Future<Output = innertube::Result<Vec<u8>>> + Send + 'static,
+    {
+        Self::run(segments, on_complete, progressive, fetch, false)
+    }
+
+    /// Like [`Self::start`], but the download only starts when the track is played.
+    pub fn start_lazy<F>(
+        segments: Segments,
+        on_complete: Option<OnComplete>,
+        fetch: impl Fn(Piece) -> F + Send + Sync + 'static,
+    ) -> Self
+    where
+        F: Future<Output = innertube::Result<Vec<u8>>> + Send + 'static,
+    {
+        Self::start_lazy_with_cache(segments, on_complete, None, fetch)
+    }
+
+    /// Like [`Self::start_lazy`], but writes the segments to a cache as they arrive.
+    pub fn start_lazy_with_cache<F>(
+        segments: Segments,
+        on_complete: Option<OnComplete>,
+        progressive: Option<Box<dyn CacheSink>>,
+        fetch: impl Fn(Piece) -> F + Send + Sync + 'static,
+    ) -> Self
+    where
+        F: Future<Output = innertube::Result<Vec<u8>>> + Send + 'static,
+    {
+        Self::run(segments, on_complete, progressive, fetch, true)
+    }
+
+    fn run<F>(
+        segments: Segments,
+        on_complete: Option<OnComplete>,
+        progressive: Option<Box<dyn CacheSink>>,
+        fetch: impl Fn(Piece) -> F + Send + Sync + 'static,
+        lazy: bool,
+    ) -> Self
+    where
+        F: Future<Output = innertube::Result<Vec<u8>>> + Send + 'static,
+    {
         let buffer = Arc::new(HlsBuffer {
             inner: Mutex::new(Inner {
                 init: segments.init.is_none().then(Arc::default),
                 parts: vec![None; segments.list.len()],
+                init_written: false,
+                next_to_write: 0,
+                write_offset: 0,
+                cache_complete: false,
                 want: 0,
                 received: 0,
+                retain: on_complete.is_some() && progressive.is_none(),
+                evicted: 0,
                 error: None,
             }),
             arrived: Condvar::new(),
             wanted: Notify::new(),
+            lazy,
+            started: AtomicBool::new(!lazy),
         });
         let download = runtime::io(download(
             buffer.clone(),
             segments.clone(),
             on_complete,
+            progressive,
             fetch,
         ));
         Self {
@@ -89,6 +197,8 @@ impl HlsSource {
 
     /// A reader of the header and the segments from the first on; `cancel` unblocks it.
     pub fn cursor(&self, cancel: Arc<AtomicBool>) -> Cursor {
+        self.buffer.started.store(true, Ordering::Release);
+        self.buffer.wanted.notify_one();
         Cursor {
             buffer: self.buffer.clone(),
             cancel,
@@ -131,12 +241,18 @@ async fn download<F>(
     buffer: Arc<HlsBuffer>,
     segments: Segments,
     on_complete: Option<OnComplete>,
+    progressive: Option<Box<dyn CacheSink>>,
     fetch: impl Fn(Piece) -> F + Send + Sync,
 ) where
     F: Future<Output = innertube::Result<Vec<u8>>> + Send,
 {
+    let mut progressive = ProgressiveGuard::new(progressive);
     let mut failures = 0;
     loop {
+        if buffer.lazy && !buffer.started.load(Ordering::Acquire) {
+            buffer.wanted.notified().await;
+            continue;
+        }
         let (header, missing, want) = {
             let inner = buffer.inner.lock();
             (inner.init.is_none(), inner.next_missing(), inner.want)
@@ -148,19 +264,37 @@ async fn download<F>(
                 continue;
             }
             (_, Some(ix)) => segments.list[ix].piece.clone(),
-            (_, None) => break,
+            (_, None) => {
+                if buffer.inner.lock().retain {
+                    break;
+                }
+                // everything is here; a seek wakes us up again
+                buffer.wanted.notified().await;
+                continue;
+            }
         };
         match fetch(piece).await {
             Ok(bytes) => {
                 failures = 0;
-                let mut inner = buffer.inner.lock();
-                inner.received += bytes.len() as u64;
-                let bytes = Some(Arc::new(bytes));
-                match missing {
-                    Some(ix) if !header => inner.parts[ix] = bytes,
-                    _ => inner.init = bytes,
+                let (writes, complete) = {
+                    let mut inner = buffer.inner.lock();
+                    inner.received += bytes.len() as u64;
+                    let bytes = Some(Arc::new(bytes));
+                    match missing {
+                        Some(ix) if !header => inner.parts[ix] = bytes,
+                        _ => inner.init = bytes,
+                    }
+                    (
+                        inner.pending_progressive_writes(),
+                        inner.cache_complete,
+                    )
+                };
+                for (offset, bytes) in writes {
+                    progressive.write(offset, &bytes);
                 }
-                drop(inner);
+                if complete {
+                    progressive.finish(true);
+                }
                 buffer.arrived.notify_all();
             }
             Err(error) => {
@@ -177,9 +311,21 @@ async fn download<F>(
     }
     if let Some(on_complete) = on_complete {
         let bytes: Vec<u8> = {
-            let inner = buffer.inner.lock();
-            let parts = inner.init.iter().chain(inner.parts.iter().flatten());
-            parts.flat_map(|part| part.iter().copied()).collect()
+            let mut inner = buffer.inner.lock();
+            let total: usize = inner
+                .init
+                .iter()
+                .chain(inner.parts.iter().flatten())
+                .map(|part| part.len())
+                .sum();
+            let mut bytes = Vec::with_capacity(total);
+            if let Some(init) = inner.init.take() {
+                bytes.extend_from_slice(&init);
+            }
+            for part in std::mem::take(&mut inner.parts).into_iter().flatten() {
+                bytes.extend_from_slice(&part);
+            }
+            bytes
         };
         tokio::task::spawn_blocking(move || on_complete(bytes));
     }
@@ -218,9 +364,11 @@ impl Read for Cursor {
             if let Some(bytes) = bytes {
                 let left = &bytes[self.offset..];
                 if left.is_empty() {
-                    self.part = Some(self.next);
+                    let part = self.next;
+                    self.part = Some(part);
                     self.next += 1;
                     self.offset = 0;
+                    inner.evict(part);
                     continue;
                 }
                 let count = out.len().min(left.len());
@@ -379,6 +527,64 @@ mod tests {
         let length = receiver.recv_timeout(Duration::from_secs(10)).unwrap();
         assert_eq!(length as u64, source.bytes_received());
         assert_eq!(source.buffered_fraction(), 1.0);
+    }
+
+    struct CollectingSink {
+        writes: Arc<Mutex<Vec<(u64, Vec<u8>)>>>,
+        finished: Arc<Mutex<Option<bool>>>,
+    }
+
+    impl CacheSink for CollectingSink {
+        fn write(&self, offset: u64, bytes: &[u8]) {
+            self.writes.lock().push((offset, bytes.to_vec()));
+        }
+
+        fn finish(self: Box<Self>, ok: bool) {
+            *self.finished.lock() = Some(ok);
+        }
+    }
+
+    #[test]
+    fn a_cached_stream_writes_through_and_releases_played_segments() {
+        let writes = Arc::new(Mutex::new(Vec::new()));
+        let finished = Arc::new(Mutex::new(None));
+        let sink = CollectingSink {
+            writes: writes.clone(),
+            finished: finished.clone(),
+        };
+        let source = Arc::new(HlsSource::start_with_cache(
+            segments("aac", "m4s", true),
+            None,
+            Some(Box::new(sink)),
+            fixture,
+        ));
+        let mut decoder = Decoder::open(Input::Hls(source.clone()), Arc::default()).unwrap();
+        let samples = read(&mut decoder, usize::MAX);
+        assert!(samples.len() > 100_000);
+        assert_eq!(*finished.lock(), Some(true));
+        assert!(!source.buffer.inner.lock().retain);
+        assert!(source.buffer.inner.lock().parts[0].is_none());
+
+        let mut assembled = Vec::new();
+        for (offset, bytes) in writes.lock().iter() {
+            assert_eq!(*offset as usize, assembled.len());
+            assembled.extend_from_slice(bytes);
+        }
+        let mut expected = std::fs::read(format!(
+            "{}/tests/fixtures/hls/init.mp4",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap();
+        for index in 0..3 {
+            expected.extend_from_slice(
+                &std::fs::read(format!(
+                    "{}/tests/fixtures/hls/aac{index}.m4s",
+                    env!("CARGO_MANIFEST_DIR")
+                ))
+                .unwrap(),
+            );
+        }
+        assert_eq!(assembled, expected);
     }
 
     #[test]

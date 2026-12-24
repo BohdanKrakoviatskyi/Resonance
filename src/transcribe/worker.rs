@@ -7,7 +7,7 @@ use std::{
         atomic::{AtomicBool, Ordering},
         mpsc::{self, Receiver, Sender},
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use parking_lot::Mutex;
@@ -23,8 +23,8 @@ use super::{
 };
 use crate::models::LyricLine;
 
-/// A model takes up to a gigabyte, so an idle one is let go.
-const KEEP_MODEL: Duration = Duration::from_secs(60);
+/// A model takes up to a gigabyte, so it is let go this long after the last job.
+const KEEP_MODEL: Duration = Duration::from_secs(30);
 
 pub struct Job {
     pub model: Model,
@@ -117,23 +117,41 @@ fn work(messages: &Receiver<Message>) {
     whisper_rs::install_logging_hooks();
     lower_priority();
     let mut loaded: Option<(Model, WhisperContext)> = None;
+    let mut loaded_at: Option<Instant> = None;
     loop {
         let message = if loaded.is_some() {
-            messages.recv_timeout(KEEP_MODEL)
+            // the hold is absolute: frequent jobs cannot keep the model alive forever
+            let wait = loaded_at.map_or(KEEP_MODEL, |at| {
+                KEEP_MODEL.saturating_sub(at.elapsed())
+            });
+            messages.recv_timeout(wait)
         } else {
             messages.recv().map_err(Into::into)
         };
         match message {
-            Ok(Message::Run(job, cancel, reply)) => {
-                if !cancel.load(Ordering::Relaxed) {
-                    let _ = reply.send(recognize(&job, &cancel, &mut loaded));
+            Ok(Message::Run(mut job, cancel, reply)) => {
+                let recognized = if !cancel.load(Ordering::Relaxed) {
+                    Some(recognize(&mut job, &cancel, &mut loaded, &mut loaded_at))
+                } else {
+                    None
+                };
+                if let Some(answer) = recognized {
+                    // the model stays warm for the next song, then goes after an idle wait
+                    if loaded.is_some() {
+                        loaded_at = Some(Instant::now());
+                    }
+                    let _ = reply.send(answer);
                 }
             }
             Ok(Message::Unload(done)) => {
                 loaded = None;
+                loaded_at = None;
                 let _ = done.send(());
             }
-            Err(mpsc::RecvTimeoutError::Timeout) => loaded = None,
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                loaded = None;
+                loaded_at = None;
+            }
             Err(mpsc::RecvTimeoutError::Disconnected) => return,
         }
     }
@@ -156,14 +174,17 @@ fn load(model: Model) -> Result<WhisperContext, String> {
 }
 
 fn recognize(
-    job: &Job,
+    job: &mut Job,
     cancel: &Arc<AtomicBool>,
     loaded: &mut Option<(Model, WhisperContext)>,
+    loaded_at: &mut Option<Instant>,
 ) -> Answer {
     if loaded.as_ref().is_none_or(|(model, _)| *model != job.model) {
         // the old one is let go before the new one takes its memory
         *loaded = None;
+        *loaded_at = None;
         *loaded = Some((job.model, load(job.model)?));
+        *loaded_at = Some(Instant::now());
     }
     let Some((_, context)) = loaded else {
         return Err("the model is not loaded".into());
@@ -189,6 +210,8 @@ fn recognize(
     state
         .full(params, &job.samples)
         .map_err(|error| error.to_string())?;
+    // the audio is no longer needed once the decoder has read it
+    job.samples = Vec::new();
     let segments: Vec<Segment> = state
         .as_iter()
         .map(|segment| Segment {

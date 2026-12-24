@@ -22,7 +22,9 @@ use crate::{
 
 const CHUNK: u64 = 1024 * 1024;
 /// How far past the reader the download may run.
-const READ_AHEAD: u64 = 64 * CHUNK;
+const READ_AHEAD: u64 = 16 * CHUNK;
+/// How much already played audio stays in memory, so short seeks back do not refetch it.
+const KEEP_BEHIND: u64 = 2 * CHUNK;
 const HEAD_BYTES: usize = 256 * 1024;
 const RETRIES: u32 = 3;
 /// How many other urls are tried for one piece.
@@ -58,6 +60,8 @@ struct Inner {
     len: Option<u64>,
     want: u64,
     received: u64,
+    /// Whether every piece has to stay for `on_complete` to assemble the whole file.
+    retain: bool,
     error: Option<innertube::Error>,
 }
 
@@ -76,11 +80,9 @@ impl Inner {
 
     /// The next range to fetch: at the reader first, then whatever is left before it.
     fn next_gap(&self) -> Option<(u64, u64)> {
-        let mut start = self.covered_to(self.want);
+        let start = self.covered_to(self.want);
         if self.len.is_some_and(|len| start >= len) {
-            start = self.covered_to(0);
-        }
-        if self.len.is_some_and(|len| start >= len) {
+            // the reader is at the end; a seek wakes the downloader again
             return None;
         }
         let next_piece = self.pieces.range(start + 1..).next().map(|(s, _)| *s);
@@ -90,6 +92,20 @@ impl Inner {
             .min()?;
         Some((start, end))
     }
+
+    /// Drops what the reader has already played, keeping a small window behind it.
+    fn evict(&mut self, pos: u64) {
+        if self.retain {
+            return;
+        }
+        let keep_from = pos.saturating_sub(KEEP_BEHIND);
+        while let Some((&start, piece)) = self.pieces.first_key_value() {
+            if start + piece.len() as u64 > keep_from {
+                break;
+            }
+            self.pieces.pop_first();
+        }
+    }
 }
 
 /// The shared bytes of one stream.
@@ -97,6 +113,8 @@ pub struct StreamBuffer {
     inner: Mutex<Inner>,
     arrived: Condvar,
     wanted: Notify,
+    lazy: bool,
+    started: AtomicBool,
 }
 
 /// A download in progress; dropping it stops the download.
@@ -107,7 +125,32 @@ pub struct HttpSource {
 
 impl HttpSource {
     pub fn start(url: String, content_length: u64, on_complete: Option<OnComplete>) -> Self {
-        Self::run(url, content_length, None, on_complete, None)
+        Self::start_with_cache(url, content_length, on_complete, None)
+    }
+
+    /// Like [`Self::start`], but writes the bytes to a cache as they arrive.
+    pub fn start_with_cache(
+        url: String,
+        content_length: u64,
+        on_complete: Option<OnComplete>,
+        progressive: Option<Box<dyn CacheSink>>,
+    ) -> Self {
+        Self::run(url, content_length, None, on_complete, progressive, false)
+    }
+
+    /// Like [`Self::start`], but the download only starts when the track is played.
+    pub fn start_lazy(url: String, content_length: u64, on_complete: Option<OnComplete>) -> Self {
+        Self::start_lazy_with_cache(url, content_length, on_complete, None)
+    }
+
+    /// Like [`Self::start_lazy`], but writes the bytes to a cache as they arrive.
+    pub fn start_lazy_with_cache(
+        url: String,
+        content_length: u64,
+        on_complete: Option<OnComplete>,
+        progressive: Option<Box<dyn CacheSink>>,
+    ) -> Self {
+        Self::run(url, content_length, None, on_complete, progressive, true)
     }
 
     /// A YouTube stream, which goes on with another url when this one is refused on the way.
@@ -117,6 +160,22 @@ impl HttpSource {
         on_complete: Option<OnComplete>,
     ) -> Self {
         Self::start_youtube_with_cache(video_id, stream, on_complete, None)
+    }
+
+    /// Like [`Self::start_youtube`], but the download only starts when the track is played.
+    pub fn start_youtube_lazy(
+        video_id: String,
+        stream: AudioStream,
+        on_complete: Option<OnComplete>,
+        progressive: Option<Box<dyn CacheSink>>,
+    ) -> Self {
+        let (url, length) = (stream.url.clone(), stream.content_length);
+        let spare = Spare {
+            video_id,
+            stream,
+            issued_at: Instant::now(),
+        };
+        Self::run(url, length, Some(spare), on_complete, progressive, true)
     }
 
     pub fn start_youtube_with_cache(
@@ -131,7 +190,7 @@ impl HttpSource {
             stream,
             issued_at: Instant::now(),
         };
-        Self::run(url, length, Some(spare), on_complete, progressive)
+        Self::run(url, length, Some(spare), on_complete, progressive, false)
     }
 
     fn run(
@@ -140,12 +199,14 @@ impl HttpSource {
         spare: Option<Spare>,
         on_complete: Option<OnComplete>,
         progressive: Option<Box<dyn CacheSink>>,
+        lazy: bool,
     ) -> Self {
         let head = spare
             .as_ref()
             .and_then(|spare| hooks::head_bytes(&spare.video_id, spare.stream.itag));
         let mut inner = Inner {
             len: (content_length > 0).then_some(content_length),
+            retain: on_complete.is_some() && progressive.is_none(),
             ..Inner::default()
         };
         if let Some((bytes, total)) = head
@@ -167,6 +228,8 @@ impl HttpSource {
             inner: Mutex::new(inner),
             arrived: Condvar::new(),
             wanted: Notify::new(),
+            lazy,
+            started: AtomicBool::new(false),
         });
         let download = runtime::io(download(
             buffer.clone(),
@@ -181,8 +244,10 @@ impl HttpSource {
         }
     }
 
-    /// A reader over the buffer; `cancel` unblocks it.
+    /// A reader over the buffer; `cancel` unblocks it. The first reader starts a lazy download.
     pub fn cursor(&self, cancel: Arc<AtomicBool>) -> Cursor {
+        self.buffer.started.store(true, Ordering::Release);
+        self.buffer.wanted.notify_one();
         Cursor {
             buffer: self.buffer.clone(),
             cancel,
@@ -257,16 +322,20 @@ fn same_file(a: &AudioStream, b: &AudioStream) -> bool {
     a.itag == b.itag && a.content_length > 0 && a.content_length == b.content_length
 }
 
-struct ProgressiveGuard(Option<Box<dyn CacheSink>>);
+pub(super) struct ProgressiveGuard(Option<Box<dyn CacheSink>>);
 
 impl ProgressiveGuard {
-    fn write(&self, offset: u64, bytes: &[u8]) {
+    pub(super) fn new(sink: Option<Box<dyn CacheSink>>) -> Self {
+        Self(sink)
+    }
+
+    pub(super) fn write(&self, offset: u64, bytes: &[u8]) {
         if let Some(sink) = &self.0 {
             sink.write(offset, bytes);
         }
     }
 
-    fn finish(mut self, ok: bool) {
+    pub(super) fn finish(&mut self, ok: bool) {
         if let Some(sink) = self.0.take() {
             sink.finish(ok);
         }
@@ -294,12 +363,24 @@ async fn download(
         .map(|spare| (spare.video_id.clone(), spare.stream.itag));
     let mut failures = 0;
     let mut swaps = 0;
+    let mut progressive = progressive;
     loop {
+        if buffer.lazy && !buffer.started.load(Ordering::Acquire) {
+            buffer.wanted.notified().await;
+            continue;
+        }
         let (gap, want) = {
             let inner = buffer.inner.lock();
             (inner.next_gap(), inner.want)
         };
-        let Some((start, end)) = gap else { break };
+        let Some((start, end)) = gap else {
+            if buffer.inner.lock().retain {
+                break;
+            }
+            // the reader is at the end; a seek wakes us up again
+            buffer.wanted.notified().await;
+            continue;
+        };
         if start > want + READ_AHEAD {
             buffer.wanted.notified().await;
             continue;
@@ -340,6 +421,9 @@ async fn download(
                         hooks::store_head_bytes(video_id, *itag, &bytes[..cap], total);
                     }
                 }
+                if total > 0 && start + take as u64 >= total {
+                    progressive.finish(true);
+                }
                 buffer.arrived.notify_all();
             }
             Err(mut error) => {
@@ -369,8 +453,14 @@ async fn download(
     }
     if let Some(on_complete) = on_complete {
         let bytes: Vec<u8> = {
-            let inner = buffer.inner.lock();
-            inner.pieces.values().flatten().copied().collect()
+            let mut inner = buffer.inner.lock();
+            let total: usize = inner.pieces.values().map(Vec::len).sum();
+            let pieces = std::mem::take(&mut inner.pieces);
+            let mut bytes = Vec::with_capacity(total);
+            for piece in pieces.into_values() {
+                bytes.extend_from_slice(&piece);
+            }
+            bytes
         };
         progressive.finish(true);
         tokio::task::spawn_blocking(move || on_complete(bytes));
@@ -400,14 +490,22 @@ impl Read for Cursor {
                 inner.want = self.pos;
                 self.buffer.wanted.notify_one();
             }
-            if let Some((start, piece)) = inner.pieces.range(..=self.pos).next_back() {
-                let offset = (self.pos - start) as usize;
-                if offset < piece.len() {
-                    let count = out.len().min(piece.len() - offset);
-                    out[..count].copy_from_slice(&piece[offset..offset + count]);
-                    self.pos += count as u64;
-                    return Ok(count);
-                }
+            if let Some(count) = inner
+                .pieces
+                .range(..=self.pos)
+                .next_back()
+                .and_then(|(start, piece)| {
+                    let offset = (self.pos - start) as usize;
+                    (offset < piece.len()).then(|| {
+                        let count = out.len().min(piece.len() - offset);
+                        out[..count].copy_from_slice(&piece[offset..offset + count]);
+                        count
+                    })
+                })
+            {
+                self.pos += count as u64;
+                inner.evict(self.pos);
+                return Ok(count);
             }
             if let Some(error) = &inner.error {
                 return Err(io::Error::other(error.to_string()));
@@ -700,6 +798,51 @@ mod tests {
         assert_eq!(total, 2500);
         assert_eq!(*finished.lock(), Some(true));
         crate::player::hooks::clear_cache_hooks();
+        innertube::audio::clear_state();
+    }
+
+    #[test]
+    fn played_pieces_are_released_and_can_be_fetched_again() {
+        let _guard = innertube::audio::TEST_LOCK.lock();
+        innertube::audio::clear_state();
+        let len = 4 * CHUNK;
+        let mut audio = stream(server(6, u64::MAX), 140);
+        audio.content_length = len;
+        let source = HttpSource::start_youtube("evicttest".into(), audio, None);
+        let mut cursor = source.cursor(Arc::default());
+        let mut first = Vec::new();
+        cursor.read_to_end(&mut first).unwrap();
+        assert_eq!(first, vec![6u8; len as usize]);
+        let held: usize = source
+            .buffer
+            .inner
+            .lock()
+            .pieces
+            .values()
+            .map(Vec::len)
+            .sum();
+        assert!(
+            held < len as usize,
+            "played pieces stay in memory: {held} bytes"
+        );
+        cursor.seek(SeekFrom::Start(0)).unwrap();
+        let mut again = vec![0u8; 128 * 1024];
+        cursor.read_exact(&mut again).unwrap();
+        assert!(again.iter().all(|byte| *byte == 6));
+        innertube::audio::clear_state();
+    }
+
+    #[test]
+    fn a_lazy_stream_waits_for_a_reader() {
+        let _guard = innertube::audio::TEST_LOCK.lock();
+        innertube::audio::clear_state();
+        let mut audio = stream(server(7, u64::MAX), 140);
+        audio.content_length = 2500;
+        let source = HttpSource::start_youtube_lazy("lazytest".into(), audio, None, None);
+        std::thread::sleep(Duration::from_millis(50));
+        assert_eq!(source.bytes_received(), 0);
+        let bytes = read_all(&source).unwrap();
+        assert_eq!(bytes, vec![7u8; 2500]);
         innertube::audio::clear_state();
     }
 }

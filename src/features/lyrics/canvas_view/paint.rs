@@ -2,16 +2,22 @@
 //! wrapped once per width, then painted each frame with their highlight.
 //! GPUI has no text gradient or glow: the soft edge of the sweep is three clipped steps.
 
+use std::sync::LazyLock;
+
 use gpui::{
-    App, Bounds, ContentMask, FontWeight, Hsla, Pixels, Point, SharedString, TextAlign, TextRun,
-    TransformationMatrix, Window, font, point, px, size,
+    App, Bounds, ContentMask, FontWeight, Hsla, Pixels, Point, SharedString, ShapedLine,
+    TextAlign, TextRun, TransformationMatrix, Window, font, point, px, size,
 };
+use parking_lot::Mutex;
 
 use super::super::{
     model::{self, Highlight, Model, Note},
     scroll::{Motion, Run, Span, wrap},
 };
-use crate::theme::{self, white};
+use crate::{
+    theme::{self, white},
+    util::blur::Lru,
+};
 
 const SIZE: f32 = 32.;
 const LINE_HEIGHT: f32 = 44.8;
@@ -266,10 +272,23 @@ fn paint_text(
     window: &mut Window,
     cx: &mut App,
 ) {
-    let run = text_run(text.len(), white(alpha));
-    let line = window
-        .text_system()
-        .shape_line(text.clone(), px(SIZE), &[run], None);
+    // fog changes alpha gradually; a hundred steps are indistinguishable and keep the cache warm
+    let alpha = (alpha * 100.).round() / 100.;
+    static SHAPED: LazyLock<Mutex<Lru<(SharedString, u32), ShapedLine>>> =
+        LazyLock::new(|| Mutex::new(Lru::new(512)));
+    let key = (text.clone(), alpha.to_bits());
+    let cached = SHAPED.lock().get(&key);
+    let line = match cached {
+        Some(line) => line,
+        None => {
+            let run = text_run(text.len(), white(alpha));
+            let line = window
+                .text_system()
+                .shape_line(text.clone(), px(SIZE), &[run], None);
+            SHAPED.lock().insert(key, line.clone());
+            line
+        }
+    };
     if let Err(error) = line.paint(at, px(LINE_HEIGHT), TextAlign::Left, None, window, cx) {
         log::debug!("lyrics word not painted: {error}");
     }
@@ -280,13 +299,15 @@ fn clip(x: f32, y: f32, width: f32, height: f32) -> Bounds<Pixels> {
 }
 
 fn paint_note(bounds: Bounds<Pixels>, color: Hsla, window: &mut Window, cx: &mut App) {
-    let svg = format!(
-        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#000" d="{NOTE_PATH}"/></svg>"##
-    );
+    static NOTE_SVG: LazyLock<String> = LazyLock::new(|| {
+        format!(
+            r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#000" d="{NOTE_PATH}"/></svg>"##
+        )
+    });
     if let Err(error) = window.paint_svg(
         bounds,
         "resonance-inline/interlude-note".into(),
-        Some(svg.as_bytes()),
+        Some(NOTE_SVG.as_bytes()),
         TransformationMatrix::unit(),
         color,
         cx,

@@ -1,7 +1,10 @@
 //! The queue half of `engine/playerEngine.ts`, free of audio and network so it can be tested.
 //! Methods change [`PlayerState`] and tell the caller what to load or fetch next.
 
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
 use gpui::SharedString;
 use rand::seq::SliceRandom as _;
@@ -69,8 +72,10 @@ pub struct Core {
     pub state: PlayerState,
     /// Counts track changes; stale answers compare it.
     pub session: u64,
-    master: Vec<Track>,
-    original_upcoming: Vec<Track>,
+    /// The queue in the order the user gave it; shared with the playlist source and the saved
+    /// upcoming order instead of being copied for each of them.
+    master: Arc<Vec<Track>>,
+    original_upcoming: Arc<Vec<Track>>,
     source: Option<PlaylistSource>,
     consecutive_skips: u32,
 }
@@ -197,13 +202,14 @@ impl Core {
             return true;
         }
 
-        self.master = queue.clone();
-        self.original_upcoming.clear();
+        let shared = Arc::new(queue.clone());
+        self.master = shared.clone();
+        self.original_upcoming = Arc::default();
         self.source = context
             .filter(|c| is_playlist_context(Some(c)))
             .map(|c| PlaylistSource {
                 context: c.to_string(),
-                tracks: queue.clone(),
+                tracks: shared,
                 shuffle: None,
             });
         let mut index = index;
@@ -217,7 +223,7 @@ impl Core {
                 index = 0;
             } else {
                 let upcoming = queue.split_off(index + 1);
-                self.original_upcoming = upcoming.clone();
+                self.original_upcoming = Arc::new(upcoming.clone());
                 queue.extend(shuffled(upcoming));
             }
         }
@@ -243,25 +249,25 @@ impl Core {
             .and_then(|id| tracks.iter().position(|t| t.id == id))
             .unwrap_or_else(|| rand::random_range(0..tracks.len()));
         let first = tracks[seed].clone();
-        self.master = tracks.clone();
+        self.master = Arc::new(tracks.clone());
         let queue = match context.as_deref().filter(|c| is_playlist_context(Some(c))) {
             Some(playlist) => {
                 let mut source = PlaylistSource {
                     context: playlist.to_owned(),
                     shuffle: Some(LazyShuffle::new(tracks.len(), Some(seed))),
-                    tracks,
+                    tracks: Arc::new(tracks),
                 };
                 let mut queue = vec![first];
                 queue.extend(source.draw(SHUFFLE_WINDOW));
                 self.source = Some(source);
-                self.original_upcoming.clear();
+                self.original_upcoming = Arc::default();
                 queue
             }
             None => {
                 let mut rest = tracks;
                 rest.remove(seed);
                 self.source = None;
-                self.original_upcoming = rest.clone();
+                self.original_upcoming = Arc::new(rest.clone());
                 std::iter::once(first).chain(shuffled(rest)).collect()
             }
         };
@@ -288,7 +294,7 @@ impl Core {
             .map(|t| t.cover_url().to_owned().into())
             .filter(|c: &SharedString| !c.is_empty());
         self.state.queue = queue;
-        self.original_upcoming.clear();
+        self.original_upcoming = Arc::default();
         self.source = None;
         self.select(0);
     }
@@ -386,7 +392,7 @@ impl Core {
         };
         let upcoming = self.state.queue.split_off(current + 1);
         if enabled {
-            self.original_upcoming = upcoming.clone();
+            self.original_upcoming = Arc::new(upcoming.clone());
             self.state.queue.extend(shuffled(upcoming));
         } else {
             let reference = if self.master.is_empty() {
@@ -396,7 +402,7 @@ impl Core {
             };
             let restored = restore_order(upcoming, reference);
             self.state.queue.extend(restored);
-            self.original_upcoming.clear();
+            self.original_upcoming = Arc::default();
         }
     }
 
@@ -417,7 +423,7 @@ impl Core {
             .filter(|t| !ids.contains(t.id.as_str()))
             .cloned()
             .collect();
-        self.original_upcoming.clear();
+        self.original_upcoming = Arc::default();
         if enabled {
             source.shuffle = Some(LazyShuffle::new(source.tracks.len(), Some(at)));
             let mut queue = vec![current];
@@ -476,10 +482,10 @@ impl Core {
         }
         self.draw_rest_of_shuffle();
         if !self.master.is_empty() {
-            self.master.push(track.clone());
+            Arc::make_mut(&mut self.master).push(track.clone());
         }
         if self.state.shuffle {
-            self.original_upcoming.push(track.clone());
+            Arc::make_mut(&mut self.original_upcoming).push(track.clone());
         }
         self.state.queue.push(track);
     }
@@ -499,13 +505,14 @@ impl Core {
             .min(self.state.queue.len());
         if !self.master.is_empty() {
             let current = self.state.current_track().map(|t| &t.id);
-            match self.master.iter().position(|t| Some(&t.id) == current) {
-                Some(ix) => self.master.insert(ix + 1, track.clone()),
-                None => self.master.push(track.clone()),
+            let master = Arc::make_mut(&mut self.master);
+            match master.iter().position(|t| Some(&t.id) == current) {
+                Some(ix) => master.insert(ix + 1, track.clone()),
+                None => master.push(track.clone()),
             }
         }
         if self.state.shuffle {
-            self.original_upcoming.insert(0, track.clone());
+            Arc::make_mut(&mut self.original_upcoming).insert(0, track.clone());
         }
         self.state.queue.insert(at, track);
         true
@@ -569,8 +576,8 @@ impl Core {
     }
 
     fn forget_origin(&mut self) {
-        self.master.clear();
-        self.original_upcoming.clear();
+        self.master = Arc::default();
+        self.original_upcoming = Arc::default();
         self.source = None;
     }
 

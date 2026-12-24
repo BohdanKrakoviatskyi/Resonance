@@ -645,7 +645,7 @@ impl Player {
             let _ = this.update(cx, |this, _| {
                 this.preloading = None;
                 if let Ok(Ok(stream)) = result {
-                    this.preloaded = Some(Prepared::from_stream(&next, stream, requested));
+                    this.preloaded = Some(Prepared::preload_stream(&next, stream, requested));
                 }
             });
         }));

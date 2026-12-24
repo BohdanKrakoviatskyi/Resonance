@@ -95,23 +95,62 @@ impl Prepared {
 
     /// Starts downloading what `resolve` answered.
     pub fn from_stream(track: &Track, audio: impl Into<Audio>, requested_at_ms: u64) -> Self {
+        Self::build(track, audio, requested_at_ms, false)
+    }
+
+    /// Like [`Self::from_stream`], but the bytes are only fetched once the track is played.
+    pub fn preload_stream(track: &Track, audio: impl Into<Audio>, requested_at_ms: u64) -> Self {
+        Self::build(track, audio, requested_at_ms, true)
+    }
+
+    fn build(track: &Track, audio: impl Into<Audio>, requested_at_ms: u64, lazy: bool) -> Self {
         match audio.into() {
-            Audio::Youtube(stream) => Self::from_youtube(track, stream, requested_at_ms),
-            Audio::SoundCloud(stream) => Self::from_soundcloud(track, stream, requested_at_ms),
+            Audio::Youtube(stream) => Self::from_youtube(track, stream, requested_at_ms, lazy),
+            Audio::SoundCloud(stream) => {
+                Self::from_soundcloud(track, stream, requested_at_ms, lazy)
+            }
         }
     }
 
-    fn from_soundcloud(track: &Track, stream: soundcloud::Stream, requested_at_ms: u64) -> Self {
-        // a preview must not stand in for the track later
-        let writer = hooks::cache_writer(track).filter(|_| !stream.preview);
-        let (input, content_length) = match stream.body {
+    fn from_soundcloud(
+        track: &Track,
+        stream: soundcloud::Stream,
+        requested_at_ms: u64,
+        lazy: bool,
+    ) -> Self {
+        let soundcloud::Stream {
+            body,
+            mime_type,
+            bitrate,
+            preview,
+        } = stream;
+        let (body, content_length) = match body {
             media::Body::File { url, length } => {
-                let source = HttpSource::start(url, length, writer);
-                (Input::Http(Arc::new(source)), Some(length))
+                (media::Body::File { url, length }, Some(length))
+            }
+            media::Body::Hls(segments) => (media::Body::Hls(segments), None),
+        };
+        // a preview must not stand in for the track later
+        let progressive = (!preview)
+            .then(|| hooks::progressive_cache(track, content_length.unwrap_or(0), 0))
+            .flatten();
+        let writer = hooks::cache_writer(track).filter(|_| !preview && progressive.is_none());
+        let input = match body {
+            media::Body::File { url, length } => {
+                let source = if lazy {
+                    HttpSource::start_lazy_with_cache(url, length, writer, progressive)
+                } else {
+                    HttpSource::start_with_cache(url, length, writer, progressive)
+                };
+                Input::Http(Arc::new(source))
             }
             media::Body::Hls(segments) => {
-                let source = HlsSource::start(segments, writer, media::fetch);
-                (Input::Hls(Arc::new(source)), None)
+                let source = if lazy {
+                    HlsSource::start_lazy_with_cache(segments, writer, progressive, media::fetch)
+                } else {
+                    HlsSource::start_with_cache(segments, writer, progressive, media::fetch)
+                };
+                Input::Hls(Arc::new(source))
             }
         };
         let meta = StreamMeta {
@@ -119,8 +158,8 @@ impl Prepared {
             source: StreamSource::SoundCloud,
             client: None,
             codec: None,
-            mime_type: Some(stream.mime_type),
-            bitrate: (stream.bitrate > 0).then_some(stream.bitrate),
+            mime_type: Some(mime_type),
+            bitrate: (bitrate > 0).then_some(bitrate),
             itag: None,
             content_length,
             requested_at_ms,
@@ -133,6 +172,7 @@ impl Prepared {
         track: &Track,
         stream: innertube::audio::AudioStream,
         requested_at_ms: u64,
+        lazy: bool,
     ) -> Self {
         let expires_at_ms = url::Url::parse(&stream.url).ok().and_then(|parsed| {
             let (_, value) = parsed.query_pairs().find(|(key, _)| key == "expire")?;
@@ -161,12 +201,11 @@ impl Prepared {
         } else {
             hooks::cache_writer(track)
         };
-        let source = HttpSource::start_youtube_with_cache(
-            track.id.clone(),
-            stream,
-            writer,
-            progressive,
-        );
+        let source = if lazy {
+            HttpSource::start_youtube_lazy(track.id.clone(), stream, writer, progressive)
+        } else {
+            HttpSource::start_youtube_with_cache(track.id.clone(), stream, writer, progressive)
+        };
         Self {
             input: Input::Http(Arc::new(source)),
             meta,
@@ -296,5 +335,43 @@ mod tests {
         assert_eq!(*finished.lock().unwrap(), Some(true));
         clear_cache_hooks();
         clear_state();
+    }
+
+    #[test]
+    fn a_soundcloud_stream_uses_the_progressive_cache() {
+        let written = Arc::new(Mutex::new(0usize));
+        let finished = Arc::new(Mutex::new(None));
+        let written_clone = written.clone();
+        let finished_clone = finished.clone();
+        set_progressive_cache(move |_track, _length, _itag| {
+            Some(Box::new(RecordingSink {
+                bytes: written_clone.clone(),
+                finished: finished_clone.clone(),
+            }) as Box<dyn CacheSink>)
+        });
+        let track = Track {
+            id: "soundcloud-progressive".into(),
+            duration_ms: 1000,
+            ..Default::default()
+        };
+        let stream = crate::soundcloud::Stream {
+            body: crate::soundcloud::media::Body::File {
+                url: server(),
+                length: 100,
+            },
+            mime_type: "audio/mpeg".into(),
+            bitrate: 128_000,
+            preview: false,
+        };
+        let prepared = Prepared::from_stream(&track, stream, 0);
+        let Input::Http(source) = &prepared.input else {
+            panic!("expected an http source");
+        };
+        let mut bytes = Vec::new();
+        source.cursor(Arc::default()).read_to_end(&mut bytes).unwrap();
+        assert_eq!(bytes, vec![4u8; 100]);
+        assert_eq!(*written.lock().unwrap(), 100);
+        assert_eq!(*finished.lock().unwrap(), Some(true));
+        clear_cache_hooks();
     }
 }

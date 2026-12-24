@@ -1,6 +1,6 @@
 //! Port of `engine/playlistShuffle.ts`: a playlist is shuffled lazily, a window at a time.
 
-use std::collections::HashSet;
+use std::{collections::HashSet, sync::Arc};
 
 use crate::models::Track;
 
@@ -59,7 +59,8 @@ impl LazyShuffle {
 #[derive(Debug)]
 pub struct PlaylistSource {
     pub context: String,
-    pub tracks: Vec<Track>,
+    /// Shared with the player's master queue instead of being copied.
+    pub tracks: Arc<Vec<Track>>,
     pub shuffle: Option<LazyShuffle>,
 }
 
@@ -91,7 +92,7 @@ impl PlaylistSource {
             .cloned()
             .collect();
         if !added.is_empty() {
-            self.tracks.extend(added.iter().cloned());
+            Arc::make_mut(&mut self.tracks).extend(added.iter().cloned());
             if let Some(shuffle) = &mut self.shuffle {
                 shuffle.grow(added.len());
             }

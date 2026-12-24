@@ -67,12 +67,17 @@ pub struct Track {
 impl Track {
     /// "A, B, C"
     pub fn artists_line(&self) -> String {
-        self.artists
-            .iter()
-            .map(|artist| artist.name.as_str())
-            .filter(|name| !name.is_empty())
-            .collect::<Vec<_>>()
-            .join(", ")
+        let mut out = String::new();
+        for artist in &self.artists {
+            if artist.name.is_empty() {
+                continue;
+            }
+            if !out.is_empty() {
+                out.push_str(", ");
+            }
+            out.push_str(&artist.name);
+        }
+        out
     }
 
     pub fn cover_url(&self) -> &str {

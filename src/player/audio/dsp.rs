@@ -326,6 +326,9 @@ impl Biquad {
 struct Equalizer {
     bands: [Biquad; 10],
     gains: [f32; 10],
+    /// The gains the coefficients were last computed for.
+    applied: [f32; 10],
+    applied_rate: f64,
     preamp: f32,
     target: [f32; 10],
     running: bool,
@@ -361,19 +364,26 @@ impl Equalizer {
             }
             for (i, band) in self.bands.iter_mut().enumerate() {
                 self.gains[i] += (self.target[i] - self.gains[i]) * step;
-                let kind = match i {
-                    0 => Filter::LowShelf,
-                    9 => Filter::HighShelf,
-                    _ => Filter::Peaking,
-                };
-                band.set(
-                    kind,
-                    sample_rate,
-                    f64::from(EQ_BANDS[i]),
-                    f64::from(EQ_BAND_Q),
-                    f64::from(self.gains[i]),
-                );
+                // the coefficients only depend on the gain and the sample rate, so once the
+                // smoothing has settled there is nothing to recompute
+                if (self.gains[i] - self.applied[i]).abs() > 0.001 || self.applied_rate != sample_rate
+                {
+                    self.applied[i] = self.gains[i];
+                    let kind = match i {
+                        0 => Filter::LowShelf,
+                        9 => Filter::HighShelf,
+                        _ => Filter::Peaking,
+                    };
+                    band.set(
+                        kind,
+                        sample_rate,
+                        f64::from(EQ_BANDS[i]),
+                        f64::from(EQ_BAND_Q),
+                        f64::from(self.gains[i]),
+                    );
+                }
             }
+            self.applied_rate = sample_rate;
             self.preamp += (preamp_target - self.preamp) * step;
             for frame in block {
                 for (ch, sample) in frame.iter_mut().enumerate() {
