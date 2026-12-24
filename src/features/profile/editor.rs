@@ -318,13 +318,10 @@ impl ProfileModal {
                        cx: &mut Context<Self>| {
             match event {
                 TextInputEvent::Submit => this.save(cx),
-                TextInputEvent::Change(value)
+                TextInputEvent::Change(_)
                     if this.editor.as_ref().is_some_and(|e| e.username == input) =>
                 {
-                    let lower = value.to_lowercase();
-                    if lower != *value {
-                        input.update(cx, |input, cx| input.set_text(lower, cx));
-                    }
+                    input.update(cx, |input, cx| input.lowercase_ascii(cx));
                 }
                 _ => {}
             }

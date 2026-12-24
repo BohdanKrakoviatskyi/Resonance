@@ -121,7 +121,6 @@ pub enum LibraryCoverKind {
     Likes,
     Cached,
     LocalFiles,
-    AllOffline,
 }
 
 impl LibraryCoverKind {
@@ -131,7 +130,6 @@ impl LibraryCoverKind {
             Self::Likes => "images/likes-cover.svg",
             Self::Cached => "images/cached-songs-cover.svg",
             Self::LocalFiles => "images/local-files-cover.svg",
-            Self::AllOffline => "images/all-offline-cover.svg",
         }
     }
 }

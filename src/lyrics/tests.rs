@@ -34,6 +34,8 @@ fn sources_are_ranked_by_their_timing_first() {
     assert_eq!(name(chosen(lines("ne"), plain("lr"), plain("yt"))), "ne");
     assert_eq!(name(chosen(Ok(None), plain("lr"), plain("yt"))), "yt");
     assert_eq!(name(chosen(Ok(None), plain("lr"), Ok(None))), "lr");
+    assert_eq!(name(chosen(plain("ne"), Ok(None), plain("yt"))), "yt");
+    assert_eq!(name(chosen(plain("ne"), plain("lr"), Ok(None))), "lr");
 }
 
 #[test]

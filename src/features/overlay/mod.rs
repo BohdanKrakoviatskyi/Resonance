@@ -203,6 +203,9 @@ fn open_window(shape: Shape, overlay: &Entity<Overlay>, cx: &mut App) {
         let window = opened.await;
         cx.update(|cx| {
             let failed = window.is_err();
+            if let Ok(window) = &window {
+                crate::features::shortcuts::ignore_window(window.window_id(), cx);
+            }
             store.update(cx, |this, _| {
                 this.opening = None;
                 match window {

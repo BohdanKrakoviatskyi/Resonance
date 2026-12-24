@@ -113,11 +113,19 @@ pub struct SavedTracks {
     player_busy: bool,
     worker: Option<Task<()>>,
     reconciling: Option<Task<()>>,
+    connected: HashSet<MusicService>,
     _library: Subscription,
     _account_likes: Subscription,
 }
 
 global_store!(SavedTracks);
+
+fn connected_services(cx: &App) -> HashSet<MusicService> {
+    MusicService::ALL
+        .into_iter()
+        .filter(|service| service.session(cx).is_some())
+        .collect()
+}
 
 fn now_ms() -> i64 {
     chrono::Utc::now().timestamp_millis()
@@ -168,6 +176,7 @@ pub(super) fn init(cx: &mut App) {
             player_busy: false,
             worker: None,
             reconciling: None,
+            connected: connected_services(cx),
             _library: observed,
             _account_likes: observed_likes,
         };
@@ -326,8 +335,12 @@ impl SavedTracks {
     fn reconcile(&mut self, cx: &mut Context<Self>) {
         let liked = liked_for_download(cx);
         let wanted: HashSet<&str> = liked.iter().map(|t| t.id.as_str()).collect();
-        // an unreadable library file must not delete the downloads
-        if storage::load::<Value>("resonance_library_v1").is_some() {
+        let connected = connected_services(cx);
+        let signed_out = self.sign_out_choice != SignOutChoice::Remove
+            && self.connected.iter().any(|service| !connected.contains(service));
+        self.connected = connected;
+        // an unreadable library file or a sign-out must not delete the downloads
+        if storage::load::<Value>("resonance_library_v1").is_some() && !signed_out {
             let stale: Vec<String> = self
                 .records
                 .iter()
@@ -462,7 +475,6 @@ impl SavedTracks {
                 Duration::ZERO
             }
             Err(SaveError::Youtube(error)) => match error {
-                innertube::Error::Network(_) => RETRY_GAP,
                 innertube::Error::Http { status: 429, .. } => {
                     self.paused_until = now_ms() + RATE_LIMIT_PAUSE_MS;
                     Duration::ZERO

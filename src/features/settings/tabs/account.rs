@@ -172,7 +172,7 @@ impl AccountTab {
     fn soundcloud_row(&self, window: &mut Window, cx: &mut Context<Self>) -> TileRow {
         let tab = cx.entity();
         let auth = SoundCloudAuth::global(cx).read(cx);
-        let (waiting, expired) = (auth.is_waiting(), auth.expired);
+        let (waiting, expired) = (auth.is_waiting(), auth.is_expired());
         // an ended session is switched on again, not off
         let connected = auth.is_signed_in() && !expired;
         let description = if waiting {

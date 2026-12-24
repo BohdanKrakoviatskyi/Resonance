@@ -75,15 +75,16 @@ fn choose(netease: Found, lrclib: Found, youtube: Found) -> Result<Lyrics> {
     let netease = open(netease, "NetEase");
     let youtube = open(youtube, "YouTube Music");
     let lrclib = open(lrclib, "LRCLIB");
-    // the first of the best kind is taken
-    let mut found: Vec<Lyrics> = [lrclib, youtube, netease].into_iter().flatten().collect();
     // among plain texts YouTube's is the licensed one
-    if let [first, second, ..] = found.as_mut_slice()
-        && !first.synced
-        && !second.synced
-    {
-        std::mem::swap(first, second);
-    }
+    let both_plain = lrclib.as_ref().is_some_and(|l| !l.synced)
+        && youtube.as_ref().is_some_and(|l| !l.synced);
+    let ordered = if both_plain {
+        [youtube, lrclib, netease]
+    } else {
+        [lrclib, youtube, netease]
+    };
+    // the first of the best kind is taken
+    let found: Vec<Lyrics> = ordered.into_iter().flatten().collect();
     let best = found.into_iter().reduce(|best, next| {
         if next.quality() > best.quality() {
             next

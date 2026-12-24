@@ -62,6 +62,7 @@ pub struct PlaylistSource {
     /// Shared with the player's master queue instead of being copied.
     pub tracks: Arc<Vec<Track>>,
     pub shuffle: Option<LazyShuffle>,
+    pub removed: HashSet<String>,
 }
 
 impl PlaylistSource {
@@ -73,14 +74,30 @@ impl PlaylistSource {
     }
 
     pub fn draw(&mut self, count: usize) -> Vec<Track> {
-        let Some(shuffle) = &mut self.shuffle else {
+        let Self {
+            tracks,
+            shuffle,
+            removed,
+            ..
+        } = self;
+        let Some(shuffle) = shuffle else {
             return Vec::new();
         };
-        shuffle
-            .draw(count)
-            .into_iter()
-            .filter_map(|index| self.tracks.get(index).cloned())
-            .collect()
+        let mut drawn = Vec::new();
+        while drawn.len() < count {
+            let batch = shuffle.draw(count - drawn.len());
+            if batch.is_empty() {
+                break;
+            }
+            for index in batch {
+                if let Some(track) = tracks.get(index)
+                    && !removed.contains(&track.id)
+                {
+                    drawn.push(track.clone());
+                }
+            }
+        }
+        drawn
     }
 
     /// Appends the tracks the source did not have yet and returns them.

@@ -118,7 +118,9 @@ fn with_state<T>(work: impl FnOnce(&mut State) -> T) -> T {
 fn write(state: &mut State, stored: Option<Stored>) {
     let written = match &stored {
         Some(stored) => storage::write_private(&path(), stored),
-        None => storage::remove_private(&path()),
+        None => storage::auth_paths(path())
+            .iter()
+            .try_for_each(|path| storage::remove_private(path)),
     };
     if let Err(error) = written {
         log::error!("youtube music session file: {error}");
@@ -134,7 +136,7 @@ pub fn cookie<'a>(header: &'a str, name: &str) -> Option<&'a str> {
     })
 }
 
-fn sapisid_hash(secret: &str, origin: &str, seconds: u64) -> String {
+pub(super) fn sapisid_hash(secret: &str, origin: &str, seconds: u64) -> String {
     let digest = Sha1::digest(format!("{seconds} {secret} {origin}"));
     let hex: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
     format!("SAPISIDHASH {seconds}_{hex}")

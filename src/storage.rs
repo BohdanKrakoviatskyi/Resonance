@@ -173,24 +173,44 @@ fn file(dir: &Path, key: &str) -> PathBuf {
     dir.join(format!("{name}.json"))
 }
 
+/// Renames a file that cannot be decoded, so a later save does not overwrite it.
+pub(crate) fn quarantine(path: &Path) {
+    let bad = path.with_extension("bad");
+    match fs::rename(path, &bad) {
+        Ok(()) => log::warn!("{} is unreadable; kept as {}", path.display(), bad.display()),
+        Err(error) => log::warn!("cannot set aside {}: {error}", path.display()),
+    }
+}
+
 /// The stored value, or `None` when missing or unreadable.
 pub fn load<T: DeserializeOwned>(key: &str) -> Option<T> {
     let storage = storage();
     let pending = storage.pending.lock().get(key).cloned();
-    let raw = match pending {
-        Some(raw) => raw,
-        None => match fs::read_to_string(file(&storage.dir, key)) {
-            Ok(raw) => raw,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                let legacy = legacy_key(key)?;
-                fs::read_to_string(file(&storage.dir, &legacy)).ok()?
+    let (raw, source) = match pending {
+        Some(raw) => (raw, None),
+        None => {
+            let current = file(&storage.dir, key);
+            match fs::read_to_string(&current) {
+                Ok(raw) => (raw, Some(current)),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                    let legacy = file(&storage.dir, &legacy_key(key)?);
+                    let raw = fs::read_to_string(&legacy).ok()?;
+                    (raw, Some(legacy))
+                }
+                Err(_) => return None,
             }
-            Err(_) => return None,
-        },
+        }
     };
-    serde_json::from_str(&raw)
-        .inspect_err(|error| log::warn!("stored {key} is unreadable: {error}"))
-        .ok()
+    match serde_json::from_str(&raw) {
+        Ok(value) => Some(value),
+        Err(error) => {
+            log::warn!("stored {key} is unreadable: {error}");
+            if let Some(path) = source {
+                quarantine(&path);
+            }
+            None
+        }
+    }
 }
 
 /// Saves after a short pause, so a burst of changes writes once.
@@ -273,14 +293,15 @@ pub fn flush() {
 }
 
 fn write(storage: &Storage, key: &str) {
-    let mut pending = storage.pending.lock();
-    let Some(raw) = pending.remove(key) else {
-        return;
+    let raw = match storage.pending.lock().remove(key) {
+        Some(raw) => raw,
+        None => return,
     };
     let path = file(&storage.dir, key);
     let temporary = path.with_extension("tmp");
-    if let Err(error) = fs::write(&temporary, raw).and_then(|()| fs::rename(&temporary, &path)) {
+    if let Err(error) = fs::write(&temporary, &raw).and_then(|()| fs::rename(&temporary, &path)) {
         log::error!("cannot write {key}: {error}");
+        storage.pending.lock().entry(key.to_owned()).or_insert(raw);
     }
 }
 
@@ -310,6 +331,20 @@ mod tests {
         remove(key);
         assert!(!file(&storage.dir, key).exists());
         assert!(!file(&storage.dir, legacy).exists());
+    }
+
+    #[test]
+    fn a_corrupt_file_is_set_aside() {
+        let key = "resonance_test_corrupt_file";
+        let storage = storage();
+        fs::create_dir_all(&storage.dir).unwrap();
+        let path = file(&storage.dir, key);
+        fs::write(&path, "{not json").unwrap();
+        assert!(load::<String>(key).is_none());
+        assert!(!path.exists());
+        let bad = path.with_extension("bad");
+        assert_eq!(fs::read_to_string(&bad).unwrap(), "{not json");
+        fs::remove_file(bad).unwrap();
     }
 
     #[test]

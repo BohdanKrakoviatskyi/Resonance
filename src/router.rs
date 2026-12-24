@@ -33,6 +33,7 @@ pub enum Route {
 pub struct Router {
     history: Vec<Route>,
     index: usize,
+    release_generation: u64,
 }
 
 struct GlobalRouter(Entity<Router>);
@@ -40,7 +41,11 @@ impl Global for GlobalRouter {}
 
 impl Router {
     pub fn init(cx: &mut App) {
-        let router = cx.new(|_| Self { history: vec![Route::Home], index: 0 });
+        let router = cx.new(|_| Self {
+            history: vec![Route::Home],
+            index: 0,
+            release_generation: 0,
+        });
         cx.set_global(GlobalRouter(router));
     }
 
@@ -50,6 +55,16 @@ impl Router {
 
     pub fn current(&self) -> &Route {
         &self.history[self.index]
+    }
+
+    /// Starts a release lookup; older lookups compare their number against this.
+    pub fn next_release_generation(&mut self) -> u64 {
+        self.release_generation += 1;
+        self.release_generation
+    }
+
+    pub fn is_latest_release_generation(&self, generation: u64) -> bool {
+        self.release_generation == generation
     }
 
     pub fn can_go_back(&self) -> bool {

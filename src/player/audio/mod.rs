@@ -38,6 +38,7 @@ pub enum EngineEvent {
     Ready { load: u64, duration_ms: u64 },
     Ended { load: u64 },
     Failed { load: u64, message: String },
+    OutputFailed { load: u64, message: String },
 }
 
 enum Command {
@@ -320,10 +321,17 @@ impl Worker {
             .unbounded_send(EngineEvent::Failed { load, message });
     }
 
+    fn output_failed(&mut self, load: u64, message: String) {
+        self.current = None;
+        let _ = self
+            .events
+            .unbounded_send(EngineEvent::OutputFailed { load, message });
+    }
+
     fn start(&mut self, load: u64, input: Input, start: f64, cancel: Arc<AtomicBool>) {
         self.current = None;
         if let Err(error) = self.open_output() {
-            return self.fail(load, error.to_string());
+            return self.output_failed(load, error.to_string());
         }
         let opened = Decoder::open(input.clone(), cancel.clone()).and_then(|mut decoder| {
             if start > 0.0 {

@@ -125,9 +125,6 @@ impl ActiveWrite {
         }
     }
 
-    pub fn written_bytes(&self) -> u64 {
-        *self.written.lock()
-    }
 }
 
 pub struct ProgressiveWriter {
@@ -227,10 +224,18 @@ fn delete(path: &Path) {
 impl AudioCache {
     pub fn open(root: PathBuf) -> Self {
         prune_orphans(&root);
-        let values: Vec<serde_json::Value> = fs::read(root.join("index.json"))
-            .ok()
-            .and_then(|raw| serde_json::from_slice(&raw).ok())
-            .unwrap_or_default();
+        let path = root.join("index.json");
+        let values: Vec<serde_json::Value> = match fs::read(&path) {
+            Ok(raw) => match serde_json::from_slice(&raw) {
+                Ok(values) => values,
+                Err(error) => {
+                    log::warn!("audio cache index is unreadable: {error}");
+                    crate::storage::quarantine(&path);
+                    Vec::new()
+                }
+            },
+            Err(_) => Vec::new(),
+        };
         let entries = values
             .into_iter()
             .filter_map(|value| serde_json::from_value::<CacheEntry>(value).ok())

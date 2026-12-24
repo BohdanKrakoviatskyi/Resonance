@@ -53,6 +53,7 @@ pub fn play_release(id: &str, data: &CollectionDetails, cx: &mut App) {
 
 /// Opens the album page of `id`, or plays it when it is a one track single.
 pub fn open_release(id: SharedString, preview: Preview, hint: ReleaseHint, cx: &mut App) {
+    let generation = router::Router::global(cx).update(cx, |router, _| router.next_release_generation());
     let route = Route::Collection {
         kind: CollectionKind::Album,
         id: id.clone(),
@@ -80,10 +81,16 @@ pub fn open_release(id: SharedString, preview: Preview, hint: ReleaseHint, cx: &
                 }
             }
         };
-        cx.update(|cx| match data {
-            // youtube calls many multi-track releases a "Single", so only one real track plays
-            Some(data) if data.tracks.len() == 1 => play_release(&id, &data, cx),
-            _ => router::navigate(route, cx),
+        cx.update(|cx| {
+            let current = router::Router::global(cx).read(cx).is_latest_release_generation(generation);
+            if !current {
+                return;
+            }
+            match data {
+                // youtube calls many multi-track releases a "Single", so only one real track plays
+                Some(data) if data.tracks.len() == 1 => play_release(&id, &data, cx),
+                _ => router::navigate(route, cx),
+            }
         });
     })
     .detach();

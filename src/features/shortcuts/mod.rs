@@ -60,7 +60,6 @@ struct IgnoredWindows(Vec<WindowId>);
 impl Global for IgnoredWindows {}
 
 /// A window with its own keys (the mini player, the overlay): these shortcuts skip it.
-#[allow(dead_code)]
 pub fn ignore_window(window: WindowId, cx: &mut App) {
     cx.default_global::<IgnoredWindows>().0.push(window);
 }

@@ -14,7 +14,6 @@ pub mod json;
 pub mod lyrics;
 pub mod mappers;
 mod player_js;
-pub mod playlist;
 pub mod profiles;
 pub mod visitor_data;
 pub mod web_session;

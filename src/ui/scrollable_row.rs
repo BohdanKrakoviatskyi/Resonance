@@ -80,6 +80,9 @@ impl ScrollRowState {
                 let eased = 1. - (1. - t).powi(3);
                 let alive = this.update(cx, |state, cx| {
                     state.scroll_to(from + (to - from) * eased);
+                    if t >= 1. {
+                        state.animation = None;
+                    }
                     cx.notify();
                 });
                 if alive.is_err() || t >= 1. {

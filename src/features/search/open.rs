@@ -31,6 +31,7 @@ impl SearchPanel {
 
     /// The row itself: songs play, everything else opens.
     pub(super) fn activate(&mut self, hit: Hit, cx: &mut Context<Self>) {
+        self.release = None;
         if hit.kind != HitKind::Track {
             self.open_hit(hit, cx);
             return;

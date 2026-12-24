@@ -64,6 +64,10 @@ impl SoundCloudAuth {
         matches!(self.status, SoundCloudStatus::Waiting)
     }
 
+    pub fn is_expired(&self) -> bool {
+        self.expired || session::is_rejected()
+    }
+
     pub fn profile(&self) -> Option<&Arc<Profile>> {
         match &self.status {
             SoundCloudStatus::SignedIn(profile) => Some(profile),

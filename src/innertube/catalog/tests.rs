@@ -501,8 +501,6 @@ fn futures_are_send() {
     send(artist_image("x"));
     send(home());
     send(charts());
-    send(crate::innertube::playlist::fetch_youtube_playlist("x"));
-    send(crate::innertube::playlist::fetch_youtube_video_meta("x"));
 }
 
 mod live {
