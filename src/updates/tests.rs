@@ -285,6 +285,15 @@ fn restarts_the_app_bundle_and_not_the_bare_executable() {
 
 #[cfg(target_os = "macos")]
 #[test]
+fn leaves_the_terminal_only_when_started_in_one_without_arguments() {
+    assert!(detach_wanted(true, false, true));
+    assert!(!detach_wanted(false, false, true));
+    assert!(!detach_wanted(true, true, true));
+    assert!(!detach_wanted(true, false, false));
+}
+
+#[cfg(target_os = "macos")]
+#[test]
 fn unpacks_the_app_out_of_the_image_and_swaps_it_in() {
     let dir = folder("image");
     let current = dir.join("Resonance.app");

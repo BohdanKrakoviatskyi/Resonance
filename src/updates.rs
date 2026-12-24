@@ -376,6 +376,49 @@ fn install_file(downloaded: &Path, executable: &Path) -> Result<(), UpdateError>
         })
 }
 
+#[cfg(target_os = "macos")]
+fn detach_wanted(started_from_shell: bool, has_arguments: bool, release: bool) -> bool {
+    release && started_from_shell && !has_arguments
+}
+
+/// An update installed by a version that reopened the bare executable can start the app inside a
+/// terminal window, and closing that window would close the player. Starts the app bundle on its
+/// own and leaves the terminal behind; `true` means this process should exit.
+#[cfg(target_os = "macos")]
+pub fn leave_terminal() -> bool {
+    use std::io::IsTerminal as _;
+
+    let started_from_shell = std::io::stdin().is_terminal() || std::io::stdout().is_terminal();
+    if !detach_wanted(
+        started_from_shell,
+        std::env::args_os().len() > 1,
+        !cfg!(debug_assertions),
+    ) {
+        return false;
+    }
+    let Ok(executable) = std::env::current_exe() else {
+        return false;
+    };
+    let Ok(bundle) = app_bundle(&executable) else {
+        return false;
+    };
+    match std::process::Command::new("/usr/bin/open")
+        .arg("-n")
+        .arg(&bundle)
+        .status()
+    {
+        Ok(status) if status.success() => true,
+        Ok(status) => {
+            log::warn!("cannot leave the terminal: open exited with {status}");
+            false
+        }
+        Err(error) => {
+            log::warn!("cannot leave the terminal: {error}");
+            false
+        }
+    }
+}
+
 /// The `.app` bundle the running executable belongs to.
 #[cfg(target_os = "macos")]
 fn app_bundle(executable: &Path) -> Result<PathBuf, UpdateError> {
