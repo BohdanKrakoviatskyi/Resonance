@@ -37,6 +37,7 @@ fn photo_side(window: &Window) -> u32 {
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
 struct PhotoKey {
     url: SharedString,
+    /// The pixels the banner spans; a resize that changes the clamped width decodes once more.
     side: u32,
 }
 

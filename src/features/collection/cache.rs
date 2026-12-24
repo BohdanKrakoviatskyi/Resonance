@@ -139,18 +139,20 @@ pub async fn fetch(kind: CollectionKind, id: String) -> innertube::Result<Arc<Co
         Ok((_, data)) => {
             let data = data.clone();
             let mut cache = CACHE.lock();
-            if let Some(entry) = cache.entries.get_mut(&slot_key)
+            let previous = if let Some(entry) = cache.entries.get_mut(&slot_key)
                 && Arc::ptr_eq(&entry.cell, &cell)
             {
                 // the fresh page replaces the copy shown while it was loading
+                let previous = entry.tracks;
                 entry.last = None;
                 entry.tracks = data.tracks.len();
+                Some(previous)
+            } else {
+                None
+            };
+            if let Some(previous) = previous {
+                cache.tracks = cache.tracks.saturating_sub(previous) + data.tracks.len();
             }
-            cache.tracks = cache
-                .entries
-                .values()
-                .map(Entry::tracks)
-                .fold(0, usize::saturating_add);
             cache.evict_lru(&slot_key);
             Ok(data)
         }

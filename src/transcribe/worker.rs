@@ -7,7 +7,7 @@ use std::{
         atomic::{AtomicBool, Ordering},
         mpsc::{self, Receiver, Sender},
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use parking_lot::Mutex;
@@ -23,7 +23,7 @@ use super::{
 };
 use crate::models::LyricLine;
 
-/// A model takes up to a gigabyte, so an idle one is let go.
+/// A model takes up to a gigabyte, so it is let go this long after it was loaded.
 const KEEP_MODEL: Duration = Duration::from_secs(30);
 
 pub struct Job {
@@ -117,23 +117,37 @@ fn work(messages: &Receiver<Message>) {
     whisper_rs::install_logging_hooks();
     lower_priority();
     let mut loaded: Option<(Model, WhisperContext)> = None;
+    let mut loaded_at: Option<Instant> = None;
     loop {
         let message = if loaded.is_some() {
-            messages.recv_timeout(KEEP_MODEL)
+            // the hold is absolute: frequent jobs cannot keep the model alive forever
+            let wait = loaded_at.map_or(KEEP_MODEL, |at| {
+                KEEP_MODEL.saturating_sub(at.elapsed())
+            });
+            messages.recv_timeout(wait)
         } else {
             messages.recv().map_err(Into::into)
         };
         match message {
             Ok(Message::Run(mut job, cancel, reply)) => {
                 if !cancel.load(Ordering::Relaxed) {
-                    let _ = reply.send(recognize(&mut job, &cancel, &mut loaded));
+                    let _ = reply.send(recognize(
+                        &mut job,
+                        &cancel,
+                        &mut loaded,
+                        &mut loaded_at,
+                    ));
                 }
             }
             Ok(Message::Unload(done)) => {
                 loaded = None;
+                loaded_at = None;
                 let _ = done.send(());
             }
-            Err(mpsc::RecvTimeoutError::Timeout) => loaded = None,
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                loaded = None;
+                loaded_at = None;
+            }
             Err(mpsc::RecvTimeoutError::Disconnected) => return,
         }
     }
@@ -159,11 +173,14 @@ fn recognize(
     job: &mut Job,
     cancel: &Arc<AtomicBool>,
     loaded: &mut Option<(Model, WhisperContext)>,
+    loaded_at: &mut Option<Instant>,
 ) -> Answer {
     if loaded.as_ref().is_none_or(|(model, _)| *model != job.model) {
         // the old one is let go before the new one takes its memory
         *loaded = None;
+        *loaded_at = None;
         *loaded = Some((job.model, load(job.model)?));
+        *loaded_at = Some(Instant::now());
     }
     let Some((_, context)) = loaded else {
         return Err("the model is not loaded".into());

@@ -1,5 +1,7 @@
 //! Keeps GPUI's process-wide asset cache bounded: pictures that have not been on screen lately
 //! are dropped from the CPU cache and from the sprite atlas after the frame that stopped using them.
+//!
+//! The cache is thread-local and must only be used from the UI thread, where GPUI renders.
 
 use std::{
     any::TypeId,
