@@ -49,11 +49,53 @@ struct Cache {
 
 impl Cache {
     fn touch(&mut self, key: &Slot) {
-        if let Some(at) = self.order.iter().position(|slot| slot == key)
-            && let Some(slot) = self.order.remove(at)
-        {
-            self.order.push_back(slot);
+        match self.order.iter().position(|slot| slot == key) {
+            Some(at) => {
+                if let Some(slot) = self.order.remove(at) {
+                    self.order.push_back(slot);
+                }
+            }
+            None => self.order.push_back(key.clone()),
         }
+    }
+
+    /// The page being loaded, evicting old ones and moving a stale cell aside.
+    fn prepare(&mut self, key: Slot) -> Arc<OnceCell<(Instant, Arc<CollectionDetails>)>> {
+        self.evict_lru(&key);
+        let entry = self.entries.entry(key.clone()).or_default();
+        if let Some((at, data)) = entry.cell.get()
+            && at.elapsed() > STALE
+        {
+            entry.last = Some(data.clone());
+            entry.cell = Arc::default();
+        }
+        let cell = entry.cell.clone();
+        self.touch(&key);
+        cell
+    }
+
+    /// Records the answer of a load and trims the cache again.
+    fn finish(
+        &mut self,
+        key: &Slot,
+        cell: &Arc<OnceCell<(Instant, Arc<CollectionDetails>)>>,
+        data: &Arc<CollectionDetails>,
+    ) {
+        let previous = if let Some(entry) = self.entries.get_mut(key)
+            && Arc::ptr_eq(&entry.cell, cell)
+        {
+            // the fresh page replaces the copy shown while it was loading
+            let previous = entry.tracks;
+            entry.last = None;
+            entry.tracks = data.tracks.len();
+            Some(previous)
+        } else {
+            None
+        };
+        if let Some(previous) = previous {
+            self.tracks = self.tracks.saturating_sub(previous) + data.tracks.len();
+        }
+        self.evict_lru(key);
     }
 
     fn evict_lru(&mut self, keep: &Slot) {
@@ -115,20 +157,7 @@ async fn load(kind: CollectionKind, id: &str) -> innertube::Result<CollectionDet
 pub async fn fetch(kind: CollectionKind, id: String) -> innertube::Result<Arc<CollectionDetails>> {
     let key = (kind, id);
     let slot_key = slot(&key);
-    let cell = {
-        let mut cache = CACHE.lock();
-        cache.evict_lru(&slot_key);
-        let entry = cache.entries.entry(slot_key.clone()).or_default();
-        if let Some((at, data)) = entry.cell.get()
-            && at.elapsed() > STALE
-        {
-            entry.last = Some(data.clone());
-            entry.cell = Arc::default();
-        }
-        let cell = entry.cell.clone();
-        cache.touch(&slot_key);
-        cell
-    };
+    let cell = CACHE.lock().prepare(slot_key.clone());
     let answer = cell
         .get_or_try_init(|| async {
             let data = load(key.0, &key.1).await?;
@@ -138,22 +167,7 @@ pub async fn fetch(kind: CollectionKind, id: String) -> innertube::Result<Arc<Co
     match answer {
         Ok((_, data)) => {
             let data = data.clone();
-            let mut cache = CACHE.lock();
-            let previous = if let Some(entry) = cache.entries.get_mut(&slot_key)
-                && Arc::ptr_eq(&entry.cell, &cell)
-            {
-                // the fresh page replaces the copy shown while it was loading
-                let previous = entry.tracks;
-                entry.last = None;
-                entry.tracks = data.tracks.len();
-                Some(previous)
-            } else {
-                None
-            };
-            if let Some(previous) = previous {
-                cache.tracks = cache.tracks.saturating_sub(previous) + data.tracks.len();
-            }
-            cache.evict_lru(&slot_key);
+            CACHE.lock().finish(&slot_key, &cell, &data);
             Ok(data)
         }
         Err(error) => Err(error),
@@ -174,37 +188,29 @@ pub fn prefetch(kind: CollectionKind, id: &str) {
 mod tests {
     use super::*;
 
-    fn entry(tracks: usize) -> Entry {
+    fn add(cache: &mut Cache, key: (bool, String), tracks: usize) {
+        let cell = cache.prepare(key.clone());
         let mut data = CollectionDetails::default();
         data.tracks = vec![Default::default(); tracks];
-        Entry {
-            cell: {
-                let cell = OnceCell::new();
-                let _ = cell.set((Instant::now(), Arc::new(data)));
-                Arc::new(cell)
-            },
-            last: None,
-            tracks,
-        }
+        let data = Arc::new(data);
+        let _ = cell.set((Instant::now(), data.clone()));
+        cache.finish(&key, &cell, &data);
     }
 
     #[test]
     fn trims_old_pages_when_the_count_or_tracks_grow() {
         let mut cache = Cache::default();
         for index in 0..KEPT + 1 {
-            let key = (false, format!("page-{index}"));
-            cache.entries.insert(key.clone(), entry(100));
-            cache.order.push_back(key);
+            add(&mut cache, (false, format!("page-{index}")), 100);
         }
-        cache.tracks = (KEPT + 1) * 100;
         let newest = (false, format!("page-{KEPT}"));
-        cache.evict_lru(&newest);
         assert_eq!(cache.entries.len(), KEPT);
         assert!(!cache.entries.contains_key(&(false, "page-0".to_string())));
         assert!(cache.entries.contains_key(&newest));
 
-        cache.tracks = MAX_TRACKS + 1;
-        cache.evict_lru(&newest);
+        for index in 0..=MAX_TRACKS / 100 {
+            add(&mut cache, (true, format!("huge-{index}")), 100);
+        }
         assert!(cache.tracks <= MAX_TRACKS);
     }
 }

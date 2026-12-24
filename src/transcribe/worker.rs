@@ -23,7 +23,7 @@ use super::{
 };
 use crate::models::LyricLine;
 
-/// A model takes up to a gigabyte, so it is let go this long after it was loaded.
+/// A model takes up to a gigabyte, so it is let go this long after the last job.
 const KEEP_MODEL: Duration = Duration::from_secs(30);
 
 pub struct Job {
@@ -130,13 +130,17 @@ fn work(messages: &Receiver<Message>) {
         };
         match message {
             Ok(Message::Run(mut job, cancel, reply)) => {
-                if !cancel.load(Ordering::Relaxed) {
-                    let _ = reply.send(recognize(
-                        &mut job,
-                        &cancel,
-                        &mut loaded,
-                        &mut loaded_at,
-                    ));
+                let recognized = if !cancel.load(Ordering::Relaxed) {
+                    Some(recognize(&mut job, &cancel, &mut loaded, &mut loaded_at))
+                } else {
+                    None
+                };
+                if let Some(answer) = recognized {
+                    // the model stays warm for the next song, then goes after an idle wait
+                    if loaded.is_some() {
+                        loaded_at = Some(Instant::now());
+                    }
+                    let _ = reply.send(answer);
                 }
             }
             Ok(Message::Unload(done)) => {

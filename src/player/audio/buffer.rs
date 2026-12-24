@@ -125,12 +125,32 @@ pub struct HttpSource {
 
 impl HttpSource {
     pub fn start(url: String, content_length: u64, on_complete: Option<OnComplete>) -> Self {
-        Self::run(url, content_length, None, on_complete, None, false)
+        Self::start_with_cache(url, content_length, on_complete, None)
+    }
+
+    /// Like [`Self::start`], but writes the bytes to a cache as they arrive.
+    pub fn start_with_cache(
+        url: String,
+        content_length: u64,
+        on_complete: Option<OnComplete>,
+        progressive: Option<Box<dyn CacheSink>>,
+    ) -> Self {
+        Self::run(url, content_length, None, on_complete, progressive, false)
     }
 
     /// Like [`Self::start`], but the download only starts when the track is played.
     pub fn start_lazy(url: String, content_length: u64, on_complete: Option<OnComplete>) -> Self {
-        Self::run(url, content_length, None, on_complete, None, true)
+        Self::start_lazy_with_cache(url, content_length, on_complete, None)
+    }
+
+    /// Like [`Self::start_lazy`], but writes the bytes to a cache as they arrive.
+    pub fn start_lazy_with_cache(
+        url: String,
+        content_length: u64,
+        on_complete: Option<OnComplete>,
+        progressive: Option<Box<dyn CacheSink>>,
+    ) -> Self {
+        Self::run(url, content_length, None, on_complete, progressive, true)
     }
 
     /// A YouTube stream, which goes on with another url when this one is refused on the way.
@@ -186,7 +206,7 @@ impl HttpSource {
             .and_then(|spare| hooks::head_bytes(&spare.video_id, spare.stream.itag));
         let mut inner = Inner {
             len: (content_length > 0).then_some(content_length),
-            retain: on_complete.is_some(),
+            retain: on_complete.is_some() && progressive.is_none(),
             ..Inner::default()
         };
         if let Some((bytes, total)) = head
@@ -302,16 +322,20 @@ fn same_file(a: &AudioStream, b: &AudioStream) -> bool {
     a.itag == b.itag && a.content_length > 0 && a.content_length == b.content_length
 }
 
-struct ProgressiveGuard(Option<Box<dyn CacheSink>>);
+pub(super) struct ProgressiveGuard(Option<Box<dyn CacheSink>>);
 
 impl ProgressiveGuard {
-    fn write(&self, offset: u64, bytes: &[u8]) {
+    pub(super) fn new(sink: Option<Box<dyn CacheSink>>) -> Self {
+        Self(sink)
+    }
+
+    pub(super) fn write(&self, offset: u64, bytes: &[u8]) {
         if let Some(sink) = &self.0 {
             sink.write(offset, bytes);
         }
     }
 
-    fn finish(&mut self, ok: bool) {
+    pub(super) fn finish(&mut self, ok: bool) {
         if let Some(sink) = self.0.take() {
             sink.finish(ok);
         }

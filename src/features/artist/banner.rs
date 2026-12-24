@@ -30,8 +30,8 @@ const PHOTO_SIDE: u32 = 2400;
 
 /// The longest side of the photo that this banner can show, in pixels.
 fn photo_side(window: &Window) -> u32 {
-    let width = (f32::from(window.viewport_size().width) * window.scale_factor()).ceil();
-    (width as u32).clamp(400, PHOTO_SIDE)
+    let width = (f32::from(window.viewport_size().width) * window.scale_factor()).ceil() as u32;
+    width.div_ceil(256).saturating_mul(256).clamp(400, PHOTO_SIDE)
 }
 
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
