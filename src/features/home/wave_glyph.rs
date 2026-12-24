@@ -172,7 +172,7 @@ impl WaveGlyph {
     }
 
     /// Moves the animation on and asks for the next frame while it can be seen.
-    fn advance(&mut self, visible: bool, window: &Window, cx: &mut Context<Self>) -> Vec<f32> {
+    fn advance(&mut self, visible: bool, window: &Window, cx: &mut Context<Self>) {
         let playing = wave::playing(Player::global(cx).read(cx).state());
         let now = Instant::now();
         let still = cx.reduce_motion();
@@ -200,7 +200,6 @@ impl WaveGlyph {
                 .ok();
             }));
         }
-        vec![self.phase, self.energy, self.hover]
     }
 
     /// Recomputes the dots of a box of this size into the shared buffer.
