@@ -1,12 +1,6 @@
 //! `openRelease.ts`: a release that holds one track plays; the rest open as a page.
 
-use std::{
-    sync::{
-        Arc,
-        atomic::{AtomicU64, Ordering},
-    },
-    time::Duration,
-};
+use std::{sync::Arc, time::Duration};
 
 use futures::future::{Either, select};
 use gpui::{App, SharedString};
@@ -21,8 +15,6 @@ use crate::{
 
 /// How long a release of unknown size may delay opening its page.
 const QUICK_LOOK: Duration = Duration::from_millis(350);
-/// The newest release click; a lookup that finishes later must not navigate.
-static GENERATION: AtomicU64 = AtomicU64::new(0);
 
 /// What a list knows about a release.
 #[derive(Clone, Copy, Debug, Default)]
@@ -61,7 +53,7 @@ pub fn play_release(id: &str, data: &CollectionDetails, cx: &mut App) {
 
 /// Opens the album page of `id`, or plays it when it is a one track single.
 pub fn open_release(id: SharedString, preview: Preview, hint: ReleaseHint, cx: &mut App) {
-    let generation = GENERATION.fetch_add(1, Ordering::Relaxed) + 1;
+    let generation = router::Router::global(cx).update(cx, |router, _| router.next_release_generation());
     let route = Route::Collection {
         kind: CollectionKind::Album,
         id: id.clone(),
@@ -90,7 +82,8 @@ pub fn open_release(id: SharedString, preview: Preview, hint: ReleaseHint, cx: &
             }
         };
         cx.update(|cx| {
-            if GENERATION.load(Ordering::Relaxed) != generation {
+            let current = router::Router::global(cx).read(cx).is_latest_release_generation(generation);
+            if !current {
                 return;
             }
             match data {

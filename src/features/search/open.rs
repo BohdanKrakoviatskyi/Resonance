@@ -89,7 +89,6 @@ impl SearchPanel {
         }
         // YouTube calls many releases a "Single": only one that really holds one track is played
         let album = id.clone();
-        self.release = None;
         self.release = Some(cx.spawn(async move |_, cx| {
             let lookup = runtime::io(async move {
                 tokio::time::timeout(QUICK_LOOK, catalog::album(&album)).await
