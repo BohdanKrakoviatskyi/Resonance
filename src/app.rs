@@ -101,7 +101,7 @@ fn open_main_window(cx: &mut App) {
             // the shell draws its own window controls; keep the native ones out of sight
             traffic_light_position: Some(gpui::point(px(-100.), px(-100.))),
         }),
-        // Wayland groups a window with its .desktop entry by app id; X11 uses it for WM_CLASS.
+        // Wayland groups a window with its .desktop entry by app id.
         #[cfg(target_os = "linux")]
         app_id: Some("resonance".into()),
         // X11 window managers read the icon from _NET_WM_ICON; Wayland uses the .desktop icon.
@@ -114,6 +114,7 @@ fn open_main_window(cx: &mut App) {
 }
 
 /// 256px is the largest size X11 window managers request for a taskbar icon.
+#[cfg(target_os = "linux")]
 fn window_icon() -> Option<std::sync::Arc<image::RgbaImage>> {
     let icon = image::load_from_memory(include_bytes!("../scripts/app-icon.png")).ok()?;
     let resized = image::imageops::resize(
