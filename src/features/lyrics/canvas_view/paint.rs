@@ -277,7 +277,8 @@ fn paint_text(
     static SHAPED: LazyLock<Mutex<Lru<(SharedString, u32), ShapedLine>>> =
         LazyLock::new(|| Mutex::new(Lru::new(512)));
     let key = (text.clone(), alpha.to_bits());
-    let line = match SHAPED.lock().get(&key) {
+    let cached = SHAPED.lock().get(&key);
+    let line = match cached {
         Some(line) => line,
         None => {
             let run = text_run(text.len(), white(alpha));
