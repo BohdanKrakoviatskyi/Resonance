@@ -4,8 +4,8 @@ mod library;
 
 use gpui::{
     Context, Entity, FontWeight, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
-    Pixels, Point, Render, ScrollHandle, StatefulInteractiveElement as _, Styled as _,
-    Subscription, Window, div, prelude::FluentBuilder as _, px, svg,
+    Pixels, Point, Render, StatefulInteractiveElement as _, Styled as _, Subscription,
+    UniformListScrollHandle, Window, div, prelude::FluentBuilder as _, px, svg,
 };
 
 use crate::{
@@ -23,7 +23,7 @@ use crate::{
 
 /// The 56px column left of the pages.
 pub struct Sidebar {
-    scroll: ScrollHandle,
+    scroll: UniformListScrollHandle,
     /// The library shortcut whose context menu is open, and where.
     menu: Option<(library::ItemKey, Point<Pixels>)>,
     _subscriptions: Vec<Subscription>,
@@ -47,7 +47,7 @@ impl Sidebar {
             watch(Services::global(cx), cx),
         ];
         Self {
-            scroll: ScrollHandle::new(),
+            scroll: UniformListScrollHandle::new(),
             menu: None,
             _subscriptions: subscriptions,
         }
@@ -221,6 +221,7 @@ impl Render for Sidebar {
                 div()
                     .flex()
                     .flex_col()
+                    .flex_1()
                     .w_full()
                     .min_h_0()
                     .child(self.nav(cx))

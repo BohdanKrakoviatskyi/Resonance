@@ -122,7 +122,7 @@ impl Source {
                     let image = if image.width().max(image.height()) > side {
                         image.resize(side, side, imageops::FilterType::Triangle)
                     } else {
-                        image
+                        (*image).clone()
                     };
                     Arc::new(image.to_rgba8())
                 })

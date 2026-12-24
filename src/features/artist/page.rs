@@ -1,7 +1,6 @@
 //! Port of `ArtistPage.tsx` with `useArtist.ts`.
 
 use std::{
-    collections::HashMap,
     sync::{Arc, LazyLock},
     time::{Duration, Instant},
 };
@@ -53,9 +52,12 @@ const ROW: f32 = 64.;
 /// The name pill appears once the name has scrolled away.
 const PILL_AFTER: f32 = 240.;
 
-type Cache = HashMap<String, (Instant, Arc<ArtistDetails>)>;
+/// How many artist pages stay in memory.
+const CACHED_ARTISTS: usize = 24;
 
-static CACHE: LazyLock<Mutex<Cache>> = LazyLock::new(Default::default);
+type Cache = crate::util::blur::Lru<String, (Instant, Arc<ArtistDetails>)>;
+
+static CACHE: LazyLock<Mutex<Cache>> = LazyLock::new(|| Mutex::new(Cache::new(CACHED_ARTISTS)));
 
 fn year(release: &Release) -> u32 {
     release.year.unwrap_or(0)
@@ -155,7 +157,7 @@ impl ArtistPage {
 
     fn reload(&mut self, cx: &mut Context<Self>) {
         self.error = None;
-        let cached = CACHE.lock().get(self.id.as_ref()).cloned();
+        let cached = CACHE.lock().get(&self.id.to_string());
         if let Some((at, data)) = cached {
             self.data = Some(data);
             if at.elapsed() < STALE {

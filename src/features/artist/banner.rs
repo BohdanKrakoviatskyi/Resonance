@@ -18,7 +18,7 @@ use parking_lot::Mutex;
 
 use crate::{
     theme::ActiveTheme as _,
-    util::{blur, color, cover},
+    util::{blur, color, cover, image_cache},
 };
 
 /// Scroll distance over which the photo reaches full blur.
@@ -28,22 +28,41 @@ const SIDE: u32 = 128;
 /// Longest side the photo is kept at.
 const PHOTO_SIDE: u32 = 2400;
 
-/// How bright the lower part of the photo is, where the text sits.
-enum PhotoLuminance {}
+/// The longest side of the photo that this banner can show, in pixels.
+fn photo_side(window: &Window) -> u32 {
+    let width = (f32::from(window.viewport_size().width) * window.scale_factor()).ceil();
+    (width as u32).clamp(400, PHOTO_SIDE)
+}
 
-impl Asset for PhotoLuminance {
-    type Source = SharedString;
-    type Output = f32;
+#[derive(Clone, Debug, Hash, PartialEq, Eq)]
+struct PhotoKey {
+    url: SharedString,
+    side: u32,
+}
+
+/// The sharp and the blurred copy of the banner picture, and how bright its lower part is.
+#[derive(Clone)]
+struct Art {
+    sharp: Arc<RenderImage>,
+    blurred: Arc<RenderImage>,
+    luminance: f32,
+}
+
+enum Photo {}
+
+impl Asset for Photo {
+    type Source = PhotoKey;
+    type Output = Option<Art>;
 
     // the trait needs a `Send + 'static` future; an `async fn` would capture `&mut App`
     #[allow(clippy::manual_async_fn)]
-    fn load(url: SharedString, _: &mut App) -> impl Future<Output = f32> + Send + 'static {
-        async move { luminance(url.to_string()).await.unwrap_or(0.35) }
+    fn load(key: PhotoKey, _: &mut App) -> impl Future<Output = Self::Output> + Send + 'static {
+        async move { photo(key).await.ok() }
     }
 }
 
-async fn luminance(url: String) -> anyhow::Result<f32> {
-    let image = blur::load_image(url).await?;
+async fn photo(key: PhotoKey) -> anyhow::Result<Art> {
+    let image = blur::load_image(cover::sized(&key.url, key.side)).await?;
     blur::blocking(move || {
         let small = image.thumbnail_exact(32, 32);
         let pixels: Vec<u8> = small
@@ -51,50 +70,20 @@ async fn luminance(url: String) -> anyhow::Result<f32> {
             .pixels()
             .flat_map(|(_, _, pixel)| pixel.0)
             .collect();
-        color::tone_from_pixels(&pixels).luminance
-    })
-    .await
-}
-
-/// The photo itself; `None` when it cannot be loaded.
-enum Photo {}
-
-impl Asset for Photo {
-    type Source = SharedString;
-    type Output = Option<Arc<RenderImage>>;
-
-    // the trait needs a `Send + 'static` future; an `async fn` would capture `&mut App`
-    #[allow(clippy::manual_async_fn)]
-    fn load(url: SharedString, _: &mut App) -> impl Future<Output = Self::Output> + Send + 'static {
-        async move { photo(url.to_string()).await.ok() }
-    }
-}
-
-async fn photo(url: String) -> anyhow::Result<Arc<RenderImage>> {
-    let image = blur::load_image(cover::sized(&url, PHOTO_SIDE)).await?;
-    blur::blocking(move || {
-        let image = if image.width().max(image.height()) > PHOTO_SIDE {
-            image.thumbnail(PHOTO_SIDE, PHOTO_SIDE)
+        let luminance = color::tone_from_pixels(&pixels).luminance;
+        let blurred = blur::render_image(blur::blurred_pixels(&image, 1.2));
+        let sharp = if image.width().max(image.height()) > key.side {
+            image.thumbnail(key.side, key.side)
         } else {
-            image
+            (*image).clone()
         };
-        blur::render_image(image.to_rgba8())
+        Art {
+            sharp: blur::render_image(sharp.to_rgba8()),
+            blurred,
+            luminance,
+        }
     })
     .await
-}
-
-/// The blurred copy shown while scrolled.
-enum BlurredPhoto {}
-
-impl Asset for BlurredPhoto {
-    type Source = SharedString;
-    type Output = Option<Arc<RenderImage>>;
-
-    // the trait needs a `Send + 'static` future; an `async fn` would capture `&mut App`
-    #[allow(clippy::manual_async_fn)]
-    fn load(url: SharedString, _: &mut App) -> impl Future<Output = Self::Output> + Send + 'static {
-        async move { blur::blurred(url.to_string(), 1.2).await.ok() }
-    }
 }
 
 /// Piecewise linear `stops` of (position, alpha) at `at`.
@@ -199,14 +188,52 @@ impl ArtistBanner {
         let mut photo = div().absolute().inset_0().overflow_hidden();
         match self.image_url {
             Some(url) => {
-                let luminance = window.use_asset::<PhotoLuminance>(&url, cx);
-                match window.use_asset::<Photo>(&url, cx) {
-                    Some(Some(sharp)) => {
-                        photo = photo.child(stretched(sharp, ObjectFit::Cover).with_animation(
-                            "banner-photo",
-                            Animation::new(Duration::from_millis(220)),
-                            |layer, delta| layer.opacity(delta),
-                        ));
+                let key = PhotoKey {
+                    url: url.clone(),
+                    side: photo_side(window),
+                };
+                match window.use_asset::<Photo>(&key, cx) {
+                    Some(Some(art)) => {
+                        let asset_id = image_cache::asset_id::<Photo>(&key);
+                        let bytes = image_cache::image_bytes(&art.sharp)
+                            + image_cache::image_bytes(&art.blurred);
+                        let evict_key = key.clone();
+                        image_cache::track(
+                            asset_id,
+                            bytes,
+                            move || {
+                                Box::new(move |cx| {
+                                    if let Some(Some(art)) =
+                                        cx.fetch_asset::<Photo>(&evict_key)
+                                    {
+                                        cx.drop_image(art.sharp, None);
+                                        cx.drop_image(art.blurred, None);
+                                    }
+                                    cx.remove_asset::<Photo>(&evict_key);
+                                })
+                            },
+                            cx,
+                        );
+                        photo = photo.child(
+                            stretched(art.sharp, ObjectFit::Cover).with_animation(
+                                "banner-photo",
+                                Animation::new(Duration::from_millis(220)),
+                                |layer, delta| layer.opacity(delta),
+                            ),
+                        );
+                        if k > 0. {
+                            photo = photo
+                                .child(stretched(art.blurred, ObjectFit::Cover).opacity(k));
+                        }
+                        let image = scrim(page, dark, art.luminance >= BRIGHT);
+                        photo = photo.child(
+                            stretched(image, ObjectFit::Fill).with_animation(
+                                "banner-scrim",
+                                Animation::new(Duration::from_millis(450))
+                                    .with_easing(crate::util::ease::out_quint_ui()),
+                                |scrim, delta| scrim.opacity(delta),
+                            ),
+                        );
                     }
                     Some(None) => photo = photo.bg(cx.colors().bg_elevated),
                     None => {
@@ -215,22 +242,6 @@ impl ArtistBanner {
                             div().size_full().bg(cx.colors().border_alpha_14),
                         ));
                     }
-                }
-                if let Some(Some(blurred)) = window.use_asset::<BlurredPhoto>(&url, cx)
-                    && k > 0.
-                {
-                    photo = photo.child(stretched(blurred, ObjectFit::Cover).opacity(k));
-                }
-                if let Some(luminance) = luminance {
-                    let image = scrim(page, dark, luminance >= BRIGHT);
-                    photo = photo.child(
-                        stretched(image, ObjectFit::Fill).with_animation(
-                            "banner-scrim",
-                            Animation::new(Duration::from_millis(450))
-                                .with_easing(crate::util::ease::out_quint_ui()),
-                            |scrim, delta| scrim.opacity(delta),
-                        ),
-                    );
                 }
             }
             None => {

@@ -20,7 +20,9 @@ use crate::{
 };
 
 /// How many segments past the reader the download may run.
-const READ_AHEAD: usize = 60;
+const READ_AHEAD: usize = 16;
+/// How many already played segments stay in memory, so short seeks back do not refetch them.
+const KEEP_BEHIND: usize = 2;
 const RETRIES: u32 = 3;
 
 struct Inner {
@@ -29,14 +31,29 @@ struct Inner {
     /// The segment being read.
     want: usize,
     received: u64,
+    /// Whether every segment has to stay for `on_complete` to assemble the whole file.
+    retain: bool,
+    /// Segments before this one have been dropped.
+    evicted: usize,
     error: Option<innertube::Error>,
 }
 
 impl Inner {
-    /// The first missing segment from the reader on, else from the beginning.
+    /// The first missing segment from the reader on.
     fn next_missing(&self) -> Option<usize> {
-        let missing = |from: usize| (from..self.parts.len()).find(|ix| self.parts[*ix].is_none());
-        missing(self.want).or_else(|| missing(0))
+        (self.want..self.parts.len()).find(|ix| self.parts[*ix].is_none())
+    }
+
+    /// Drops the segments that the reader has already played, keeping a small window behind it.
+    fn evict(&mut self, part: usize) {
+        if self.retain {
+            return;
+        }
+        let keep_from = part.saturating_sub(KEEP_BEHIND).min(self.parts.len());
+        for index in self.evicted..keep_from {
+            self.parts[index] = None;
+        }
+        self.evicted = self.evicted.max(keep_from);
     }
 }
 
@@ -44,6 +61,8 @@ struct HlsBuffer {
     inner: Mutex<Inner>,
     arrived: Condvar,
     wanted: Notify,
+    lazy: bool,
+    started: AtomicBool,
 }
 
 /// A download in progress; dropping it stops the download.
@@ -63,16 +82,44 @@ impl HlsSource {
     where
         F: Future<Output = innertube::Result<Vec<u8>>> + Send + 'static,
     {
+        Self::run(segments, on_complete, fetch, false)
+    }
+
+    /// Like [`Self::start`], but the download only starts when the track is played.
+    pub fn start_lazy<F>(
+        segments: Segments,
+        on_complete: Option<OnComplete>,
+        fetch: impl Fn(Piece) -> F + Send + Sync + 'static,
+    ) -> Self
+    where
+        F: Future<Output = innertube::Result<Vec<u8>>> + Send + 'static,
+    {
+        Self::run(segments, on_complete, fetch, true)
+    }
+
+    fn run<F>(
+        segments: Segments,
+        on_complete: Option<OnComplete>,
+        fetch: impl Fn(Piece) -> F + Send + Sync + 'static,
+        lazy: bool,
+    ) -> Self
+    where
+        F: Future<Output = innertube::Result<Vec<u8>>> + Send + 'static,
+    {
         let buffer = Arc::new(HlsBuffer {
             inner: Mutex::new(Inner {
                 init: segments.init.is_none().then(Arc::default),
                 parts: vec![None; segments.list.len()],
                 want: 0,
                 received: 0,
+                retain: on_complete.is_some(),
+                evicted: 0,
                 error: None,
             }),
             arrived: Condvar::new(),
             wanted: Notify::new(),
+            lazy,
+            started: AtomicBool::new(!lazy),
         });
         let download = runtime::io(download(
             buffer.clone(),
@@ -89,6 +136,8 @@ impl HlsSource {
 
     /// A reader of the header and the segments from the first on; `cancel` unblocks it.
     pub fn cursor(&self, cancel: Arc<AtomicBool>) -> Cursor {
+        self.buffer.started.store(true, Ordering::Release);
+        self.buffer.wanted.notify_one();
         Cursor {
             buffer: self.buffer.clone(),
             cancel,
@@ -137,6 +186,10 @@ async fn download<F>(
 {
     let mut failures = 0;
     loop {
+        if buffer.lazy && !buffer.started.load(Ordering::Acquire) {
+            buffer.wanted.notified().await;
+            continue;
+        }
         let (header, missing, want) = {
             let inner = buffer.inner.lock();
             (inner.init.is_none(), inner.next_missing(), inner.want)
@@ -148,7 +201,14 @@ async fn download<F>(
                 continue;
             }
             (_, Some(ix)) => segments.list[ix].piece.clone(),
-            (_, None) => break,
+            (_, None) => {
+                if buffer.inner.lock().retain {
+                    break;
+                }
+                // everything is here; a seek wakes us up again
+                buffer.wanted.notified().await;
+                continue;
+            }
         };
         match fetch(piece).await {
             Ok(bytes) => {
@@ -177,9 +237,21 @@ async fn download<F>(
     }
     if let Some(on_complete) = on_complete {
         let bytes: Vec<u8> = {
-            let inner = buffer.inner.lock();
-            let parts = inner.init.iter().chain(inner.parts.iter().flatten());
-            parts.flat_map(|part| part.iter().copied()).collect()
+            let mut inner = buffer.inner.lock();
+            let total: usize = inner
+                .init
+                .iter()
+                .chain(inner.parts.iter().flatten())
+                .map(|part| part.len())
+                .sum();
+            let mut bytes = Vec::with_capacity(total);
+            if let Some(init) = inner.init.take() {
+                bytes.extend_from_slice(&init);
+            }
+            for part in std::mem::take(&mut inner.parts).into_iter().flatten() {
+                bytes.extend_from_slice(&part);
+            }
+            bytes
         };
         tokio::task::spawn_blocking(move || on_complete(bytes));
     }
@@ -218,9 +290,11 @@ impl Read for Cursor {
             if let Some(bytes) = bytes {
                 let left = &bytes[self.offset..];
                 if left.is_empty() {
-                    self.part = Some(self.next);
+                    let part = self.next;
+                    self.part = Some(part);
                     self.next += 1;
                     self.offset = 0;
+                    inner.evict(part);
                     continue;
                 }
                 let count = out.len().min(left.len());

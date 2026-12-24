@@ -481,7 +481,6 @@ impl YoutubeLibrary {
                     match answer {
                         Ok(Ok(details)) => {
                             this.apply_playlist(&id, details);
-                            this.persist();
                             cx.notify();
                         }
                         Ok(Err(error)) => log::warn!("youtube playlist {id}: {error}"),
@@ -489,9 +488,12 @@ impl YoutubeLibrary {
                     }
                 });
             }
-            let _ = this.update(cx, |this, _| {
+            let _ = this.update(cx, |this, cx| {
                 if this.generation == generation {
+                    // one write for the whole batch instead of one per playlist
+                    this.persist();
                     this.warm_task = None;
+                    cx.notify();
                 }
             });
         }));
@@ -501,6 +503,7 @@ impl YoutubeLibrary {
         let tracks = details.tracks.clone();
         let count = u32::try_from(tracks.len()).ok();
         self.playlist_tracks.insert(id.to_owned(), tracks);
+        self.trim_track_cache(id);
         if let Some(playlist) = self.playlists.iter_mut().find(|p| p.id == id) {
             if !details.title.is_empty() {
                 playlist.title = details.title.clone();
@@ -526,6 +529,30 @@ impl YoutubeLibrary {
                 track_count: count.or(details.track_count),
                 ..Release::default()
             });
+        }
+    }
+
+    /// Keeps the warmed track lists from growing without bound.
+    fn trim_track_cache(&mut self, keep: &str) {
+        const MAX_CACHED_TRACKS: usize = 5000;
+        let total: usize = self.playlist_tracks.values().map(Vec::len).sum();
+        if total <= MAX_CACHED_TRACKS {
+            return;
+        }
+        let mut excess = total - MAX_CACHED_TRACKS;
+        let ids: Vec<String> = self
+            .playlist_tracks
+            .keys()
+            .filter(|id| id.as_str() != keep)
+            .cloned()
+            .collect();
+        for id in ids {
+            if excess == 0 {
+                break;
+            }
+            if let Some(tracks) = self.playlist_tracks.remove(&id) {
+                excess = excess.saturating_sub(tracks.len());
+            }
         }
     }
 

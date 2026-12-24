@@ -79,8 +79,19 @@ pub fn check_picked_file(path: &Path) -> Result<(), &'static str> {
     }
 }
 
+/// Largest picture the cover picker decodes; a small compressed file can hide a huge bitmap.
+const MAX_COVER_PIXELS: u64 = 64_000_000;
+const MAX_COVER_SIDE: u32 = 8192;
+
 /// Crops `source` to its centred square and writes it as png to `target`. Blocking.
 pub fn render_cover(source: &Path, target: &Path) -> Result<PathBuf, &'static str> {
+    let (width, height) =
+        image::image_dimensions(source).map_err(|_| "playlist.cover.errors.image_type")?;
+    if u64::from(width) * u64::from(height) > MAX_COVER_PIXELS
+        || width.max(height) > MAX_COVER_SIDE
+    {
+        return Err("playlist.cover.errors.image_too_big");
+    }
     let image = image::ImageReader::open(source)
         .and_then(|reader| reader.with_guessed_format())
         .map_err(|_| "playlist.cover.errors.failed")?
@@ -88,9 +99,12 @@ pub fn render_cover(source: &Path, target: &Path) -> Result<PathBuf, &'static st
         .map_err(|_| "playlist.cover.errors.image_type")?;
     let crop = center_crop_of(image.width(), image.height());
     let side = output_side_of(crop);
-    image
+    let cropped = image
         .crop_imm(crop.x, crop.y, crop.side, crop.side)
-        .resize_exact(side, side, image::imageops::FilterType::Lanczos3)
+        .resize_exact(side, side, image::imageops::FilterType::Lanczos3);
+    // the full picture is not needed while the cover is encoded
+    drop(image);
+    cropped
         .save_with_format(target, image::ImageFormat::Png)
         .map_err(|_| "playlist.cover.errors.failed")?;
     Ok(target.to_owned())

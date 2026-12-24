@@ -24,7 +24,7 @@ use super::{
 use crate::models::LyricLine;
 
 /// A model takes up to a gigabyte, so an idle one is let go.
-const KEEP_MODEL: Duration = Duration::from_secs(60);
+const KEEP_MODEL: Duration = Duration::from_secs(30);
 
 pub struct Job {
     pub model: Model,
@@ -124,9 +124,9 @@ fn work(messages: &Receiver<Message>) {
             messages.recv().map_err(Into::into)
         };
         match message {
-            Ok(Message::Run(job, cancel, reply)) => {
+            Ok(Message::Run(mut job, cancel, reply)) => {
                 if !cancel.load(Ordering::Relaxed) {
-                    let _ = reply.send(recognize(&job, &cancel, &mut loaded));
+                    let _ = reply.send(recognize(&mut job, &cancel, &mut loaded));
                 }
             }
             Ok(Message::Unload(done)) => {
@@ -156,7 +156,7 @@ fn load(model: Model) -> Result<WhisperContext, String> {
 }
 
 fn recognize(
-    job: &Job,
+    job: &mut Job,
     cancel: &Arc<AtomicBool>,
     loaded: &mut Option<(Model, WhisperContext)>,
 ) -> Answer {
@@ -189,6 +189,8 @@ fn recognize(
     state
         .full(params, &job.samples)
         .map_err(|error| error.to_string())?;
+    // the audio is no longer needed once the decoder has read it
+    job.samples = Vec::new();
     let segments: Vec<Segment> = state
         .as_iter()
         .map(|segment| Segment {

@@ -21,6 +21,7 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 tokio = { version = "1", features = ["rt-multi-thread", "time", "sync", "macros", "fs", "process", "io-util"] }
 tokio-util = "0.7"
 futures = "0.3"
+bytes = "1"
 parking_lot = "0.12"
 smallvec = "1"
 regex = "1"
@@ -70,6 +71,7 @@ opt-level = 3
 [profile.release]
 lto = "thin"
 codegen-units = 4
+strip = "symbols"
 
 [target.'cfg(target_os = "macos")'.dev-dependencies]
 gpui_platform_apple = { version = "0.3.0", features = ["font-kit"] }

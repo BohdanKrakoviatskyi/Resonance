@@ -1,9 +1,11 @@
 //! `SidebarLibrary.tsx`: likes, cached and local songs and the playlists, as 40px covers.
 
+use std::rc::Rc;
+
 use gpui::{
     AnyElement, Context, InteractiveElement as _, IntoElement, MouseButton, ParentElement as _,
     SharedString, StatefulInteractiveElement as _, Styled as _, canvas, div, linear_color_stop,
-    linear_gradient, prelude::FluentBuilder as _, px, svg,
+    linear_gradient, prelude::FluentBuilder as _, px, svg, uniform_list,
 };
 
 use super::Sidebar;
@@ -24,6 +26,7 @@ use crate::{
 /// Which shortcut: the key of the original (`likes`, `playlist:<id>`, …).
 pub(super) type ItemKey = SharedString;
 
+#[derive(Clone)]
 enum Cover {
     Builtin(LibraryCoverKind),
     Art(Vec<String>),
@@ -37,6 +40,7 @@ enum Menu {
     Pin(String),
 }
 
+#[derive(Clone)]
 struct Item {
     key: ItemKey,
     title: SharedString,
@@ -360,18 +364,22 @@ impl Sidebar {
     /// The separator, the scrolling column and its context menu.
     pub(super) fn library(&mut self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let colors = cx.colors().clone();
-        let items = self.items(cx);
+        let items = Rc::new(self.items(cx));
         let entries = self.menu_entries(&items, cx);
         let position = self.menu.as_ref().map(|menu| menu.1);
-        let tiles: Vec<AnyElement> = items
-            .into_iter()
-            .map(|item| self.shortcut(item, cx))
-            .collect();
+        let count = items.len();
 
         // the edges fade only on the side that has more to scroll
-        let scrolled = -self.scroll.offset().y;
+        let (offset, max_offset) = {
+            let handle = self.scroll.0.borrow();
+            (
+                handle.base_handle.offset().y,
+                handle.base_handle.max_offset().y,
+            )
+        };
+        let scrolled = -offset;
         let top = scrolled > px(0.5);
-        let bottom = scrolled < self.scroll.max_offset().y - px(1.);
+        let bottom = scrolled < max_offset - px(1.);
         let canvas_color = colors.bg_canvas;
         let fade = move |from_top: bool| {
             let solid = linear_color_stop(canvas_color, 0.);
@@ -393,7 +401,7 @@ impl Sidebar {
         let sidebar = cx.weak_entity();
         let measure = canvas(
             move |_, window, _| {
-                let now = handle.max_offset().y > px(1.);
+                let now = handle.0.borrow().base_handle.max_offset().y > px(1.);
                 if now && !bottom && !top {
                     window.on_next_frame(move |_, cx| entity.update(cx, |_, cx| cx.notify()));
                 }
@@ -403,9 +411,31 @@ impl Sidebar {
         .absolute()
         .size_0();
 
+        let rows = {
+            let items = items.clone();
+            cx.processor(
+                move |this: &mut Self, range: std::ops::Range<usize>, _, cx| {
+                    range
+                        .filter_map(|ix| items.get(ix).cloned())
+                        .map(|item| {
+                            div()
+                                .flex()
+                                .flex_none()
+                                .h(px(46.))
+                                .items_start()
+                                .justify_center()
+                                .child(this.shortcut(item, cx))
+                                .into_any_element()
+                        })
+                        .collect::<Vec<_>>()
+                },
+            )
+        };
+
         div()
             .flex()
             .flex_col()
+            .flex_1()
             .min_h_0()
             .child(
                 div()
@@ -420,22 +450,19 @@ impl Sidebar {
                     .relative()
                     .flex()
                     .flex_col()
+                    .flex_1()
                     .min_h_0()
                     .child(
-                        div()
-                            .id("sidebar-library")
-                            .flex()
-                            .flex_col()
-                            .items_center()
-                            .gap(px(6.))
-                            .min_h_0()
-                            .overflow_y_scroll()
+                        uniform_list("sidebar-library", count, rows)
                             .track_scroll(&self.scroll)
                             .on_scroll(cx.listener(|_, _, _, cx| cx.notify()))
+                            .absolute()
+                            .left_0()
+                            .right_0()
+                            .top_0()
+                            .bottom_0()
                             .px(px(6.))
-                            .pt(px(12.))
-                            .pb(px(6.))
-                            .children(tiles),
+                            .pt(px(12.)),
                     )
                     .when(top, |list| list.child(fade(true).top_0()))
                     .when(bottom, |list| list.child(fade(false).bottom_0()))

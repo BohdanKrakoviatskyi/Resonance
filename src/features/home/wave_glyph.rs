@@ -1,7 +1,9 @@
 //! Port of `WaveGlyph.tsx`: a dithered dot orb that breathes, faster while the wave plays.
 
 use std::{
+    cell::RefCell,
     f32::consts::TAU,
+    rc::Rc,
     time::{Duration, Instant},
 };
 
@@ -31,58 +33,104 @@ struct Dot {
     level: usize,
 }
 
-/// The dots of a `width` x `height` box at one moment.
-fn dots(width: f32, height: f32, phase: f32, energy: f32, hover: f32) -> Vec<Dot> {
-    let cols = (width / CELL) as usize;
-    let rows = (height / CELL) as usize;
-    let offset_x = (width - cols as f32 * CELL) / 2. + CELL / 2.;
-    let offset_y = (height - rows as f32 * CELL) / 2. + CELL / 2.;
-    let (cx, cy) = (width * 0.52, height * 0.5);
-    let (rx, ry) = (width * 0.44, height * 0.43);
-    let ripple_scale = rx.min(ry);
-    let radius_scale = 1. + hover * 0.05 + energy * 0.03;
-    let wobble = 0.075 + energy * 0.045 + hover * 0.02;
-    let mut found = Vec::new();
+/// The parts of a dot that do not change while the box keeps its size.
+#[derive(Clone, Copy)]
+struct Cell {
+    x: f32,
+    y: f32,
+    nx: f32,
+    ny: f32,
+    angle: f32,
+    iso: f32,
+    threshold: f32,
+}
 
-    for gy in 0..rows {
-        let y = offset_y + gy as f32 * CELL;
-        let dy = y - cy;
-        let ny = dy / (ry * radius_scale);
-        for gx in 0..cols {
-            let x = offset_x + gx as f32 * CELL;
-            let dx = x - cx;
-            let nx = dx / (rx * radius_scale);
+/// The grid of cells of a `width` x `height` box, computed once.
+struct Grid {
+    cells: Vec<Cell>,
+}
+
+impl Grid {
+    fn new(width: f32, height: f32) -> Self {
+        let cols = (width / CELL) as usize;
+        let rows = (height / CELL) as usize;
+        let offset_x = (width - cols as f32 * CELL) / 2. + CELL / 2.;
+        let offset_y = (height - rows as f32 * CELL) / 2. + CELL / 2.;
+        let (cx, cy) = (width * 0.52, height * 0.5);
+        let (rx, ry) = (width * 0.44, height * 0.43);
+        let ripple_scale = rx.min(ry);
+        let mut cells = Vec::with_capacity(cols * rows);
+        for gy in 0..rows {
+            let y = offset_y + gy as f32 * CELL;
+            let dy = y - cy;
+            let ny = dy / ry;
+            for gx in 0..cols {
+                let x = offset_x + gx as f32 * CELL;
+                let dx = x - cx;
+                let nx = dx / rx;
+                // the radius grows by a few percent with energy and hover; the rest never fits
+                if nx.hypot(ny) > 1.25 {
+                    continue;
+                }
+                cells.push(Cell {
+                    x,
+                    y,
+                    nx,
+                    ny,
+                    angle: ny.atan2(nx),
+                    iso: dx.hypot(dy) / ripple_scale,
+                    threshold: (f32::from(BAYER[gy % 4][gx % 4]) + 0.5) / 16.,
+                });
+            }
+        }
+        Self { cells }
+    }
+
+    fn fill(&self, out: &mut Vec<Dot>, phase: f32, energy: f32, hover: f32) {
+        out.clear();
+        let radius_scale = 1. + hover * 0.05 + energy * 0.03;
+        let wobble = 0.075 + energy * 0.045 + hover * 0.02;
+        for cell in &self.cells {
+            let nx = cell.nx / radius_scale;
+            let ny = cell.ny / radius_scale;
             let distance = nx.hypot(ny);
             if distance > 1.12 {
                 continue;
             }
-            let angle = ny.atan2(nx);
             let contour = 1.
-                + wobble * (2. * angle + phase * 0.9).sin()
-                + wobble * 0.6 * (3. * angle - phase * 1.15).cos();
+                + wobble * (2. * cell.angle + phase * 0.9).sin()
+                + wobble * 0.6 * (3. * cell.angle - phase * 1.15).cos();
             let normal = distance / contour;
             if normal > 1.05 {
                 continue;
             }
-            // the ripple is measured in pixels so the rings do not stretch
-            let iso = dx.hypot(dy) / ripple_scale;
             let ripple = 0.5
-                + 0.5 * (iso * 6.2 - phase * 2.1 + (angle * 2. - phase * 0.8).sin() * 0.9).sin();
+                + 0.5
+                    * (cell.iso * 6.2 - phase * 2.1 + (cell.angle * 2. - phase * 0.8).sin() * 0.9)
+                        .sin();
             let edge = (1. - normal.powf(2.2)).max(0.);
             let ring = (-((normal - 0.66) / 0.22).powi(2)).exp();
-            let intensity = (edge * (0.48 + 0.52 * ripple) + ring * (0.28 + 0.18 * energy)).min(1.);
-            let threshold = (f32::from(BAYER[gy % 4][gx % 4]) + 0.5) / 16.;
-            if intensity <= threshold * 0.82 {
+            let intensity =
+                (edge * (0.48 + 0.52 * ripple) + ring * (0.28 + 0.18 * energy)).min(1.);
+            if intensity <= cell.threshold * 0.82 {
                 continue;
             }
-            found.push(Dot {
-                x,
-                y,
+            out.push(Dot {
+                x: cell.x,
+                y: cell.y,
                 radius: 0.75 + intensity * 1.25,
                 level: ((intensity * LEVELS as f32) as usize).min(LEVELS - 1),
             });
         }
     }
+}
+
+/// The dots of a `width` x `height` box at one moment.
+#[cfg(test)]
+fn dots(width: f32, height: f32, phase: f32, energy: f32, hover: f32) -> Vec<Dot> {
+    let grid = Grid::new(width, height);
+    let mut found = Vec::new();
+    grid.fill(&mut found, phase, energy, hover);
     found
 }
 
@@ -93,6 +141,10 @@ pub struct WaveGlyph {
     hovered: bool,
     last: Instant,
     frame: Option<Task<()>>,
+    /// The cell layout of the current box size.
+    grid: Option<(f32, f32, Grid)>,
+    /// Reused between frames so drawing allocates no new vectors.
+    dots: Rc<RefCell<Vec<Dot>>>,
     _subscriptions: [Subscription; 2],
 }
 
@@ -107,6 +159,8 @@ impl WaveGlyph {
             hovered: false,
             last: Instant::now(),
             frame: None,
+            grid: None,
+            dots: Rc::default(),
             _subscriptions: [
                 cx.observe(&player, |_, _, cx| cx.notify()),
                 cx.observe_window_activation(window, |this, _, cx| {
@@ -148,6 +202,25 @@ impl WaveGlyph {
         }
         vec![self.phase, self.energy, self.hover]
     }
+
+    /// Recomputes the dots of a box of this size into the shared buffer.
+    fn fill_dots(&mut self, width: f32, height: f32) {
+        let same = self
+            .grid
+            .as_ref()
+            .is_some_and(|(w, h, _)| *w == width && *h == height);
+        if !same {
+            self.grid = Some((width, height, Grid::new(width, height)));
+        }
+        if let Some((_, _, grid)) = &self.grid {
+            grid.fill(
+                &mut self.dots.borrow_mut(),
+                self.phase,
+                self.energy,
+                self.hover,
+            );
+        }
+    }
 }
 
 impl Render for WaveGlyph {
@@ -166,19 +239,19 @@ impl Render for WaveGlyph {
                 canvas(
                     move |bounds: Bounds<Pixels>, window, cx| {
                         let visible = window.content_mask().bounds.intersects(&bounds);
-                        let state = view.update(cx, |this, cx| this.advance(visible, window, cx));
-                        dots(
-                            f32::from(bounds.size.width).round(),
-                            f32::from(bounds.size.height).round(),
-                            state[0],
-                            state[1],
-                            state[2],
-                        )
+                        view.update(cx, |this, cx| {
+                            this.advance(visible, window, cx);
+                            this.fill_dots(
+                                f32::from(bounds.size.width).round(),
+                                f32::from(bounds.size.height).round(),
+                            );
+                            this.dots.clone()
+                        })
                     },
                     move |bounds, dots, window, _| {
                         // the dots never overlap, so one layer spares GPUI ordering each of them
                         window.paint_layer(|window| {
-                            for dot in dots {
+                            for dot in dots.borrow().iter() {
                                 let level = (dot.level as f32 + 0.5) / LEVELS as f32;
                                 let alpha = if light {
                                     0.48 + level * 0.52

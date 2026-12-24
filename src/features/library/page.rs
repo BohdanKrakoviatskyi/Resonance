@@ -61,6 +61,8 @@ pub struct LibraryPage {
     soundcloud_task: Option<Task<()>>,
     scroll: ScrollHandle,
     width: Pixels,
+    /// The collected and filtered items, rebuilt only when a store or the query changes.
+    items: Option<Vec<items::Item>>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -88,20 +90,46 @@ impl LibraryPage {
                 .bare()
         });
         let subscriptions = vec![
-            cx.observe(&Library::global(cx), |_, _, cx| cx.notify()),
-            cx.observe(&AccountLikes::global(cx), |_, _, cx| cx.notify()),
-            cx.observe(&Services::global(cx), |_, _, cx| cx.notify()),
-            cx.observe(&SidebarPrefs::global(cx), |_, _, cx| cx.notify()),
-            cx.observe(&CachedTracks::global(cx), |_, _, cx| cx.notify()),
-            cx.observe(&LocalTracks::global(cx), |_, _, cx| cx.notify()),
-            cx.observe(&Import::global(cx), |_, _, cx| cx.notify()),
-            cx.observe(&YoutubeLibrary::global(cx), |_, _, cx| cx.notify()),
+            cx.observe(&Library::global(cx), |this: &mut Self, _, cx| {
+                this.items = None;
+                cx.notify();
+            }),
+            cx.observe(&AccountLikes::global(cx), |this: &mut Self, _, cx| {
+                this.items = None;
+                cx.notify();
+            }),
+            cx.observe(&Services::global(cx), |this: &mut Self, _, cx| {
+                this.items = None;
+                cx.notify();
+            }),
+            cx.observe(&SidebarPrefs::global(cx), |this: &mut Self, _, cx| {
+                this.items = None;
+                cx.notify();
+            }),
+            cx.observe(&CachedTracks::global(cx), |this: &mut Self, _, cx| {
+                this.items = None;
+                cx.notify();
+            }),
+            cx.observe(&LocalTracks::global(cx), |this: &mut Self, _, cx| {
+                this.items = None;
+                cx.notify();
+            }),
+            cx.observe(&Import::global(cx), |this: &mut Self, _, cx| {
+                this.items = None;
+                cx.notify();
+            }),
+            cx.observe(&YoutubeLibrary::global(cx), |this: &mut Self, _, cx| {
+                this.items = None;
+                cx.notify();
+            }),
             cx.observe(&YoutubeAuth::global(cx), |this: &mut Self, _, cx| {
                 this.ensure_youtube(cx);
+                this.items = None;
                 cx.notify();
             }),
             cx.observe(&SoundCloudAuth::global(cx), |this: &mut Self, _, cx| {
                 this.load_soundcloud(cx);
+                this.items = None;
                 cx.notify();
             }),
             cx.subscribe(&search, |this: &mut Self, input, event, cx| match event {
@@ -127,6 +155,7 @@ impl LibraryPage {
             soundcloud_task: None,
             scroll: ScrollHandle::new(),
             width: px(0.),
+            items: None,
             _subscriptions: subscriptions,
         };
         page.ensure_youtube(cx);
@@ -166,6 +195,7 @@ impl LibraryPage {
                 let shown = playlists.clone();
                 let _ = this.update(cx, |this, cx| {
                     this.soundcloud = shown;
+                    this.items = None;
                     cx.notify();
                 });
                 let with_covers = runtime::io(async move {
@@ -175,6 +205,7 @@ impl LibraryPage {
                 if let Ok(playlists) = with_covers.await {
                     let _ = this.update(cx, |this, cx| {
                         this.soundcloud = playlists;
+                        this.items = None;
                         cx.notify();
                     });
                 }
@@ -195,12 +226,14 @@ impl LibraryPage {
         if normalized.is_empty() {
             self.debounce = None;
             self.query = normalized;
+            self.items = None;
             return;
         }
         self.debounce = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(SEARCH_DELAY).await;
             let _ = this.update(cx, |this, cx| {
                 this.query = normalized;
+                this.items = None;
                 cx.notify();
             });
         }));
@@ -208,6 +241,7 @@ impl LibraryPage {
 
     fn set_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
         self.tab = tab;
+        self.items = None;
         let value = self.queries[tab.index()].clone();
         self.search.update(cx, |input, cx| {
             input.set_text(value, cx);
@@ -356,15 +390,20 @@ impl Render for LibraryPage {
             }
             MusicService::SoundCloud => &self.soundcloud,
         };
-        let mut items = items::collect(
-            Library::global(cx).read(cx),
-            account,
-            self.tab,
-            &self.query,
-            SidebarPrefs::global(cx).read(cx).pinned_playlist_ids(),
-        );
-        items.retain(|item| item.origin == items::Origin::Own || services.shows(&item.id, cx));
-        self.load_more(items.len(), window);
+        if self.items.is_none() {
+            let mut items = items::collect(
+                Library::global(cx).read(cx),
+                account,
+                self.tab,
+                &self.query,
+                SidebarPrefs::global(cx).read(cx).pinned_playlist_ids(),
+            );
+            items.retain(|item| item.origin == items::Origin::Own || services.shows(&item.id, cx));
+            self.items = Some(items);
+        }
+        let total = self.items.as_ref().map_or(0, Vec::len);
+        self.load_more(total, window);
+        let items = self.items.as_ref().expect("items are cached");
         let visible = &items[..items.len().min(self.visible[self.tab.index()])];
         let content = self.render_items(visible, cx);
         let page = cx.entity();

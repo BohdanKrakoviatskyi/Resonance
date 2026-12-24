@@ -59,24 +59,48 @@ impl<'a> Source<'a> {
     }
 }
 
-/// The color of the frame at `(x, y)` in -0.5..0.5 after `t` seconds.
-fn warped(source: &Source, x: f32, y: f32, t: f32) -> [f32; 3] {
-    let (x, y) = (x / SCALE, y / SCALE);
-    let x = x + WARP * ((y * 5.1 + t * 0.37).sin() + 0.5 * (y * 9.3 - t * 0.23).sin());
-    let y = y + WARP * ((x * 4.3 - t * 0.29).cos() + 0.5 * (x * 8.1 + t * 0.19).cos());
+/// One turning and drifting copy of the source.
+struct Layer {
+    sin: f32,
+    cos: f32,
+    zoom: f32,
+    drift_u: f32,
+    drift_v: f32,
+    share: f32,
+}
+
+/// The layers at `t` seconds; their trigonometry is the same for every pixel of a frame.
+fn layers(t: f32) -> [Layer; 3] {
     // (turn per second, zoom, drift, share)
-    let layers = [
+    [
         (0.045_f32, 1.0_f32, 0.0_f32, 0.5_f32),
         (-0.07, 0.72, 0.23, 0.3),
         (0.11, 1.45, -0.31, 0.2),
-    ];
-    let mut color = [0.; 3];
-    for (turn, zoom, drift, share) in layers {
+    ]
+    .map(|(turn, zoom, drift, share)| {
         let (sin, cos) = (t * turn + drift * 9.).sin_cos();
-        let u = (x * cos - y * sin) * zoom + 0.5 + drift * (t * 0.11).sin();
-        let v = (x * sin + y * cos) * zoom + 0.5 + drift * (t * 0.13).cos();
+        Layer {
+            sin,
+            cos,
+            zoom,
+            drift_u: drift * (t * 0.11).sin(),
+            drift_v: drift * (t * 0.13).cos(),
+            share,
+        }
+    })
+}
+
+/// The color of the frame at `(x, y)` in -0.5..0.5 after `t` seconds.
+fn warped(source: &Source, x: f32, y: f32, t: f32, layers: &[Layer; 3]) -> [f32; 3] {
+    let (x, y) = (x / SCALE, y / SCALE);
+    let x = x + WARP * ((y * 5.1 + t * 0.37).sin() + 0.5 * (y * 9.3 - t * 0.23).sin());
+    let y = y + WARP * ((x * 4.3 - t * 0.29).cos() + 0.5 * (x * 8.1 + t * 0.19).cos());
+    let mut color = [0.; 3];
+    for layer in layers {
+        let u = (x * layer.cos - y * layer.sin) * layer.zoom + 0.5 + layer.drift_u;
+        let v = (x * layer.sin + y * layer.cos) * layer.zoom + 0.5 + layer.drift_v;
         for (into, value) in color.iter_mut().zip(source.sample(u, v)) {
-            *into += value * share;
+            *into += value * layer.share;
         }
     }
     color
@@ -95,13 +119,14 @@ fn compose(
     height: u32,
     t: f32,
 ) -> Option<RgbaImage> {
+    let layers = layers(t);
     let mut frame = RgbaImage::new(WIDTH, height);
     for (x, y, pixel) in frame.enumerate_pixels_mut() {
         let u = x as f32 / (WIDTH - 1) as f32 - 0.5;
         let v = (y as f32 / (height.max(2) - 1) as f32 - 0.5) * height as f32 / WIDTH as f32;
-        let mut color = warped(source, u, v, t);
+        let mut color = warped(source, u, v, t, &layers);
         if let Some((previous, left)) = previous {
-            let old = warped(previous, u, v, t);
+            let old = warped(previous, u, v, t, &layers);
             for (into, old) in color.iter_mut().zip(old) {
                 *into += (old - *into) * left;
             }

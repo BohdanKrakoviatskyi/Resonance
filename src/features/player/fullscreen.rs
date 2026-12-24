@@ -21,7 +21,7 @@ use self::{backdrop::Backdrop, controls::Bar};
 use crate::{
     features::lyrics::{LyricsNotchControls, LyricsState, LyricsView, Phase},
     i18n::t,
-    player::Player,
+    player::{Player, PlayerStatus, Repeat},
     state::Library,
     theme::{self, Colors, black, radius, white},
     ui::{Notch, NotchAlign, NotchTone, Spinner, sync_layer, use_layer},
@@ -75,9 +75,23 @@ impl Ease {
     }
 }
 
+/// What the open player draws; ordinary playback ticks that change none of it do not redraw it.
+#[derive(Default, PartialEq)]
+struct Shown {
+    track: Option<String>,
+    status: PlayerStatus,
+    duration_ms: u64,
+    /// The position shown by the timeline, to the second.
+    position_s: u64,
+    volume: u32,
+    shuffle: bool,
+    repeat: Repeat,
+}
+
 /// The fullscreen player. Renders nothing while it is closed.
 pub struct FullscreenPlayer {
     open: bool,
+    shown: Shown,
     toggled: Instant,
     backdrop: Backdrop,
     lyrics: Entity<LyricsView>,
@@ -110,6 +124,7 @@ impl FullscreenPlayer {
         ];
         let mut this = Self {
             open: false,
+            shown: Shown::default(),
             toggled: Instant::now() - SLIDE,
             backdrop: Backdrop::new(),
             lyrics: cx.new(|cx| LyricsView::new(window, cx)),
@@ -133,12 +148,28 @@ impl FullscreenPlayer {
 
     fn sync(&mut self, cx: &mut Context<Self>) {
         let player = Player::global(cx);
-        let state = player.read(cx).state();
-        let (open, empty) = (state.fullscreen, state.current_track().is_none());
+        let (open, empty, shown) = {
+            let player = player.read(cx);
+            let state = player.state();
+            (
+                state.fullscreen,
+                state.current_track().is_none(),
+                Shown {
+                    track: state.current_track().map(|track| track.id.clone()),
+                    status: state.status,
+                    duration_ms: state.duration_ms,
+                    position_s: player.position_now() / 1000,
+                    volume: state.volume.to_bits(),
+                    shuffle: state.shuffle,
+                    repeat: state.repeat,
+                },
+            )
+        };
         if open && empty {
             player.update(cx, |player, cx| player.set_fullscreen(false, cx));
             return;
         }
+        let changed = open != self.open || shown != self.shown;
         if open != self.open {
             self.open = open;
             self.toggled = Instant::now();
@@ -150,7 +181,12 @@ impl FullscreenPlayer {
                 self.idle = None;
             }
         }
-        cx.notify();
+        self.shown = shown;
+        // the player ticks several times a second; the fullscreen layer only redraws when what
+        // it shows actually changed
+        if changed {
+            cx.notify();
+        }
     }
 
     /// Shows the notches and starts the countdown to hide them.

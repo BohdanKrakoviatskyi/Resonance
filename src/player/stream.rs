@@ -95,22 +95,46 @@ impl Prepared {
 
     /// Starts downloading what `resolve` answered.
     pub fn from_stream(track: &Track, audio: impl Into<Audio>, requested_at_ms: u64) -> Self {
+        Self::build(track, audio, requested_at_ms, false)
+    }
+
+    /// Like [`Self::from_stream`], but the bytes are only fetched once the track is played.
+    pub fn preload_stream(track: &Track, audio: impl Into<Audio>, requested_at_ms: u64) -> Self {
+        Self::build(track, audio, requested_at_ms, true)
+    }
+
+    fn build(track: &Track, audio: impl Into<Audio>, requested_at_ms: u64, lazy: bool) -> Self {
         match audio.into() {
-            Audio::Youtube(stream) => Self::from_youtube(track, stream, requested_at_ms),
-            Audio::SoundCloud(stream) => Self::from_soundcloud(track, stream, requested_at_ms),
+            Audio::Youtube(stream) => Self::from_youtube(track, stream, requested_at_ms, lazy),
+            Audio::SoundCloud(stream) => {
+                Self::from_soundcloud(track, stream, requested_at_ms, lazy)
+            }
         }
     }
 
-    fn from_soundcloud(track: &Track, stream: soundcloud::Stream, requested_at_ms: u64) -> Self {
+    fn from_soundcloud(
+        track: &Track,
+        stream: soundcloud::Stream,
+        requested_at_ms: u64,
+        lazy: bool,
+    ) -> Self {
         // a preview must not stand in for the track later
         let writer = hooks::cache_writer(track).filter(|_| !stream.preview);
         let (input, content_length) = match stream.body {
             media::Body::File { url, length } => {
-                let source = HttpSource::start(url, length, writer);
+                let source = if lazy {
+                    HttpSource::start_lazy(url, length, writer)
+                } else {
+                    HttpSource::start(url, length, writer)
+                };
                 (Input::Http(Arc::new(source)), Some(length))
             }
             media::Body::Hls(segments) => {
-                let source = HlsSource::start(segments, writer, media::fetch);
+                let source = if lazy {
+                    HlsSource::start_lazy(segments, writer, media::fetch)
+                } else {
+                    HlsSource::start(segments, writer, media::fetch)
+                };
                 (Input::Hls(Arc::new(source)), None)
             }
         };
@@ -133,6 +157,7 @@ impl Prepared {
         track: &Track,
         stream: innertube::audio::AudioStream,
         requested_at_ms: u64,
+        lazy: bool,
     ) -> Self {
         let expires_at_ms = url::Url::parse(&stream.url).ok().and_then(|parsed| {
             let (_, value) = parsed.query_pairs().find(|(key, _)| key == "expire")?;
@@ -161,12 +186,11 @@ impl Prepared {
         } else {
             hooks::cache_writer(track)
         };
-        let source = HttpSource::start_youtube_with_cache(
-            track.id.clone(),
-            stream,
-            writer,
-            progressive,
-        );
+        let source = if lazy {
+            HttpSource::start_youtube_lazy(track.id.clone(), stream, writer, progressive)
+        } else {
+            HttpSource::start_youtube_with_cache(track.id.clone(), stream, writer, progressive)
+        };
         Self {
             input: Input::Http(Arc::new(source)),
             meta,

@@ -12,7 +12,7 @@ use gpui::{
 
 use crate::{
     theme::{ActiveTheme as _, white},
-    util::{blur, cover},
+    util::{blur, cover, image_cache},
 };
 
 const RETRY_DELAYS: [u64; 3] = [1, 5, 20];
@@ -45,7 +45,7 @@ fn hq_fallback(url: &str) -> Option<String> {
         .map(|name| url.replace(name, "/hqdefault.jpg"))
 }
 
-async fn fetch(mut url: String) -> anyhow::Result<Vec<u8>> {
+async fn fetch(mut url: String) -> anyhow::Result<bytes::Bytes> {
     let remote = url.starts_with("http");
     let mut attempt = 0;
     loop {
@@ -71,8 +71,8 @@ async fn fetch(mut url: String) -> anyhow::Result<Vec<u8>> {
 
 async fn load_cover(key: CoverKey) -> anyhow::Result<Arc<RenderImage>> {
     let bytes = fetch(key.url.to_string()).await?;
+    let mut image = blur::decode(bytes).await?;
     blur::blocking(move || {
-        let mut image = image::load_from_memory(&bytes)?;
         let (width, height) = (image.width(), image.height());
         // a 4:3 video thumbnail has black bars: take the centre square inside them (`scale(1.34)`)
         if key.square && width as f32 >= height as f32 * 1.2 {
@@ -265,7 +265,7 @@ impl RenderOnce for CoverImage {
             return base.child(picture).children(overlay);
         }
 
-        let max_side = (self.display * 2.).ceil().max(1.) as u32;
+        let max_side = ((self.display * 2.).ceil().max(1.) as u32).div_ceil(64) * 64;
         let key = CoverKey {
             url: cover::sized(&self.url, max_side).into(),
             square: self.square,
@@ -286,6 +286,22 @@ impl RenderOnce for CoverImage {
             }
             Some(Err(_)) => base.children(failed(self.fallback, self.fallback_icon, window, cx)),
             Some(Ok(data)) => {
+                let asset_id = image_cache::asset_id::<CoverAsset>(&key);
+                let bytes = image_cache::image_bytes(&data);
+                let evict_key = key.clone();
+                image_cache::track(
+                    asset_id,
+                    bytes,
+                    move || {
+                        Box::new(move |cx| {
+                            if let Some(Ok(image)) = cx.fetch_asset::<CoverAsset>(&evict_key) {
+                                cx.drop_image(image, None);
+                            }
+                            cx.remove_asset::<CoverAsset>(&evict_key);
+                        })
+                    },
+                    cx,
+                );
                 let picture = rounded(img(data), corners)
                     .size_full()
                     .object_fit(ObjectFit::Cover)

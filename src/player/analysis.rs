@@ -112,6 +112,7 @@ fn decode(input: Input, cancel: Arc<AtomicBool>) -> Result<Vec<f32>> {
         resampler.finish(&mut out);
     }
     out.truncate(longest);
+    out.shrink_to_fit();
     Ok(out)
 }
 

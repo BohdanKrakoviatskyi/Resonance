@@ -15,7 +15,7 @@ use crate::{
     i18n,
     theme::{self, ActiveTheme as _, font, radius},
     ui::brand_mark,
-    util::{blur, color::rgb_alpha, cover},
+    util::{blur, color::rgb_alpha, cover, image_cache},
 };
 
 const SIDE: u32 = 175;
@@ -137,7 +137,26 @@ impl RenderOnce for DailyMixCover {
         let art = if self.url.is_empty() {
             None
         } else {
-            window.use_asset::<MixArt>(&self.url, cx).flatten()
+            let fetched = window.use_asset::<MixArt>(&self.url, cx);
+            if let Some(Some(art)) = &fetched {
+                let asset_id = image_cache::asset_id::<MixArt>(&self.url);
+                let bytes = image_cache::image_bytes(&art.picture);
+                let key = self.url.clone();
+                image_cache::track(
+                    asset_id,
+                    bytes,
+                    move || {
+                        Box::new(move |cx| {
+                            if let Some(Some(art)) = cx.fetch_asset::<MixArt>(&key) {
+                                cx.drop_image(art.picture, None);
+                            }
+                            cx.remove_asset::<MixArt>(&key);
+                        })
+                    },
+                    cx,
+                );
+            }
+            fetched.flatten()
         };
         let colors = art.as_ref().map_or(fluid_colors::DEFAULT, |art| art.colors);
         let side = px(SIDE as f32);
