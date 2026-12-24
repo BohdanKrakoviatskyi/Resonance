@@ -146,7 +146,7 @@ fn score(source: &SourceTrack, candidate: &Track) -> Score {
     let (source_title, title) = (title_words(&source.title), title_words(&candidate.title));
     let title = coverage(&source_title, &title) * 0.72 + coverage(&title, &source_title) * 0.28;
     let artist = artist_score(source, candidate);
-    let other_version = !variants(&candidate.title).is_subset(&variants(&source.title));
+    let other_version = variants(&candidate.title) != variants(&source.title);
 
     let mut total = (title * 0.48 + artist * 0.37 + duration * 0.15) * 100.0;
     if other_version {
@@ -336,6 +336,9 @@ mod tests {
         assert!(!long.certain && long.track.is_some());
         let live = source("Creep (Live)", "Radiohead", 240);
         assert!(choose(&live, &[track("c", "Creep (Live)", "Radiohead", 240)]).certain);
+        let asked_remix = source("Blinding Lights (Remix)", "The Weeknd", 200);
+        let studio = choose(&asked_remix, &[track("s", "Blinding Lights", "The Weeknd", 200)]);
+        assert!(!studio.certain && studio.track.is_some());
     }
 
     #[test]

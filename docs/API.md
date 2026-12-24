@@ -27,9 +27,9 @@ Read the source for the details; this is the index.
 
 ## innertube
 - `audio::{resolve, download_range, download_all(url,len,on_progress), forget(id), to_video_id}`
-- `catalog::{search(query, SearchType), suggestions, track, tracks, radio, radio_with(id, limit), artist, artist_image, album, playlist, more_tracks(token), is_album_playlist_id, home, charts, without_repeated_recordings}`; `playlist::{playlist_id_from_youtube, video_id_from_youtube, is_youtube_host}`. `catalog::playlist` reads public pages only: the signed-in user's own go through `account::playlist`.
+- `catalog::{search(query, SearchType), suggestions, track, tracks, radio, radio_with(id, limit), artist, artist_image, album, playlist, more_tracks(token), is_album_playlist_id, home, charts, without_repeated_recordings}`. `catalog::playlist` reads public pages only: the signed-in user's own go through `account::playlist`.
 - `lyrics::fetch(id)`: line timings only when YouTube enables them for the session, else plain untimed lines (`synced == false`)
-- `auth::{start, poll, refresh, sign_out, access_token, tokens, is_signed_in, page_id, select_page_id, preferences, decline_sign_in}`, `DeviceCode::activation_url()`; `poll` fails with `Unplayable("access_denied")` or `Unplayable(CODE_EXPIRED)`
+- `auth::{start, poll, sign_out, access_token, tokens, is_signed_in, page_id, select_page_id, preferences}`, `DeviceCode::activation_url()`; `poll` fails with `Unplayable("access_denied")` or `Unplayable(CODE_EXPIRED)`
 - `account::{info, accounts, liked(Option<String>) -> (Vec<Track>, Option<String>), playlists, playlist(id)}`
 
 ## state (`X::global(cx)`, then `.read(cx)` / `.update(cx, |s, cx| ..)`; mutators take `cx` last; re-exported from `crate::state`)
@@ -41,7 +41,7 @@ Read the source for the details; this is the index.
 - `Modals`: fields open: Option<Modal>, search_open, settings_open, right_drawer_open, profile_open; show, close, open_add_to_library, open_add_to_playlist, open_add_album_to_playlist, open_create_playlist, open/close/toggle_search, open/close/toggle_settings, set/toggle right drawer, set_profile_open
 - `SidebarPrefs`: pinned_playlist_ids, is_pinned, show_cached, show_local, pinned_only, toggle_pin, set_show_cached, set_show_local, set_pinned_only; fn `pinned_first`
 - `Accent`: accent, set_accent; fn `accented`. `MotionPrefs`: popup_morph, set_popup_morph
-- `Shortcuts`: bindings, get, toggle_overlay, conflict, is_recording, volume_step, volume_hold_repeats, global_status, rejected_global, set_*, set_shortcut, commit_global_shortcut, reset_shortcut, reset_section, reset_all; parsing/formatting in `shortcut_matching`
+- `Shortcuts`: bindings, get, toggle_overlay, conflict, is_recording, volume_step, volume_hold_repeats, set_is_recording, set_volume_step, set_volume_hold_repeats, set_shortcut, commit_global_shortcut, reset_shortcut, reset_section, reset_all; parsing/formatting in `shortcut_matching`
 - `OverlaySettings`, `DiscordSettings`: values, update_values(closure). `DiscordLink`: always empty
 - `WavePrefs`: style_id, discovery, set_prefs. `LyricsPrefs`: current_track_id, offset, set_current_track, set_offset, adjust_offset, reset_offset
 - `YoutubeAuth`: fields status, open, reason, requesting, error; preferences, set_preferences, is_signed_in, refresh_account, show, start_sign_in, dismiss, sign_out; emits `YoutubeAuthEvent`

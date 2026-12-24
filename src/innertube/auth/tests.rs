@@ -163,14 +163,6 @@ fn reads_the_previous_sign_out_preference() {
     assert!(new.sign_out_with_resonance);
 }
 
-#[test]
-fn spots_bot_checks() {
-    assert!(is_bot_check_error(&Error::Unplayable(
-        "Sign in to confirm you\u{2019}re not a bot".into()
-    )));
-    assert!(!is_bot_check_error(&Error::NotFound));
-}
-
 #[tokio::test]
 #[ignore = "network"]
 async fn the_tv_page_still_carries_an_oauth_client_live() {

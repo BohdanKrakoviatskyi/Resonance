@@ -1,6 +1,6 @@
 //! Port of `youtube-auth/store/youtubeSignInStore.ts` and `youtubePreferences.ts`.
 
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 use gpui::{App, Context, EventEmitter, SharedString, Task};
 use serde::{Deserialize, Serialize};
@@ -117,20 +117,37 @@ impl YoutubeAuth {
         matches!(self.status, YoutubeStatus::SignedIn(_))
     }
 
-    /// Reads the account of a stored sign-in.
+    /// Reads the account of a stored sign-in, retrying while the network is down.
     pub fn refresh_account(&mut self, cx: &mut Context<Self>) {
         self.task = Some(cx.spawn(async move |this, cx| {
-            let answer = io(async { innertube::account::info().await }).await;
-            let _ = this.update(cx, |this, cx| {
-                match answer {
-                    Ok(info) => this.status = YoutubeStatus::SignedIn(Arc::new(info)),
-                    Err(innertube::Error::SignInRequired) => {
-                        this.status = YoutubeStatus::SignedOut;
-                    }
-                    Err(error) => log::warn!("youtube account: {error}"),
+            loop {
+                let answer = io(async { innertube::account::info().await }).await;
+                let retry = this
+                    .update(cx, |this, cx| {
+                        cx.notify();
+                        match answer {
+                            Ok(info) => {
+                                this.status = YoutubeStatus::SignedIn(Arc::new(info));
+                                false
+                            }
+                            Err(innertube::Error::SignInRequired) => {
+                                this.status = YoutubeStatus::SignedOut;
+                                false
+                            }
+                            Err(error) => {
+                                log::warn!("youtube account: {error}");
+                                web_session::is_signed_in()
+                            }
+                        }
+                    })
+                    .unwrap_or(false);
+                if !retry {
+                    break;
                 }
-                cx.notify();
-            });
+                cx.background_executor()
+                    .timer(Duration::from_secs(15))
+                    .await;
+            }
         }));
     }
 

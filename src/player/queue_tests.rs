@@ -305,6 +305,25 @@ fn unshuffle_restores_the_playlist_order_and_keeps_play_next() {
 }
 
 #[test]
+fn unshuffle_keeps_removed_and_inserted_tracks() {
+    let mut core = playlist(6, 0);
+    core.set_shuffle(true);
+    let four = core
+        .state
+        .queue
+        .iter()
+        .position(|track| track.id == "4")
+        .unwrap();
+    core.remove_from_queue(four);
+    core.insert_into_queue(0, track("before"));
+    core.set_shuffle(false);
+    let queue = ids(&core.state.queue);
+    assert!(!queue.contains(&"4".to_owned()));
+    assert!(queue.contains(&"before".to_owned()));
+    assert_eq!(current(&core), "1");
+}
+
+#[test]
 fn starting_a_playlist_with_shuffle_on_puts_the_clicked_song_first() {
     let mut core = Core::default();
     core.state.shuffle = true;

@@ -214,11 +214,12 @@ impl Updater {
 
     /// Puts the downloaded update in place and starts it.
     pub fn install(&mut self, cx: &mut Context<Self>) {
-        let Some((downloaded, executable)) = self.downloaded.take() else {
+        let Some((downloaded, executable)) = self.downloaded.clone() else {
             return;
         };
         match updates::install(&downloaded, &executable) {
             Ok(()) => {
+                self.downloaded = None;
                 self.status = UpdaterStatus::Idle;
                 storage::flush();
                 cx.set_restart_path(updates::restart_path(&executable));

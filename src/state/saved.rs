@@ -67,10 +67,18 @@ fn delete(path: &Path) {
 
 impl SavedLibrary {
     pub fn open(root: PathBuf) -> Self {
-        let values: Vec<serde_json::Value> = fs::read(root.join("library.json"))
-            .ok()
-            .and_then(|raw| serde_json::from_slice(&raw).ok())
-            .unwrap_or_default();
+        let path = root.join("library.json");
+        let values: Vec<serde_json::Value> = match fs::read(&path) {
+            Ok(raw) => match serde_json::from_slice(&raw) {
+                Ok(values) => values,
+                Err(error) => {
+                    log::warn!("saved tracks index is unreadable: {error}");
+                    crate::storage::quarantine(&path);
+                    Vec::new()
+                }
+            },
+            Err(_) => Vec::new(),
+        };
         let records = values
             .into_iter()
             .filter_map(|value| serde_json::from_value::<SavedTrackRecord>(value).ok())

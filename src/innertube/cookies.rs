@@ -8,7 +8,8 @@ use std::{
 };
 
 use serde::Deserialize;
-use sha1::{Digest, Sha1};
+
+use super::web_session::{cookie, sapisid_hash};
 
 const SAPISID: &str = "__Secure-3PAPISID";
 
@@ -55,18 +56,11 @@ fn read_from(path: &Path) -> Option<Credentials> {
             .map(|(_, value)| value.trim().to_owned())
             .filter(|value| !value.is_empty())
     };
-    let cookie = header("cookie")?;
-    cookie_value(&cookie, SAPISID)?;
+    let cookies = header("cookie")?;
+    cookie(&cookies, SAPISID)?;
     Some(Credentials {
-        cookie,
+        cookie: cookies,
         auth_user: header("x-goog-authuser").unwrap_or_else(|| "0".into()),
-    })
-}
-
-pub fn cookie_value<'a>(header: &'a str, name: &str) -> Option<&'a str> {
-    header.split(';').find_map(|part| {
-        let (key, value) = part.trim().split_once('=')?;
-        (key.trim().eq_ignore_ascii_case(name) && !value.trim().is_empty()).then(|| value.trim())
     })
 }
 
@@ -76,14 +70,9 @@ impl Credentials {
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |since| since.as_secs());
-        sapisidhash(cookie_value(&self.cookie, SAPISID).unwrap_or_default(), origin, now)
+        let secret = cookie(&self.cookie, SAPISID).unwrap_or_default();
+        sapisid_hash(secret, origin, now)
     }
-}
-
-fn sapisidhash(sapisid: &str, origin: &str, now: u64) -> String {
-    let digest = Sha1::digest(format!("{now} {sapisid} {origin}").as_bytes());
-    let hex: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
-    format!("SAPISIDHASH {now}_{hex}")
 }
 
 #[cfg(test)]
@@ -100,7 +89,7 @@ mod tests {
         write("a=b; __Secure-3PAPISID=secret/x");
         let credentials = read_from(&path).unwrap();
         assert_eq!(credentials.auth_user, "1");
-        assert_eq!(cookie_value(&credentials.cookie, SAPISID), Some("secret/x"));
+        assert_eq!(cookie(&credentials.cookie, SAPISID), Some("secret/x"));
         write("a=b");
         assert!(read_from(&path).is_none());
         std::fs::remove_file(&path).unwrap();
@@ -116,21 +105,13 @@ mod tests {
         let body = serde_json::json!({ "headers": { "Cookie": "a=b; __Secure-3PAPISID=secret" } });
         std::fs::write(&legacy, body.to_string()).unwrap();
         let credentials = read_first(&[current.clone(), legacy.clone()]).unwrap();
-        assert_eq!(cookie_value(&credentials.cookie, SAPISID), Some("secret"));
+        assert_eq!(cookie(&credentials.cookie, SAPISID), Some("secret"));
         let unsigned = serde_json::json!({ "headers": { "Cookie": "a=b" } });
         std::fs::write(&current, unsigned.to_string()).unwrap();
         let credentials = read_first(&[current.clone(), legacy.clone()]).unwrap();
-        assert_eq!(cookie_value(&credentials.cookie, SAPISID), Some("secret"));
+        assert_eq!(cookie(&credentials.cookie, SAPISID), Some("secret"));
         std::fs::remove_file(&current).unwrap();
         std::fs::remove_file(&legacy).unwrap();
     }
 
-    #[test]
-    fn hashes_like_the_web_player() {
-        // printf '1 a b' | sha1sum
-        assert_eq!(
-            sapisidhash("a", "b", 1),
-            "SAPISIDHASH 1_7b87503d0db4c9574dcb3bce7400991583e493b7"
-        );
-    }
 }

@@ -4,10 +4,7 @@
 
 use std::{
     path::PathBuf,
-    sync::{
-        LazyLock,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::LazyLock,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
@@ -99,33 +96,6 @@ pub fn preferences() -> Preferences {
 
 pub fn set_preferences(preferences: Preferences) {
     storage::save(PREFERENCES_KEY, &preferences);
-}
-
-static DECLINED: AtomicBool = AtomicBool::new(false);
-
-/// The user closed the sign-in prompt: do not ask again this run.
-pub fn decline_sign_in() {
-    DECLINED.store(true, Ordering::Relaxed);
-}
-
-pub fn is_sign_in_declined() -> bool {
-    DECLINED.load(Ordering::Relaxed)
-}
-
-/// Whether YouTube refused something until the user signs in.
-pub fn is_bot_check_error(error: &Error) -> bool {
-    if *error == Error::SignInRequired {
-        return true;
-    }
-    let message = error.to_string().to_lowercase();
-    [
-        "confirm you\u{2019}re not a bot",
-        "confirm you're not a bot",
-        "login_required",
-        "sign-in is required",
-    ]
-    .iter()
-    .any(|pattern| message.contains(pattern))
 }
 
 #[derive(Default)]
@@ -449,11 +419,6 @@ async fn refresh_shared(force: bool) -> Result<Tokens> {
     tokio::spawn(refresh_locked(force))
         .await
         .map_err(|error| Error::Network(error.to_string()))?
-}
-
-/// Trades the refresh token for a new access token. A rejected one signs out.
-pub async fn refresh() -> Result<Tokens> {
-    refresh_shared(true).await
 }
 
 /// The bearer token for [`TV_ACCOUNT`], refreshed when it is about to expire.

@@ -62,6 +62,8 @@ struct Inner {
     received: u64,
     /// Whether every piece has to stay for `on_complete` to assemble the whole file.
     retain: bool,
+    /// End of the unbroken run of bytes handed to the progressive cache from offset 0.
+    progressive_to: u64,
     error: Option<innertube::Error>,
 }
 
@@ -223,6 +225,7 @@ impl HttpSource {
             if let Some(sink) = &progressive {
                 sink.write(0, &bytes);
             }
+            inner.progressive_to = bytes.len() as u64;
         }
         let buffer = Arc::new(StreamBuffer {
             inner: Mutex::new(inner),
@@ -397,7 +400,7 @@ async fn download(
         match result {
             Ok(bytes) => {
                 (failures, swaps) = (0, 0);
-                let (take, total) = {
+                let (take, total, covered) = {
                     let mut inner = buffer.inner.lock();
                     let take = bytes.len().min((end - start) as usize);
                     if take == 0 {
@@ -409,8 +412,13 @@ async fn download(
                         }
                         inner.received += take as u64;
                         inner.pieces.insert(start, bytes[..take].to_vec());
+                        let mut covered = inner.progressive_to;
+                        if start <= covered {
+                            covered = covered.max(start + take as u64);
+                        }
+                        inner.progressive_to = inner.covered_to(covered);
                     }
-                    (take, inner.len.unwrap_or(0))
+                    (take, inner.len.unwrap_or(0), inner.progressive_to)
                 };
                 if take > 0 {
                     progressive.write(start, &bytes[..take]);
@@ -421,7 +429,7 @@ async fn download(
                         hooks::store_head_bytes(video_id, *itag, &bytes[..cap], total);
                     }
                 }
-                if total > 0 && start + take as u64 >= total {
+                if total > 0 && covered >= total {
                     progressive.finish(true);
                 }
                 buffer.arrived.notify_all();

@@ -1,7 +1,5 @@
 //! Port of `shortcuts/store/shortcutsStore.ts` and the defaults of `shortcuts/types.ts`.
 
-use std::time::{Duration, Instant};
-
 use serde_json::{Map, Value};
 
 use super::{
@@ -12,23 +10,10 @@ use super::{
 use crate::storage;
 
 const STORAGE_KEY: &str = "resonance_shortcuts_settings_v1";
-pub const GLOBAL_EDIT_VERDICT_WINDOW: Duration = Duration::from_millis(3000);
 
 type Defaults = &'static [(&'static str, &'static str)];
 
-const GLOBAL: Defaults = &[
-    ("toggleOverlay", "Alt+Shift+O"),
-    ("quickLikeSong", "Alt+Shift+L"),
-    ("playPause", ""),
-    ("nextTrack", ""),
-    ("prevTrack", ""),
-    ("seekForward", ""),
-    ("seekBackward", ""),
-    ("volumeUp", ""),
-    ("volumeDown", ""),
-    ("toggleMute", ""),
-    ("showMainWindow", ""),
-];
+const GLOBAL: Defaults = &[("toggleOverlay", "Alt+Shift+O")];
 
 const MAIN_APP: Defaults = &[
     ("playPause", "Space"),
@@ -54,19 +39,6 @@ const MINIPLAYER: Defaults = &[
     ("volumeUp", "Up"),
     ("volumeDown", "Down"),
     ("focusMainWindow", "F"),
-];
-
-/// Global actions that start unbound.
-pub const OPTIONAL_GLOBAL_ACTIONS: [&str; 9] = [
-    "playPause",
-    "nextTrack",
-    "prevTrack",
-    "seekForward",
-    "seekBackward",
-    "volumeUp",
-    "volumeDown",
-    "toggleMute",
-    "showMainWindow",
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -101,27 +73,6 @@ impl ShortcutScope {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum GlobalShortcutState {
-    Ok,
-    Taken,
-    Invalid,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct RejectedGlobalShortcut {
-    pub action: &'static str,
-    pub shortcut: String,
-    pub reason: GlobalShortcutState,
-}
-
-struct PendingEdit {
-    action: &'static str,
-    previous: String,
-    at: Instant,
-    cleared: bool,
-}
-
 type Bindings = Vec<(&'static str, String)>;
 
 /// Keyboard shortcuts and the volume key settings.
@@ -130,9 +81,6 @@ pub struct Shortcuts {
     is_recording: bool,
     volume_step: f32,
     volume_hold_repeats: bool,
-    global_status: Vec<(&'static str, GlobalShortcutState)>,
-    rejected_global: Option<RejectedGlobalShortcut>,
-    pending: Option<PendingEdit>,
 }
 
 global_store!(Shortcuts);
@@ -175,9 +123,6 @@ impl Shortcuts {
                 .filter(|step| is_volume_step(*step))
                 .unwrap_or(DEFAULT_VOLUME_STEP),
             volume_hold_repeats: field(saved, "volumeHoldRepeats").unwrap_or(true),
-            global_status: Vec::new(),
-            rejected_global: None,
-            pending: None,
         }
     }
 
@@ -230,17 +175,6 @@ impl Shortcuts {
         self.volume_hold_repeats
     }
 
-    pub fn global_status(&self, action: &str) -> Option<GlobalShortcutState> {
-        self.global_status
-            .iter()
-            .find(|s| s.0 == action)
-            .map(|s| s.1)
-    }
-
-    pub fn rejected_global(&self) -> Option<&RejectedGlobalShortcut> {
-        self.rejected_global.as_ref()
-    }
-
     pub fn set_is_recording(&mut self, recording: bool, cx: &mut impl Notify) {
         self.is_recording = recording;
         cx.changed();
@@ -278,63 +212,11 @@ impl Shortcuts {
         self.save(cx);
     }
 
-    /// A recorded global bind: remembered so a refusal by the system can revert it.
+    /// Stores the overlay shortcut the recorder captured.
     pub fn commit_global_shortcut(&mut self, action: &str, raw: &str, cx: &mut impl Notify) {
-        let Some(&(action, default)) = GLOBAL.iter().find(|d| d.0 == action) else {
-            return;
-        };
-        let previous = self.get(ShortcutScope::Global, action).to_owned();
-        let next = normalized(raw, default);
-        if next == previous {
-            return;
+        if GLOBAL.iter().any(|(name, _)| *name == action) {
+            self.set_shortcut(ShortcutScope::Global, action, raw, cx);
         }
-        self.pending = (!next.is_empty()).then(|| PendingEdit {
-            action,
-            previous,
-            at: Instant::now(),
-            cleared: self.global_status(action).is_none(),
-        });
-        self.rejected_global = None;
-        self.set_shortcut(ShortcutScope::Global, action, raw, cx);
-    }
-
-    /// The system's answer about the registered global shortcuts.
-    pub fn set_global_status(
-        &mut self,
-        status: Vec<(&'static str, GlobalShortcutState)>,
-        cx: &mut impl Notify,
-    ) {
-        self.global_status = status;
-        cx.changed();
-        let Some(mut pending) = self.pending.take() else {
-            return;
-        };
-        if pending.at.elapsed() > GLOBAL_EDIT_VERDICT_WINDOW {
-            return;
-        }
-        let verdict = self.global_status(pending.action);
-        if !pending.cleared {
-            pending.cleared = verdict.is_none();
-            self.pending = Some(pending);
-            return;
-        }
-        match verdict {
-            Some(GlobalShortcutState::Ok) => {}
-            Some(reason) => {
-                self.rejected_global = Some(RejectedGlobalShortcut {
-                    action: pending.action,
-                    shortcut: self.get(ShortcutScope::Global, pending.action).to_owned(),
-                    reason,
-                });
-                self.set_shortcut(ShortcutScope::Global, pending.action, &pending.previous, cx);
-            }
-            None => self.pending = Some(pending),
-        }
-    }
-
-    pub fn clear_rejected_global(&mut self, cx: &mut impl Notify) {
-        self.rejected_global = None;
-        cx.changed();
     }
 
     pub fn reset_shortcut(&mut self, scope: ShortcutScope, action: &str, cx: &mut impl Notify) {
@@ -372,7 +254,7 @@ impl Shortcuts {
 
 #[cfg(test)]
 mod tests {
-    use super::{GlobalShortcutState::*, ShortcutScope::*, *};
+    use super::{ShortcutScope::*, *};
 
     fn store() -> Shortcuts {
         super::super::test_data_dir();
@@ -390,11 +272,8 @@ mod tests {
     #[test]
     fn sets_normalizes_and_resets() {
         let mut store = store();
-        store.set_shortcut(Global, "quickLikeSong", "Ctrl+Alt+L", &mut ());
-        assert_eq!(store.get(Global, "quickLikeSong"), "Control+Alt+L");
-        store.set_shortcut(Global, "playPause", "Ctrl+Alt+P", &mut ());
-        store.set_shortcut(Global, "playPause", "", &mut ());
-        assert_eq!(store.get(Global, "playPause"), "");
+        store.set_shortcut(Global, "toggleOverlay", "Ctrl+Alt+O", &mut ());
+        assert_eq!(store.get(Global, "toggleOverlay"), "Control+Alt+O");
         store.set_shortcut(MainApp, "playPause", "P", &mut ());
         store.reset_shortcut(MainApp, "playPause", &mut ());
         assert_eq!(store.get(MainApp, "playPause"), "Space");
@@ -406,41 +285,14 @@ mod tests {
         store.reset_section(Miniplayer, &mut ());
         assert_eq!(store.get(Miniplayer, "nextTrack"), "]");
         store.reset_all(&mut ());
-        assert_eq!(store.get(Global, "quickLikeSong"), "Alt+Shift+L");
+        assert_eq!(store.get(Global, "toggleOverlay"), "Alt+Shift+O");
     }
 
     #[test]
-    fn reverts_a_fresh_bind_the_system_refused() {
+    fn stores_the_recorded_overlay_shortcut() {
         let mut store = store();
-        store.commit_global_shortcut("volumeUp", "Control+Shift+Up", &mut ());
-        store.set_global_status(vec![("volumeUp", Taken)], &mut ());
-        assert_eq!(store.get(Global, "volumeUp"), "");
-        assert_eq!(
-            store.rejected_global().unwrap().shortcut,
-            "Control+Shift+UP"
-        );
-    }
-
-    #[test]
-    fn keeps_accepted_and_startup_binds() {
-        let mut store = store();
-        store.commit_global_shortcut("volumeUp", "Control+Shift+Up", &mut ());
-        store.set_global_status(vec![("volumeUp", Ok)], &mut ());
-        store.set_global_status(vec![("volumeUp", Taken)], &mut ());
-        assert_eq!(store.get(Global, "volumeUp"), "Control+Shift+UP");
-        assert!(store.rejected_global().is_none());
-    }
-
-    #[test]
-    fn ignores_the_stale_verdict_of_the_previous_combo() {
-        let mut store = store();
-        store.set_global_status(vec![("volumeUp", Taken)], &mut ());
-        store.commit_global_shortcut("volumeUp", "Control+Alt+Up", &mut ());
-        store.set_global_status(vec![("volumeUp", Taken)], &mut ());
-        store.set_global_status(vec![], &mut ());
-        store.set_global_status(vec![("volumeUp", Ok)], &mut ());
-        assert_eq!(store.get(Global, "volumeUp"), "Control+Alt+UP");
-        assert!(store.rejected_global().is_none());
+        store.commit_global_shortcut("toggleOverlay", "Control+Shift+O", &mut ());
+        assert_eq!(store.get(Global, "toggleOverlay"), "Control+Shift+O");
     }
 
     #[test]

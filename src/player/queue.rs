@@ -211,6 +211,7 @@ impl Core {
                 context: c.to_string(),
                 tracks: shared,
                 shuffle: None,
+                removed: HashSet::default(),
             });
         let mut index = index;
         if self.state.shuffle && queue.len() > 1 {
@@ -256,6 +257,7 @@ impl Core {
                     context: playlist.to_owned(),
                     shuffle: Some(LazyShuffle::new(tracks.len(), Some(seed))),
                     tracks: Arc::new(tracks),
+                    removed: HashSet::default(),
                 };
                 let mut queue = vec![first];
                 queue.extend(source.draw(SHUFFLE_WINDOW));
@@ -331,7 +333,9 @@ impl Core {
                 self.select(index);
                 Advance::Load
             }
-            None if self.radio() && self.state.current_track().is_some() => {
+            None if self.state.current_track().is_some()
+                && (self.radio() || (auto_end && self.continues_with_similar())) =>
+            {
                 self.state.status = PlayerStatus::Loading;
                 Advance::FetchMore
             }
@@ -403,6 +407,9 @@ impl Core {
             let restored = restore_order(upcoming, reference);
             self.state.queue.extend(restored);
             self.original_upcoming = Arc::default();
+            if let Some(source) = self.source.as_mut() {
+                source.shuffle = None;
+            }
         }
     }
 
@@ -417,8 +424,18 @@ impl Core {
         let Some(at) = source.index_of(&current) else {
             return false;
         };
-        let ids: HashSet<&str> = source.tracks.iter().map(|t| t.id.as_str()).collect();
+        let ids: HashSet<&str> = source
+            .tracks
+            .iter()
+            .filter(|t| !source.removed.contains(&t.id))
+            .map(|t| t.id.as_str())
+            .collect();
         let extras: Vec<Track> = self.state.queue[current_ix + 1..]
+            .iter()
+            .filter(|t| !ids.contains(t.id.as_str()))
+            .cloned()
+            .collect();
+        let before: Vec<Track> = self.state.queue[..current_ix]
             .iter()
             .filter(|t| !ids.contains(t.id.as_str()))
             .cloned()
@@ -433,12 +450,23 @@ impl Core {
             self.state.current_index = Some(0);
         } else {
             source.shuffle = None;
-            let mut queue = source.tracks[..at].to_vec();
+            let live: Vec<Track> = source
+                .tracks
+                .iter()
+                .filter(|t| !source.removed.contains(&t.id))
+                .cloned()
+                .collect();
+            let Some(at_live) = live.iter().position(|t| t.id == current.id) else {
+                return false;
+            };
+            let mut queue = live[..at_live].to_vec();
+            queue.extend(before);
+            let current_index = Some(queue.len());
             queue.push(current);
             queue.extend(extras);
-            queue.extend_from_slice(&source.tracks[at + 1..]);
+            queue.extend_from_slice(&live[at_live + 1..]);
+            self.state.current_index = current_index;
             self.state.queue = queue;
-            self.state.current_index = Some(at);
         }
         true
     }
@@ -518,6 +546,43 @@ impl Core {
         true
     }
 
+    fn forget_in_origin(&mut self, track: &Track) {
+        if let Some(source) = self.source.as_mut() {
+            source.removed.insert(track.id.clone());
+        }
+        if !self.master.is_empty() {
+            Arc::make_mut(&mut self.master).retain(|item| item.id != track.id);
+        }
+        Arc::make_mut(&mut self.original_upcoming).retain(|item| item.id != track.id);
+    }
+
+    fn remember_inserted(&mut self, at: usize, track: &Track) {
+        if let Some(source) = self.source.as_mut() {
+            source.removed.remove(&track.id);
+        }
+        let after = at
+            .checked_sub(1)
+            .and_then(|index| self.state.queue.get(index))
+            .map(|item| item.id.clone());
+        let insert_after = |list: &mut Vec<Track>, after: Option<&String>| {
+            if list.iter().any(|item| item.id == track.id) {
+                return;
+            }
+            let position = match after {
+                Some(id) => list
+                    .iter()
+                    .position(|item| &item.id == id)
+                    .map_or(list.len(), |index| index + 1),
+                None => 0,
+            };
+            list.insert(position, track.clone());
+        };
+        if !self.master.is_empty() {
+            insert_after(Arc::make_mut(&mut self.master), after.as_ref());
+        }
+        insert_after(Arc::make_mut(&mut self.original_upcoming), after.as_ref());
+    }
+
     /// The playing track is not removable.
     pub fn remove_from_queue(&mut self, index: usize) -> Option<Track> {
         if index >= self.state.queue.len() || Some(index) == self.state.current_index {
@@ -527,11 +592,13 @@ impl Core {
         if let Some(current) = self.state.current_index.filter(|current| index < *current) {
             self.state.current_index = Some(current - 1);
         }
+        self.forget_in_origin(&track);
         Some(track)
     }
 
     pub fn insert_into_queue(&mut self, index: usize, track: Track) {
         let at = index.min(self.state.queue.len());
+        self.remember_inserted(at, &track);
         self.state.queue.insert(at, track);
         if let Some(current) = self.state.current_index.filter(|current| at <= *current) {
             self.state.current_index = Some(current + 1);
@@ -545,6 +612,17 @@ impl Core {
         }
         let item = self.state.queue.remove(from);
         self.state.queue.insert(to, item);
+        if !self.state.shuffle && !self.master.is_empty() {
+            let order: HashMap<&str, usize> = self
+                .state
+                .queue
+                .iter()
+                .enumerate()
+                .map(|(index, item)| (item.id.as_str(), index))
+                .collect();
+            Arc::make_mut(&mut self.master)
+                .sort_by_key(|item| order.get(item.id.as_str()).copied().unwrap_or(usize::MAX));
+        }
         if let Some(current) = self.state.current_index {
             self.state.current_index = Some(if current == from {
                 to

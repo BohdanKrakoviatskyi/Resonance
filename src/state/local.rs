@@ -313,10 +313,18 @@ pub fn import(paths: &[PathBuf], mut known: HashSet<String>, root: &Path) -> Loc
 
 /// The index on disk; unreadable entries are dropped.
 pub fn read_index(root: &Path) -> Vec<LocalRecord> {
-    let Ok(raw) = fs::read(root.join("library.json")) else {
+    let path = root.join("library.json");
+    let Ok(raw) = fs::read(&path) else {
         return Vec::new();
     };
-    let values: Vec<serde_json::Value> = serde_json::from_slice(&raw).unwrap_or_default();
+    let values: Vec<serde_json::Value> = match serde_json::from_slice(&raw) {
+        Ok(values) => values,
+        Err(error) => {
+            log::warn!("local library index is unreadable: {error}");
+            crate::storage::quarantine(&path);
+            Vec::new()
+        }
+    };
     values
         .into_iter()
         .filter_map(|value| serde_json::from_value(value).ok())

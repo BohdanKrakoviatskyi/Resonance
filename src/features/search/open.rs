@@ -31,6 +31,7 @@ impl SearchPanel {
 
     /// The row itself: songs play, everything else opens.
     pub(super) fn activate(&mut self, hit: Hit, cx: &mut Context<Self>) {
+        self.release = None;
         if hit.kind != HitKind::Track {
             self.open_hit(hit, cx);
             return;
@@ -88,6 +89,7 @@ impl SearchPanel {
         }
         // YouTube calls many releases a "Single": only one that really holds one track is played
         let album = id.clone();
+        self.release = None;
         self.release = Some(cx.spawn(async move |_, cx| {
             let lookup = runtime::io(async move {
                 tokio::time::timeout(QUICK_LOOK, catalog::album(&album)).await

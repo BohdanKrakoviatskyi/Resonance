@@ -227,6 +227,14 @@ impl TextInput {
         self.touched(cx);
     }
 
+    /// Lowercases ASCII letters in place, keeping the selection and undo history.
+    pub fn lowercase_ascii(&mut self, cx: &mut Context<Self>) {
+        if self.content.bytes().any(|byte| byte.is_ascii_uppercase()) {
+            self.content.make_ascii_lowercase();
+            self.touched(cx);
+        }
+    }
+
     /// Changes the placeholder.
     pub fn set_placeholder(
         &mut self,

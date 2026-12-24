@@ -9,7 +9,7 @@ use gpui::{App, AppContext as _, Context, Entity, EventEmitter, Global, SharedSt
 use super::{
     audio::{Engine, EngineEvent, decode::Input, dsp::DspParams, output},
     hooks,
-    queue::{Advance, Core, Failure, FailureKind},
+    queue::{Advance, Core, Extension, Failure, FailureKind},
     session,
     state::{
         AudioQuality, DoubleClick, MiniPlayerStyle, PlayerState, PlayerStatus, Repeat,
@@ -68,6 +68,8 @@ pub struct Player {
     pub(super) preloaded: Option<Prepared>,
     pub(super) preloading: Option<String>,
     pub(super) fetching: bool,
+    /// The request whose answer added no tracks; it is not asked again for this track.
+    empty_extension: Option<Extension>,
     /// The queue ran dry and waits for similar tracks (`Some(auto_end)`).
     pub(super) waiting_advance: Option<bool>,
     pub(super) muted_level: f32,
@@ -219,6 +221,7 @@ impl Player {
             preloaded: None,
             preloading: None,
             fetching: false,
+            empty_extension: None,
             waiting_advance: None,
             muted_level: 0.7,
             resume_saved: Instant::now(),
@@ -340,6 +343,7 @@ impl Player {
         self.unload();
         self.load += 1;
         self.waiting_advance = None;
+        self.empty_extension = None;
         self.start_ms = start_ms;
         self.started_at = Instant::now();
         self.core.state.status = PlayerStatus::Loading;
@@ -478,7 +482,8 @@ impl Player {
         let number = match &event {
             EngineEvent::Ready { load, .. }
             | EngineEvent::Ended { load }
-            | EngineEvent::Failed { load, .. } => *load,
+            | EngineEvent::Failed { load, .. }
+            | EngineEvent::OutputFailed { load, .. } => *load,
         };
         if self.loaded.as_ref().is_none_or(|l| l.load != number) {
             return;
@@ -503,6 +508,19 @@ impl Player {
             EngineEvent::Ended { .. } => {
                 cx.emit(PlayerEvent::TrackFinished);
                 self.advance(true, cx);
+            }
+            EngineEvent::OutputFailed { message, .. } => {
+                log::warn!("audio output: {message}");
+                self.unload();
+                self.core.state.status = PlayerStatus::Paused;
+                self.core.state.error = Some(message.clone().into());
+                cx.emit(PlayerEvent::Error(Failure {
+                    title_key: "common.failed_to_load_track",
+                    description_key: None,
+                    description: Some(message),
+                    skip: false,
+                }));
+                self.commit(cx);
             }
             EngineEvent::Failed { message, .. } => {
                 let error = self.loaded.as_ref().and_then(|l| l.prepared.error());
@@ -653,7 +671,12 @@ impl Player {
 
     /// Fetches similar tracks; a request already on the wire is left to finish.
     pub(super) fn schedule_extension(&mut self, delay: Duration, cx: &mut Context<Self>) {
-        if self.fetching {
+        if self.fetching
+            || self
+                .empty_extension
+                .as_ref()
+                .is_some_and(|empty| self.core.extension().as_ref() == Some(empty))
+        {
             return;
         }
         self.extend_task = Some(cx.spawn(async move |this, cx| {
@@ -677,6 +700,9 @@ impl Player {
                         0
                     }
                 };
+                if added > 0 {
+                    this.empty_extension = None;
+                }
                 if let Some(auto_end) = this.waiting_advance.take() {
                     if added > 0 {
                         this.advance(auto_end, cx);
@@ -687,6 +713,9 @@ impl Player {
                 } else if added > 0 {
                     this.preload(cx);
                     this.commit(cx);
+                } else if this.core.extension_due() {
+                    this.empty_extension = Some(request);
+                    this.schedule_extension(EXTEND_DEBOUNCE, cx);
                 }
             });
         }));
