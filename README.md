@@ -2,7 +2,7 @@
 
 A native desktop music player for YouTube Music, SoundCloud and local files, written in Rust with [GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui).
 
-Resonance is a port of the original Tauri app and keeps its look, layout and behaviour while running as a single native binary.
+<img width="1312" height="892" alt="image" src="https://github.com/user-attachments/assets/022019ad-c3cb-46a6-bee7-964b739b8f9b" />
 
 ## Features
 
