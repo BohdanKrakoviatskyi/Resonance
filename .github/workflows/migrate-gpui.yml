@@ -63,7 +63,6 @@ jobs:
           Section "Install"
             SetOutPath "$INSTDIR"
             File "dist\Resonance.exe"
-            WriteUninstaller "$INSTDIR\uninstall.exe"
             CreateShortCut "$DESKTOP\Resonance.lnk" "$INSTDIR\Resonance.exe"
             CreateDirectory "$SMPROGRAMS\Resonance"
             CreateShortCut "$SMPROGRAMS\Resonance\Resonance.lnk" "$INSTDIR\Resonance.exe"
