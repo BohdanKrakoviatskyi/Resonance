@@ -1,0 +1,186 @@
+name: Prepare the migration packages for the GPUI app
+
+on:
+  push:
+    branches: [migrate-to-gpui]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  VERSION: 1.0.0
+  NEW_RELEASE: https://github.com/obsoletehq/resonance/releases/download/resonance-v1.0.0
+  NEW_RAW: https://raw.githubusercontent.com/obsoletehq/resonance/6453c33c
+
+jobs:
+  macos:
+    runs-on: macos-15
+    steps:
+      - name: Package the app bundle
+        run: |
+          set -euo pipefail
+          curl -fsSL -o app.dmg "$NEW_RELEASE/Resonance_${VERSION}_macos-arm64.dmg"
+          mkdir mnt staging
+          hdiutil attach app.dmg -nobrowse -readonly -mountpoint "$PWD/mnt"
+          ditto mnt/Resonance.app staging/Resonance.app
+          hdiutil detach "$PWD/mnt"
+          tar -C staging -czf "Resonance.app.tar.gz" Resonance.app
+          ls -lh Resonance.app.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-package
+          path: Resonance.app.tar.gz
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Invoke-WebRequest -Uri "$env:NEW_RELEASE/Resonance_${env:VERSION}_x64.exe" -OutFile Resonance.exe
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item Resonance.exe dist\Resonance.exe
+          $makensis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          if (-not (Test-Path $makensis)) {
+            choco install nsis -y --no-progress
+          }
+          if (-not (Test-Path $makensis)) {
+            $cmd = Get-Command makensis -ErrorAction SilentlyContinue
+            if ($cmd) { $makensis = $cmd.Source }
+          }
+          if (-not (Test-Path $makensis)) { throw "makensis not found" }
+          @'
+          Unicode true
+          SilentInstall silent
+          AutoCloseWindow true
+          Name "Resonance"
+          OutFile "dist\Resonance_1.0.0_x64-setup.exe"
+          InstallDir "$LOCALAPPDATA\Programs\Resonance"
+          RequestExecutionLevel user
+
+          Section "Install"
+            SetOutPath "$INSTDIR"
+            File "dist\Resonance.exe"
+            WriteUninstaller "$INSTDIR\uninstall.exe"
+            CreateShortCut "$DESKTOP\Resonance.lnk" "$INSTDIR\Resonance.exe"
+            CreateDirectory "$SMPROGRAMS\Resonance"
+            CreateShortCut "$SMPROGRAMS\Resonance\Resonance.lnk" "$INSTDIR\Resonance.exe"
+            ExecShell "open" "$INSTDIR\Resonance.exe"
+          SectionEnd
+          '@ | Set-Content -Path install.nsi -Encoding UTF8
+          & $makensis install.nsi
+          Copy-Item "dist\Resonance_1.0.0_x64-setup.exe" "Resonance_1.0.0_x64-setup.exe"
+          Get-Item "Resonance_1.0.0_x64-setup.exe" | Format-List Name,Length
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-package
+          path: Resonance_1.0.0_x64-setup.exe
+
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Build the Linux packages
+        run: |
+          set -euo pipefail
+          mkdir -p dist pkg/DEBIAN pkg/usr/bin pkg/usr/share/applications \
+            pkg/usr/share/icons/hicolor/512x512/apps
+          curl -fsSL -o "dist/Resonance_${VERSION}_amd64.AppImage" \
+            "$NEW_RELEASE/Resonance_${VERSION}_linux_x64.AppImage"
+          chmod +x "dist/Resonance_${VERSION}_amd64.AppImage"
+          curl -fsSL -o pkg/usr/share/icons/hicolor/512x512/apps/resonance.png \
+            "$NEW_RAW/scripts/app-icon.png"
+
+          cat > desktop-entry <<'EOF'
+          [Desktop Entry]
+          Name=Resonance
+          Comment=Music player for YouTube Music, SoundCloud and local files
+          Exec=resonance %U
+          Icon=resonance
+          Terminal=false
+          Type=Application
+          Categories=AudioVideo;Audio;Player;
+          EOF
+          sed -i 's/^          //' desktop-entry
+          cp desktop-entry pkg/usr/share/applications/resonance.desktop
+
+          cp "dist/Resonance_${VERSION}_amd64.AppImage" pkg/usr/bin/resonance
+          chmod 755 pkg/usr/bin/resonance
+          cat > pkg/DEBIAN/control <<EOF
+          Package: resonance
+          Version: ${VERSION}
+          Section: sound
+          Priority: optional
+          Architecture: amd64
+          Maintainer: obsoletehq
+          Description: Native desktop music player for YouTube Music, SoundCloud and local files.
+          EOF
+          sed -i 's/^          //' pkg/DEBIAN/control
+          dpkg-deb --root-owner-group --build pkg "dist/Resonance_${VERSION}_amd64.deb"
+
+          sudo apt-get update -q
+          sudo apt-get install -yq rpm
+          mkdir -p rpmbuild/SPECS rpmbuild/SOURCES rpmbuild/RPMS rpmbuild/BUILD rpmbuild/SRPMS
+          cp "dist/Resonance_${VERSION}_amd64.AppImage" rpmbuild/SOURCES/resonance
+          cp desktop-entry rpmbuild/SOURCES/resonance.desktop
+          cp pkg/usr/share/icons/hicolor/512x512/apps/resonance.png rpmbuild/SOURCES/resonance.png
+          cat > rpmbuild/SPECS/resonance.spec <<EOF
+          Name: resonance
+          Version: ${VERSION}
+          Release: 1
+          Summary: Native desktop music player
+          License: GPLv3
+          BuildArch: x86_64
+          AutoReqProv: no
+
+          %description
+          Native desktop music player for YouTube Music, SoundCloud and local files.
+
+          %install
+          install -d %{buildroot}/usr/bin %{buildroot}/usr/share/applications %{buildroot}/usr/share/icons/hicolor/512x512/apps
+          install -m 0755 %{_sourcedir}/resonance %{buildroot}/usr/bin/resonance
+          install -m 0644 %{_sourcedir}/resonance.desktop %{buildroot}/usr/share/applications/resonance.desktop
+          install -m 0644 %{_sourcedir}/resonance.png %{buildroot}/usr/share/icons/hicolor/512x512/apps/resonance.png
+
+          %files
+          /usr/bin/resonance
+          /usr/share/applications/resonance.desktop
+          /usr/share/icons/hicolor/512x512/apps/resonance.png
+          EOF
+          sed -i 's/^          //' rpmbuild/SPECS/resonance.spec
+          rpmbuild --define "_topdir $PWD/rpmbuild" -bb rpmbuild/SPECS/resonance.spec
+          cp rpmbuild/RPMS/x86_64/resonance-${VERSION}-1.x86_64.rpm dist/
+          ls -lh dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-packages
+          path: dist/*
+
+  sign:
+    needs: [macos, windows, linux]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: unsigned
+          merge-multiple: true
+      - name: Sign the packages
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          cd unsigned
+          ls -lh
+          for file in *; do
+            case "$file" in
+              *.sig) continue ;;
+            esac
+            npx --yes @tauri-apps/cli@2.13.1 signer sign "$file"
+          done
+          ls -lh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-migration-packages
+          path: unsigned/*
