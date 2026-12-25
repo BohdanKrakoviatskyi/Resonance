@@ -132,6 +132,8 @@ jobs:
           License: GPLv3
           BuildArch: x86_64
           AutoReqProv: no
+          %global __strip /bin/true
+          %global debug_package %{nil}
 
           %description
           Native desktop music player for YouTube Music, SoundCloud and local files.
